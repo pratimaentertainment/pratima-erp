@@ -79,8 +79,21 @@ export default async function SettingsPage() {
             <Users className="w-6 h-6 text-primary" />
           </div>
           <div>
-            <h2 className="text-xl font-semibold">Team & Roster</h2>
-            <p className="text-sm text-muted-foreground mt-1">Manage in-house crew, freelance talent, skills, and equipment.</p>
+            <h2 className="text-xl font-semibold">Team &amp; Staff Roster</h2>
+            <p className="text-sm text-muted-foreground mt-1">Manage in-house staff, system login credentials, and employment agreements.</p>
+          </div>
+        </Link>
+
+        <Link 
+          href="/settings/roles" 
+          className="flex flex-col gap-3 p-6 border rounded-xl hover:border-primary hover:shadow-sm transition-all bg-card text-card-foreground group"
+        >
+          <div className="p-3 bg-primary/10 w-fit rounded-lg group-hover:bg-primary/20 transition-colors">
+            <ShieldCheck className="w-6 h-6 text-primary" />
+          </div>
+          <div>
+            <h2 className="text-xl font-semibold">Roles &amp; Permissions</h2>
+            <p className="text-sm text-muted-foreground mt-1">Configure departmental roles, action boundaries, and granular system RBAC.</p>
           </div>
         </Link>
 

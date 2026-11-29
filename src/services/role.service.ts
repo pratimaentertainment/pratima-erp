@@ -4,6 +4,109 @@ import { rbacCache } from '@/lib/rbac/cache';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 
+function getPermittedModulesForRole(roleName: string): { modules: string[]; allowAll: boolean } {
+  const norm = roleName.toUpperCase().replace(/[^A-Z]/g, '');
+
+  // 1. Full Administrator / Owner / Super Admin
+  if (
+    norm === 'SUPERADMIN' ||
+    norm === 'ADMIN' ||
+    norm === 'STUDIOOWNER' ||
+    norm === 'TENANTOWNER' ||
+    norm === 'OWNER'
+  ) {
+    return { modules: [], allowAll: true };
+  }
+
+  // 2. Branch Manager (Operations, Bookings/CRM, Dispatch, Inventory, HR Attendance, Reports)
+  if (norm.includes('BRANCHMANAGER') || norm.includes('BRANCH')) {
+    return {
+      modules: [
+        'PROJECT', 'Projects',
+        'SHOOT', 'Shoots',
+        'EQUIPMENT', 'Equipment',
+        'WORKFLOW_TASK', 'WorkflowTasks',
+        'LEAD', 'Leads',
+        'INQUIRY', 'Inquiries',
+        'QUOTATION', 'Quotations',
+        'CUSTOMER', 'Customers',
+        'PACKAGE', 'Packages',
+        'MASTER_DATA', 'Master Data',
+        'Branches',
+      ],
+      allowAll: false,
+    };
+  }
+
+  // 3. Project Manager (Shoot logistics, tasks, client galleries, proofing, no finance/RBAC)
+  if (norm.includes('PROJECTMANAGER')) {
+    return {
+      modules: [
+        'PROJECT', 'Projects',
+        'SHOOT', 'Shoots',
+        'EQUIPMENT', 'Equipment',
+        'WORKFLOW_TASK', 'WorkflowTasks',
+        'CUSTOMER', 'Customers',
+      ],
+      allowAll: false,
+    };
+  }
+
+  // 4. Sales Manager (CRM, Leads, Inquiries, Quotes, Packages)
+  if (norm.includes('SALESMANAGER') || norm.includes('SALES')) {
+    return {
+      modules: [
+        'LEAD', 'Leads',
+        'INQUIRY', 'Inquiries',
+        'QUOTATION', 'Quotations',
+        'CUSTOMER', 'Customers',
+        'PACKAGE', 'Packages',
+        'PROJECT', 'Projects',
+        'SHOOT', 'Shoots',
+      ],
+      allowAll: false,
+    };
+  }
+
+  // 5. Accountant / Finance Manager (Invoices, receivables, payouts, vouchers, ledgers)
+  if (norm.includes('ACCOUNTANT') || norm.includes('FINANCE')) {
+    return {
+      modules: [
+        'QUOTATION', 'Quotations',
+        'CUSTOMER', 'Customers',
+        'PROJECT', 'Projects',
+        'SHOOT', 'Shoots',
+      ],
+      allowAll: false,
+    };
+  }
+
+  // 6. Editor & Designer (Post-Production cut, album proofing, workflow tasks only)
+  if (norm.includes('EDITOR') || norm.includes('DESIGNER')) {
+    return {
+      modules: [
+        'WORKFLOW_TASK', 'WorkflowTasks',
+        'PROJECT', 'Projects',
+        'SHOOT', 'Shoots',
+      ],
+      allowAll: false,
+    };
+  }
+
+  // 7. Freelancer (Zero ERP dashboard permissions)
+  if (norm.includes('FREELANCE') || norm.includes('FREELANCER')) {
+    return {
+      modules: [],
+      allowAll: false,
+    };
+  }
+
+  return {
+    modules: ['PROJECT', 'Projects', 'SHOOT', 'Shoots', 'WORKFLOW_TASK'],
+    allowAll: false,
+  };
+}
+
 export class RoleService {
   /**
    * Prevents any modification to system roles.
@@ -421,9 +524,9 @@ export class RoleService {
       skipDuplicates: true,
     });
 
-    // Retrieve all permission IDs in one query
+    // Retrieve all permission IDs and modules in one query
     const allPermissions = await client.permission.findMany({
-      select: { id: true },
+      select: { id: true, module: true },
     });
     const allPermissionIds = allPermissions.map((p) => p.id);
 
@@ -465,7 +568,7 @@ export class RoleService {
       where: { tenantId },
     });
 
-    // 3. Link all permissions to each admin role in bulk
+    // 3. Enforce role-scoped permissions and idempotent repair of existing roles
     const roleIds = roles.map((r: any) => r.id);
     const existingRolePerms = await client.rolePermission.findMany({
       where: { roleId: { in: roleIds } },
@@ -476,24 +579,49 @@ export class RoleService {
       existingRolePerms.map((rp) => `${rp.roleId}:${rp.permissionId}`)
     );
 
-    const newRolePermsToInsert = [];
     for (const role of roles) {
-      for (const permId of allPermissionIds) {
-        const key = `${role.id}:${permId}`;
-        if (!existingPermKeySet.has(key)) {
-          newRolePermsToInsert.push({
+      const policy = getPermittedModulesForRole(role.name);
+
+      if (policy.allowAll) {
+        // Admin / Studio Owner: link all system permissions
+        const missingForAdmin = allPermissionIds
+          .filter((permId) => !existingPermKeySet.has(`${role.id}:${permId}`))
+          .map((permId) => ({ roleId: role.id, permissionId: permId }));
+
+        if (missingForAdmin.length > 0) {
+          await client.rolePermission.createMany({
+            data: missingForAdmin,
+            skipDuplicates: true,
+          });
+        }
+      } else {
+        // Scoped non-admin roles (e.g. EDITOR, DESIGNER, FREELANCER, SALES_MANAGER, etc.):
+        const permittedPermIds = new Set(
+          allPermissions
+            .filter((p) => policy.modules.includes(p.module))
+            .map((p) => p.id)
+        );
+
+        // Delete excess permissions that were improperly assigned by previous blanket loops
+        await client.rolePermission.deleteMany({
+          where: {
             roleId: role.id,
-            permissionId: permId,
+            permissionId: { notIn: Array.from(permittedPermIds) },
+          },
+        });
+
+        // Insert missing permitted permissions
+        const missingForScoped = Array.from(permittedPermIds)
+          .filter((permId) => !existingPermKeySet.has(`${role.id}:${permId}`))
+          .map((permId) => ({ roleId: role.id, permissionId: permId }));
+
+        if (missingForScoped.length > 0) {
+          await client.rolePermission.createMany({
+            data: missingForScoped,
+            skipDuplicates: true,
           });
         }
       }
-    }
-
-    if (newRolePermsToInsert.length > 0) {
-      await client.rolePermission.createMany({
-        data: newRolePermsToInsert,
-        skipDuplicates: true,
-      });
     }
 
     // 4. Invalidate RBAC cache

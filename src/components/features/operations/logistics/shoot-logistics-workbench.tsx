@@ -55,6 +55,7 @@ export function ShootLogisticsWorkbench({
     booking: any;
     availableEquipment: any[];
     teamMembers: any[];
+    freelancers?: any[];
   } | null>(null);
 
   const [isLoadingDetails, setIsLoadingDetails] = useState<boolean>(false);
@@ -290,6 +291,7 @@ export function ShootLogisticsWorkbench({
               <CrewAllocationCard
                 booking={booking}
                 teamMembers={teamMembers}
+                freelancers={shootDetails?.freelancers || []}
                 onRefresh={handleCurrentShootRefresh}
               />
             </div>

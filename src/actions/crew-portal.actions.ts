@@ -83,6 +83,13 @@ async function validatePassAccess(token: string, last4Digits?: string) {
           email: true,
         },
       },
+      freelancer: {
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+        },
+      },
       subEvent: {
         include: {
           eventBooking: {
@@ -139,7 +146,7 @@ async function validatePassAccess(token: string, last4Digits?: string) {
   }
 
   if (last4Digits !== undefined) {
-    const rawPhone = (assignment.user?.phone || '').replace(/\D/g, '');
+    const rawPhone = (assignment.freelancer?.phone || assignment.user?.phone || '').replace(/\D/g, '');
     if (rawPhone.length < 4) {
       throw new Error(
         'No registered mobile number found for verification. Please contact your studio coordinator.'
@@ -177,6 +184,7 @@ export async function getCrewPassPreview(token: string): Promise<{
       where: { magicToken: token },
       include: {
         user: { select: { name: true, phone: true } },
+        freelancer: { select: { name: true, phone: true } },
         subEvent: {
           include: {
             eventBooking: {
@@ -216,7 +224,7 @@ export async function getCrewPassPreview(token: string): Promise<{
       };
     }
 
-    const rawPhone = (assignment.user?.phone || '').replace(/\D/g, '');
+    const rawPhone = (assignment.freelancer?.phone || assignment.user?.phone || '').replace(/\D/g, '');
     const maskedPhone =
       rawPhone.length >= 4 ? '••••••' + rawPhone.slice(-4) : '•••• (No Phone)';
 
@@ -232,7 +240,7 @@ export async function getCrewPassPreview(token: string): Promise<{
         eventTitle: assignment.subEvent.eventBooking.title,
         functionName: assignment.subEvent.name,
         eventDate: assignment.subEvent.eventDate.toISOString(),
-        crewName: assignment.user?.name || 'Crew Member',
+        crewName: assignment.freelancer?.name || assignment.user?.name || 'Crew Member',
         role: assignment.role.replace(/_/g, ' '),
         maskedPhone,
         hasPhone: Boolean(rawPhone.length >= 4),
@@ -287,8 +295,8 @@ export async function verifyCrewPassPin(
       eventTitle: booking.title,
       bookingNumber: booking.bookingNumber,
       role: assignment.role.replace(/_/g, ' '),
-      crewName: assignment.user?.name || 'Crew Member',
-      crewPhone: assignment.user?.phone || null,
+      crewName: assignment.freelancer?.name || assignment.user?.name || 'Crew Member',
+      crewPhone: assignment.freelancer?.phone || assignment.user?.phone || null,
       studio: {
         name: tenant?.tradeName || tenant?.name || 'Studio Management',
         logoUrl: tenant?.logoUrl || null,

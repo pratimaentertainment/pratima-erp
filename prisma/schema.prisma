@@ -497,6 +497,7 @@ model Tenant {
   referredByDealer           DealerProfile?           @relation(fields: [referredByDealerId], references: [id], onDelete: SetNull)
   firstPaymentDiscountUsed   Boolean                  @default(false)
   dealerCommissions          DealerCommissionLedger[]
+  freelancers                Freelancer[]
 
   @@index([referredByDealerId])
 
@@ -1921,8 +1922,11 @@ model StaffAssignment {
   tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subEventId String   @db.Uuid
   subEvent   SubEvent @relation(fields: [subEventId], references: [id], onDelete: Cascade)
-  userId     String   @db.Uuid
-  user       User     @relation("AssignedCrew", fields: [userId], references: [id], onDelete: Restrict)
+  userId     String?  @db.Uuid
+  user       User?    @relation("AssignedCrew", fields: [userId], references: [id], onDelete: Restrict)
+
+  freelancerId String?     @db.Uuid
+  freelancer   Freelancer? @relation(fields: [freelancerId], references: [id], onDelete: SetNull)
 
   role                  String
   status                StaffAssignmentStatus @default(PENDING)
@@ -1959,6 +1963,7 @@ model StaffAssignment {
   @@index([tenantId])
   @@index([subEventId])
   @@index([userId])
+  @@index([freelancerId])
   @@index([assignedById])
   @@index([voucherId])
   @@index([payoutStatus])
@@ -1969,8 +1974,10 @@ model EventAssignment {
   id                    String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   eventBookingId        String            @db.Uuid
   eventBooking          EventBooking      @relation(fields: [eventBookingId], references: [id], onDelete: Cascade)
-  userId                String            @db.Uuid
-  user                  User              @relation("EventAssignedCrew", fields: [userId], references: [id], onDelete: Cascade)
+  userId                String?           @db.Uuid
+  user                  User?             @relation("EventAssignedCrew", fields: [userId], references: [id], onDelete: Cascade)
+  freelancerId          String?           @db.Uuid
+  freelancer            Freelancer?       @relation(fields: [freelancerId], references: [id], onDelete: SetNull)
   role                  String
   agreedPayment         Decimal?          @db.Decimal(10, 2)
   payoutStatus          PayoutStatus      @default(PENDING)
@@ -1998,10 +2005,34 @@ model EventAssignment {
   @@unique([eventBookingId, userId, role])
   @@index([eventBookingId])
   @@index([userId])
+  @@index([freelancerId])
   @@index([assignedById])
   @@index([voucherId])
   @@index([payoutStatus])
   @@index([sourceBankAccountId])
+}
+
+model Freelancer {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String    @db.Uuid
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name           String
+  phone          String
+  whatsapp       String?
+  specialty      String
+  defaultDayRate Decimal?  @db.Decimal(10, 2)
+  panNumber      String?
+  notes          String?
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  staffAssignments StaffAssignment[]
+  eventAssignments EventAssignment[]
+
+  @@index([tenantId])
+  @@index([phone])
 }
 
 model ShootGearAllocation {

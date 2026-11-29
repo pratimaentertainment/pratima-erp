@@ -15,9 +15,15 @@ async function validateSession() {
   if (!user?.tenantId) {
     throw new Error('Unauthorized: No active tenant session');
   }
+  const role = (user.role || '').toUpperCase() as string;
+  const restrictedRoles = ['FREELANCER', 'EDITOR', 'DESIGNER'];
+  if (restrictedRoles.includes(role)) {
+    throw new Error('Forbidden: You do not have permission to manage studio team or staff members');
+  }
   return {
     tenantId: user.tenantId as string,
     userId: user.id as string,
+    role,
   };
 }
 
@@ -55,7 +61,7 @@ const updateTeamMemberSchema = z.object({
 
 import { TeamService } from '@/services/team.service';
 
-export const addTeamMemberSchema = z.object({
+const addTeamMemberSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email address').optional().nullable().or(z.literal('')),
   phone: z.string().optional().nullable().or(z.literal('')),
@@ -117,8 +123,6 @@ export async function addTeamMemberAction(
     );
 
     revalidatePath('/settings/team');
-    revalidatePath('/users');
-    revalidatePath('/customers');
 
     return {
       success: true,
@@ -171,7 +175,6 @@ export async function resetStaffPasswordAction(
     );
 
     revalidatePath('/settings/team');
-    revalidatePath('/users');
 
     return {
       success: true,
@@ -238,8 +241,6 @@ export async function updateTeamMemberAction(input: z.infer<typeof updateTeamMem
     });
 
     revalidatePath('/settings/team');
-    revalidatePath('/users');
-    revalidatePath('/customers');
 
     return { success: true, data: serializePrisma(updated) };
   } catch (error: any) {
@@ -277,8 +278,6 @@ export async function toggleTeamMemberStatusAction(userId: string, isActive: boo
     });
 
     revalidatePath('/settings/team');
-    revalidatePath('/users');
-    revalidatePath('/customers');
     revalidatePath('/inquiries');
     revalidatePath('/leads');
 
@@ -308,8 +307,6 @@ export async function toggleUserBlacklistAction(userId: string, isBlacklisted: b
     });
 
     revalidatePath('/settings/team');
-    revalidatePath('/users');
-    revalidatePath('/customers');
 
     return { success: true, data: serializePrisma(updated) };
   } catch (error: any) {
@@ -353,7 +350,6 @@ export async function updateUserEmploymentAction(
     });
 
     revalidatePath('/settings/team');
-    revalidatePath('/users');
 
     return { success: true, data: serializePrisma(updated) };
   } catch (error: any) {

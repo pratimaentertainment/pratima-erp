@@ -38,7 +38,7 @@ export interface PendingPayoutItem {
   user: {
     id: string;
     name: string;
-    email: string;
+    email: string | null;
     phone: string | null;
     panNumber: string | null;
     bankAccountNumber: string | null;
@@ -119,6 +119,15 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
             upiId: true,
           },
         },
+        freelancer: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            panNumber: true,
+            specialty: true,
+          },
+        },
         subEvent: {
           include: {
             eventBooking: {
@@ -155,6 +164,15 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
             bankName: true,
             accountHolderName: true,
             upiId: true,
+          },
+        },
+        freelancer: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            panNumber: true,
+            specialty: true,
           },
         },
         eventBooking: {
@@ -212,13 +230,39 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
     const unifiedList: PendingPayoutItem[] = [];
 
     for (const sa of staffAssignments) {
+      const recipient = sa.freelancer
+        ? {
+            id: sa.freelancer.id,
+            name: sa.freelancer.name,
+            email: null,
+            phone: sa.freelancer.phone,
+            panNumber: sa.freelancer.panNumber,
+            bankAccountNumber: null,
+            bankIfsc: null,
+            bankName: null,
+            accountHolderName: null,
+            upiId: null,
+          }
+        : (sa.user || {
+            id: 'unassigned',
+            name: 'Unassigned Crew',
+            email: null,
+            phone: null,
+            panNumber: null,
+            bankAccountNumber: null,
+            bankIfsc: null,
+            bankName: null,
+            accountHolderName: null,
+            upiId: null,
+          });
+
       unifiedList.push({
         id: sa.id,
         assignmentType: 'STAFF',
         role: sa.role,
         grossAmount: Number(sa.payoutAmount),
         payoutStatus: sa.payoutStatus,
-        user: sa.user,
+        user: recipient,
         bookingId: sa.subEvent.eventBooking.id,
         bookingNumber: sa.subEvent.eventBooking.bookingNumber,
         bookingTitle: sa.subEvent.eventBooking.title,
@@ -228,13 +272,39 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
     }
 
     for (const ea of eventAssignments) {
+      const recipient = ea.freelancer
+        ? {
+            id: ea.freelancer.id,
+            name: ea.freelancer.name,
+            email: null,
+            phone: ea.freelancer.phone,
+            panNumber: ea.freelancer.panNumber,
+            bankAccountNumber: null,
+            bankIfsc: null,
+            bankName: null,
+            accountHolderName: null,
+            upiId: null,
+          }
+        : (ea.user || {
+            id: 'unassigned',
+            name: 'Unassigned Crew',
+            email: null,
+            phone: null,
+            panNumber: null,
+            bankAccountNumber: null,
+            bankIfsc: null,
+            bankName: null,
+            accountHolderName: null,
+            upiId: null,
+          });
+
       unifiedList.push({
         id: ea.id,
         assignmentType: 'EVENT',
         role: ea.role,
         grossAmount: Number(ea.agreedPayment),
         payoutStatus: ea.payoutStatus,
-        user: ea.user,
+        user: recipient,
         bookingId: ea.eventBooking.id,
         bookingNumber: ea.eventBooking.bookingNumber,
         bookingTitle: ea.eventBooking.title,
@@ -306,6 +376,7 @@ export async function disburseFreelancerPayoutAction(
           where: { id: validated.assignmentId, tenantId, deletedAt: null },
           include: {
             user: true,
+            freelancer: true,
             subEvent: {
               include: { eventBooking: true },
             },
@@ -318,10 +389,10 @@ export async function disburseFreelancerPayoutAction(
         }
 
         grossAmount = Number(staffAsg.payoutAmount || 0);
-        crewName = staffAsg.user.name;
+        crewName = staffAsg.freelancer?.name || staffAsg.user?.name || 'Crew Specialist';
         crewRole = staffAsg.role;
         bookingLabel = `#${staffAsg.subEvent.eventBooking.bookingNumber} (${staffAsg.subEvent.eventBooking.title})`;
-        crewUser = staffAsg.user;
+        crewUser = staffAsg.freelancer || staffAsg.user;
       } else {
         const eventAsg = await tx.eventAssignment.findFirst({
           where: {
@@ -330,6 +401,7 @@ export async function disburseFreelancerPayoutAction(
           },
           include: {
             user: true,
+            freelancer: true,
             eventBooking: true,
           },
         });
@@ -340,10 +412,10 @@ export async function disburseFreelancerPayoutAction(
         }
 
         grossAmount = Number(eventAsg.agreedPayment || 0);
-        crewName = eventAsg.user.name;
+        crewName = eventAsg.freelancer?.name || eventAsg.user?.name || 'Crew Specialist';
         crewRole = eventAsg.role;
         bookingLabel = `#${eventAsg.eventBooking.bookingNumber} (${eventAsg.eventBooking.title})`;
-        crewUser = eventAsg.user;
+        crewUser = eventAsg.freelancer || eventAsg.user;
       }
 
       if (grossAmount <= 0) {

@@ -61,15 +61,30 @@ const allocateGearSchema = z.object({
   checkoutNotes: z.string().optional().nullable(),
 });
 
-const assignCrewToSubEventSchema = z.object({
-  bookingId: z.string().uuid('Invalid Booking ID'),
-  subEventId: z.string().uuid('Invalid Sub-Event ID'),
-  userId: z.string().uuid('Invalid crew user ID'),
-  role: z.string().min(2, 'Role must be at least 2 characters'),
-  payoutAmount: z.union([z.number().min(0), z.string(), z.null()]).optional(),
+const createProjectFreelancerSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters'),
+  phone: z.string().min(6, 'Valid phone number is required'),
+  whatsapp: z.string().optional().nullable(),
+  specialty: z.string().min(2, 'Specialty is required (e.g. Candid Photographer)'),
+  defaultDayRate: z.union([z.number().min(0), z.string(), z.null()]).optional(),
+  panNumber: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
-  expectedGearList: z.string().optional().nullable(),
 });
+
+const assignCrewToSubEventSchema = z
+  .object({
+    bookingId: z.string().uuid('Invalid Booking ID'),
+    subEventId: z.string().uuid('Invalid Sub-Event ID'),
+    userId: z.string().uuid('Invalid crew user ID').optional().nullable(),
+    freelancerId: z.string().uuid('Invalid freelancer ID').optional().nullable(),
+    role: z.string().min(2, 'Role must be at least 2 characters'),
+    payoutAmount: z.union([z.number().min(0), z.string(), z.null()]).optional(),
+    notes: z.string().optional().nullable(),
+    expectedGearList: z.string().optional().nullable(),
+  })
+  .refine((data) => Boolean(data.userId || data.freelancerId), {
+    message: 'Either an in-house staff member or a project freelancer must be selected',
+  });
 
 const generateAndDispatchCallSheetSchema = z.object({
   bookingId: z.string().uuid('Invalid Booking ID'),
@@ -130,6 +145,7 @@ export async function getShootLogisticsDetailsAction(bookingId: string) {
                     employmentType: true,
                   },
                 },
+                freelancer: true,
                 assignedBy: {
                   select: {
                     id: true,
@@ -244,8 +260,8 @@ export async function getShootLogisticsDetailsAction(bookingId: string) {
       return { success: false, error: 'Event booking not found or unauthorized.' };
     }
 
-    // Also fetch available active equipment and team members for quick assignment
-    const [availableEquipment, teamMembers] = await Promise.all([
+    // Also fetch available active equipment, team members, and freelancers for quick assignment
+    const [availableEquipment, teamMembers, freelancers] = await Promise.all([
       prisma.equipment.findMany({
         where: {
           tenantId,
@@ -270,6 +286,14 @@ export async function getShootLogisticsDetailsAction(bookingId: string) {
         },
         orderBy: { name: 'asc' },
       }),
+      prisma.freelancer.findMany({
+        where: {
+          tenantId,
+          deletedAt: null,
+          isActive: true,
+        },
+        orderBy: { name: 'asc' },
+      }),
     ]);
 
     return {
@@ -278,6 +302,7 @@ export async function getShootLogisticsDetailsAction(bookingId: string) {
         booking,
         availableEquipment,
         teamMembers,
+        freelancers,
       }),
     };
   } catch (error: any) {
@@ -477,9 +502,11 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
     const existingAssignment = await prisma.staffAssignment.findFirst({
       where: {
         subEventId: validated.subEventId,
-        userId: validated.userId,
         role: validated.role,
         deletedAt: null,
+        ...(validated.freelancerId
+          ? { freelancerId: validated.freelancerId }
+          : { userId: validated.userId }),
       },
     });
 
@@ -493,6 +520,9 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
           expectedGearList: validated.expectedGearList?.trim() || null,
           status: StaffAssignmentStatus.CONFIRMED,
           assignedById: currentUserId,
+          ...(validated.freelancerId
+            ? { freelancerId: validated.freelancerId, userId: null }
+            : { userId: validated.userId, freelancerId: null }),
         },
         include: {
           user: {
@@ -505,6 +535,7 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
               employmentType: true,
             },
           },
+          freelancer: true,
           assignedBy: {
             select: {
               id: true,
@@ -518,7 +549,8 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
         data: {
           tenantId,
           subEventId: validated.subEventId,
-          userId: validated.userId,
+          userId: validated.userId || null,
+          freelancerId: validated.freelancerId || null,
           role: validated.role,
           payoutAmount: parsedPayout,
           notes: validated.notes || null,
@@ -537,6 +569,7 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
               employmentType: true,
             },
           },
+          freelancer: true,
           assignedBy: {
             select: {
               id: true,
@@ -551,8 +584,10 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
     const existingEventAssignment = await prisma.eventAssignment.findFirst({
       where: {
         eventBookingId: validated.bookingId,
-        userId: validated.userId,
         role: validated.role,
+        ...(validated.freelancerId
+          ? { freelancerId: validated.freelancerId }
+          : { userId: validated.userId }),
       },
     });
 
@@ -560,7 +595,8 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
       await prisma.eventAssignment.create({
         data: {
           eventBookingId: validated.bookingId,
-          userId: validated.userId,
+          userId: validated.userId || null,
+          freelancerId: validated.freelancerId || null,
           role: validated.role,
           agreedPayment: parsedPayout,
           notes: validated.notes || null,
@@ -588,10 +624,56 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
       data: serializePrisma(assignment),
     };
   } catch (error: any) {
-    console.error('[ASSIGN_CREW_SUBEVENT_ERROR]', error);
+    console.error('[ASSIGN_CREW_ERROR]', error);
     return {
       success: false,
-      error: error?.message || 'Failed to assign crew member to sub-event.',
+      error: error?.message || 'Failed to assign crew member.',
+    };
+  }
+}
+
+/**
+ * 3.1 Quick inline creation of an external project-specific freelancer
+ * Zero login credentials created, zero dummy emails fabricated.
+ */
+export async function createProjectFreelancerAction(data: z.infer<typeof createProjectFreelancerSchema>) {
+  try {
+    const { tenantId } = await validateSession();
+    const validated = createProjectFreelancerSchema.parse(data);
+
+    let dayRate: Prisma.Decimal | null = null;
+    if (validated.defaultDayRate !== undefined && validated.defaultDayRate !== null && validated.defaultDayRate !== '') {
+      const num = Number(validated.defaultDayRate);
+      if (!isNaN(num) && num >= 0) {
+        dayRate = new Prisma.Decimal(num);
+      }
+    }
+
+    const freelancer = await prisma.freelancer.create({
+      data: {
+        tenantId,
+        name: validated.name.trim(),
+        phone: validated.phone.trim(),
+        whatsapp: validated.whatsapp?.trim() || validated.phone.trim(),
+        specialty: validated.specialty.trim(),
+        defaultDayRate: dayRate,
+        panNumber: validated.panNumber?.trim() || null,
+        notes: validated.notes?.trim() || null,
+        isActive: true,
+      },
+    });
+
+    revalidatePath('/operations/dispatch');
+
+    return {
+      success: true,
+      data: serializePrisma(freelancer),
+    };
+  } catch (error: any) {
+    console.error('[CREATE_PROJECT_FREELANCER_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to create project freelancer.',
     };
   }
 }
@@ -959,7 +1041,7 @@ export async function getUpcomingShootsAction() {
             locationVenue: true,
             staffAssignments: {
               where: { deletedAt: null },
-              select: { id: true, role: true, userId: true, payoutAmount: true, assignedById: true },
+              select: { id: true, role: true, userId: true, freelancerId: true, payoutAmount: true, assignedById: true },
             },
             shootGearAllocations: {
               select: { id: true, equipmentId: true },
@@ -968,7 +1050,7 @@ export async function getUpcomingShootsAction() {
           orderBy: { eventDate: 'asc' },
         },
         assignments: {
-          select: { id: true, role: true, userId: true },
+          select: { id: true, role: true, userId: true, freelancerId: true },
         },
         shootGearAllocations: {
           select: { id: true, equipmentId: true, status: true },

@@ -239,8 +239,25 @@ export class TeamService {
           }
         : null;
 
+      const fullUser = await tx.user.findUnique({
+        where: { id: newUser.id },
+        include: {
+          roles: {
+            include: {
+              role: true,
+            },
+          },
+          userAgreements: {
+            where: { deletedAt: null },
+            include: {
+              template: true,
+            },
+          },
+        },
+      });
+
       return {
-        user: newUser,
+        user: fullUser || { ...newUser, roles: [], userAgreements: [] },
         credentials,
       };
     });

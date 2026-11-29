@@ -266,12 +266,12 @@ export function TeamManagementClient({
     setFormAddress('');
     setFormCompanyName('');
     setFormDesignation('');
-    setFormEmploymentType(EmploymentType.FREELANCE);
+    setFormEmploymentType(EmploymentType.IN_HOUSE);
     setFormMonthlySalary('');
     setFormSkills([]);
     setCustomSkillInput('');
     setFormEquipment('');
-    setFormTemplateId(autoSelectTemplateForType(EmploymentType.FREELANCE));
+    setFormTemplateId(autoSelectTemplateForType(EmploymentType.IN_HOUSE));
     setFormPassword('');
     setFormError(null);
     setIsFormOpen(true);

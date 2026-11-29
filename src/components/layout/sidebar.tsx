@@ -29,64 +29,176 @@ import {
   Lock,
 } from 'lucide-react';
 
+interface AuthContext {
+  isOwnerOrAdmin: boolean;
+  allRoles: string[];
+  isFinanceAuthorized: boolean;
+  isFranchisor: boolean;
+}
+
 interface NavItem {
   name: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   requiredFeature?: PlanFeatureKey;
+  isItemAuthorized?: (context: AuthContext) => boolean;
 }
 
 interface NavGroup {
   title: string;
   items: NavItem[];
-  isAuthorized?: (context: {
-    isOwnerOrAdmin: boolean;
-    allRoles: string[];
-    isFinanceAuthorized: boolean;
-    isFranchisor: boolean;
-  }) => boolean;
+  isAuthorized?: (context: AuthContext) => boolean;
 }
 
 const navGroups: NavGroup[] = [
   {
     title: 'Core Pipeline',
+    isAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+      isOwnerOrAdmin ||
+      allRoles.some((r) =>
+        [
+          'SUPER_ADMIN',
+          'TENANT_OWNER',
+          'ADMIN',
+          'STUDIO_OWNER',
+          'BRANCH_MANAGER',
+          'PROJECT_MANAGER',
+          'SALES_MANAGER',
+          'SALES',
+        ].includes(r)
+      ),
     items: [
       { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-      { name: 'Inquiries', href: '/inquiries', icon: Users },
-      { name: 'Leads', href: '/leads', icon: Users },
-      { name: 'Quotations', href: '/sales/quotations', icon: FileSpreadsheet },
-      { name: 'Bookings', href: '/operations/bookings', icon: CalendarCheck },
-      { name: 'Follow-ups', href: '/operations/follow-ups', icon: Clock },
-      { name: 'Customers', href: '/customers', icon: Building2 },
+      {
+        name: 'Inquiries',
+        href: '/inquiries',
+        icon: Users,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
+      },
+      {
+        name: 'Leads',
+        href: '/leads',
+        icon: Users,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
+      },
+      {
+        name: 'Quotations',
+        href: '/sales/quotations',
+        icon: FileSpreadsheet,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
+      },
+      {
+        name: 'Bookings',
+        href: '/operations/bookings',
+        icon: CalendarCheck,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
+      },
+      {
+        name: 'Follow-ups',
+        href: '/operations/follow-ups',
+        icon: Clock,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
+      },
+      {
+        name: 'Customers',
+        href: '/customers',
+        icon: Building2,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
+      },
       {
         name: 'AI Marketing Hub',
         href: '/dashboard/marketing',
         icon: Sparkles,
-              },
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
+      },
     ],
   },
   {
     title: 'Studio Operations',
+    isAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+      isOwnerOrAdmin ||
+      allRoles.some((r) =>
+        [
+          'SUPER_ADMIN',
+          'TENANT_OWNER',
+          'ADMIN',
+          'STUDIO_OWNER',
+          'BRANCH_MANAGER',
+          'PROJECT_MANAGER',
+          'EDITOR',
+          'DESIGNER',
+        ].includes(r)
+      ),
     items: [
       { name: 'Operations', href: '/operations', icon: FolderKanban },
       {
         name: 'Photo Proofing',
         href: '/operations/selections',
         icon: Sparkles,
-              },
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) =>
+            ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'EDITOR', 'DESIGNER'].includes(r)
+          ),
+      },
       {
         name: 'HR & Payroll',
         href: '/hr',
         icon: BadgeIndianRupee,
-              },
-      { name: 'Warehouse & Equipment', href: '/operations/inventory', icon: Boxes },
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) =>
+            ['SUPER_ADMIN', 'TENANT_OWNER', 'ADMIN', 'STUDIO_OWNER', 'BRANCH_MANAGER'].includes(r)
+          ),
+      },
+      {
+        name: 'Warehouse & Equipment',
+        href: '/operations/inventory',
+        icon: Boxes,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
+      },
       {
         name: 'Vehicle Fleet',
         href: '/operations/vehicles',
         icon: Car,
-              },
-      { name: 'Post-Production', href: '/operations/post-production', icon: Film },
-      { name: 'Packages', href: '/packages', icon: Package },
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
+      },
+      {
+        name: 'Post-Production',
+        href: '/operations/post-production',
+        icon: Film,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) =>
+            ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'EDITOR', 'DESIGNER'].includes(r)
+          ),
+      },
+      {
+        name: 'Packages',
+        href: '/packages',
+        icon: Package,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
+      },
     ],
   },
   {
@@ -101,7 +213,7 @@ const navGroups: NavGroup[] = [
         name: 'CA Financial Reports',
         href: '/finance/reports',
         icon: FileSpreadsheet,
-              },
+      },
     ],
   },
   {
@@ -122,14 +234,16 @@ const navGroups: NavGroup[] = [
       isOwnerOrAdmin ||
       allRoles.includes('ADMIN') ||
       allRoles.includes('SUPER_ADMIN') ||
-      allRoles.includes('TENANT_OWNER'),
+      allRoles.includes('TENANT_OWNER') ||
+      allRoles.includes('STUDIO_OWNER'),
     items: [
       { name: 'Master Data', href: '/masters', icon: Settings },
       {
         name: 'Cloud Storage (BYOS)',
         href: '/settings/storage',
         icon: HardDrive,
-              },
+      },
+      { name: 'Team & Staff Roster', href: '/settings/team', icon: Users },
       { name: 'Settings', href: '/settings', icon: Settings },
     ],
   },
@@ -152,6 +266,7 @@ export function Sidebar() {
         'SUPER_ADMIN',
         'TENANT_OWNER',
         'ADMIN',
+        'STUDIO_OWNER',
         'ACCOUNTANT',
         'FINANCE',
         'FINANCE_MANAGER',
@@ -163,7 +278,7 @@ export function Sidebar() {
     allRoles.includes('SUPER_ADMIN')
   );
 
-  const authContext = { isOwnerOrAdmin, allRoles, isFinanceAuthorized, isFranchisor };
+  const authContext: AuthContext = { isOwnerOrAdmin, allRoles, isFinanceAuthorized, isFranchisor };
 
   const isSuperAdmin = allRoles.includes('SUPER_ADMIN');
   const tenantFeatures = (appContext?.currentTenant?.features || []) as string[];
@@ -174,11 +289,21 @@ export function Sidebar() {
     return !tenantFeatures.includes(requiredFeature);
   };
 
-  const visibleGroups = navGroups.filter((group) => {
-    if (!group.isAuthorized) return true;
-    if (!currentUser && !isOwnerOrAdmin) return false;
-    return group.isAuthorized(authContext);
-  });
+  const visibleGroups = navGroups
+    .filter((group) => {
+      if (!group.isAuthorized) return true;
+      if (!currentUser && !isOwnerOrAdmin) return false;
+      return group.isAuthorized(authContext);
+    })
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (!item.isItemAuthorized) return true;
+        if (isOwnerOrAdmin || isSuperAdmin) return true;
+        return item.isItemAuthorized(authContext);
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
 
   return (
     <aside className="w-64 bg-sidebar text-sidebar-foreground flex flex-col h-screen border-r border-sidebar-border print:hidden">
