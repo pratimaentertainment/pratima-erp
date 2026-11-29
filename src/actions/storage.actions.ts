@@ -4,6 +4,7 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { StorageProvider } from '@prisma/client';
+import { S3Client, HeadBucketCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { encryptData, decryptData } from '@/lib/security/encryption';
 import { serializePrisma } from '@/lib/serialize';
 import { z } from 'zod';
@@ -325,6 +326,208 @@ export async function deleteStorageIntegrationAction(id: string) {
     return {
       success: false,
       error: error.message || 'Failed to delete storage integration.',
+    };
+  }
+}
+
+const testStorageConnectionSchema = z.object({
+  integrationId: z.string().uuid().optional().nullable().or(z.literal('')),
+  provider: z.nativeEnum(StorageProvider).optional(),
+  credentials: z.record(z.string(), z.any()).optional(),
+});
+
+/**
+ * Real-time storage connection tester.
+ * Actually performs HeadBucketCommand or ListObjectsV2Command against the tenant's bucket
+ * for AWS S3 and Cloudflare R2, or verifies Google Drive API tokens.
+ * Returns human-readable error diagnostics if unreachable or access denied.
+ */
+export async function testStorageConnectionAction(input: z.infer<typeof testStorageConnectionSchema>) {
+  try {
+    const { tenantId } = await validateSession();
+    const validated = testStorageConnectionSchema.parse(input);
+
+    let provider: StorageProvider;
+    let credentials: Record<string, any>;
+
+    if (validated.integrationId && validated.integrationId.trim() !== '') {
+      // Test an existing saved integration
+      const record = await prisma.storageIntegration.findFirst({
+        where: { id: validated.integrationId, tenantId, deletedAt: null },
+      });
+      if (!record) {
+        return { success: false, error: 'Storage integration not found or unauthorized.' };
+      }
+      provider = record.provider;
+      const decryptedJson = decryptData(record.encryptedCredentials);
+      credentials = JSON.parse(decryptedJson);
+    } else if (validated.provider && validated.credentials) {
+      provider = validated.provider;
+      credentials = validated.credentials;
+    } else {
+      return { success: false, error: 'Provide either integrationId or provider credentials to test.' };
+    }
+
+    if (provider === StorageProvider.AWS_S3) {
+      const parsed = s3CredentialsSchema.parse(credentials);
+      const bucket = parsed.bucket.trim();
+      const region = parsed.region.trim();
+      const endpoint = parsed.endpoint?.trim() || undefined;
+
+      const s3Client = new S3Client({
+        region,
+        endpoint,
+        credentials: {
+          accessKeyId: parsed.accessKeyId.trim(),
+          secretAccessKey: parsed.secretAccessKey.trim(),
+        },
+      });
+
+      try {
+        await s3Client.send(new HeadBucketCommand({ Bucket: bucket }));
+        return {
+          success: true,
+          message: `Successfully connected to AWS S3 bucket "${bucket}" (${region}). Bucket is accessible.`,
+        };
+      } catch (headErr: any) {
+        try {
+          await s3Client.send(new ListObjectsV2Command({ Bucket: bucket, MaxKeys: 1 }));
+          return {
+            success: true,
+            message: `Successfully connected to AWS S3 bucket "${bucket}" (${region}). Object listing verified.`,
+          };
+        } catch (listErr: any) {
+          const err = listErr || headErr;
+          const errorName = err.name || err.Code || '';
+          const statusCode = err.$metadata?.httpStatusCode;
+
+          if (statusCode === 404 || errorName === 'NotFound' || errorName === 'NoSuchBucket') {
+            return {
+              success: false,
+              error: `Bucket "${bucket}" was not found in region "${region}". Please verify your bucket name and region.`,
+            };
+          }
+          if (statusCode === 403 || errorName === 'AccessDenied' || errorName === 'SignatureDoesNotMatch') {
+            return {
+              success: false,
+              error: `Access Denied (403): The provided AWS Access Key does not have permission to access bucket "${bucket}". Check IAM policy (s3:ListBucket, s3:PutObject, s3:GetObject).`,
+            };
+          }
+          if (errorName === 'InvalidAccessKeyId') {
+            return {
+              success: false,
+              error: 'Invalid AWS Access Key ID: The security token included in the request is invalid.',
+            };
+          }
+          if (errorName === 'AuthorizationHeaderMalformed') {
+            return {
+              success: false,
+              error: `Region mismatch: The bucket "${bucket}" is likely in a different AWS region than "${region}".`,
+            };
+          }
+          return {
+            success: false,
+            error: err.message || `Failed to connect to AWS S3 bucket "${bucket}".`,
+          };
+        }
+      }
+    }
+
+    if (provider === StorageProvider.CLOUDFLARE_R2) {
+      const parsed = r2CredentialsSchema.parse(credentials);
+      const accountId = parsed.accountId.trim();
+      const bucket = parsed.bucket.trim();
+      const endpoint = `https://${accountId}.r2.cloudflarestorage.com`;
+
+      const r2Client = new S3Client({
+        region: 'auto',
+        endpoint,
+        credentials: {
+          accessKeyId: parsed.accessKeyId.trim(),
+          secretAccessKey: parsed.secretAccessKey.trim(),
+        },
+      });
+
+      try {
+        await r2Client.send(new HeadBucketCommand({ Bucket: bucket }));
+        return {
+          success: true,
+          message: `Successfully connected to Cloudflare R2 bucket "${bucket}". Bucket is accessible.`,
+        };
+      } catch (headErr: any) {
+        try {
+          await r2Client.send(new ListObjectsV2Command({ Bucket: bucket, MaxKeys: 1 }));
+          return {
+            success: true,
+            message: `Successfully connected to Cloudflare R2 bucket "${bucket}". Object listing verified.`,
+          };
+        } catch (listErr: any) {
+          const err = listErr || headErr;
+          const errorName = err.name || err.Code || '';
+          const statusCode = err.$metadata?.httpStatusCode;
+
+          if (statusCode === 404 || errorName === 'NotFound' || errorName === 'NoSuchBucket') {
+            return {
+              success: false,
+              error: `R2 Bucket "${bucket}" was not found under Cloudflare Account ID "${accountId}".`,
+            };
+          }
+          if (statusCode === 403 || errorName === 'AccessDenied' || errorName === 'SignatureDoesNotMatch') {
+            return {
+              success: false,
+              error: `Access Denied (403): Invalid R2 API Token credentials or token lacks Object Read/Write permission for bucket "${bucket}".`,
+            };
+          }
+          if (err.code === 'ENOTFOUND' || err.message?.includes('ENOTFOUND')) {
+            return {
+              success: false,
+              error: `Could not reach Cloudflare R2 endpoint for account ID "${accountId}". Please check your 32-character Account ID.`,
+            };
+          }
+          return {
+            success: false,
+            error: err.message || `Failed to connect to Cloudflare R2 bucket "${bucket}".`,
+          };
+        }
+      }
+    }
+
+    if (provider === StorageProvider.GOOGLE_DRIVE) {
+      const refreshToken = credentials.refresh_token || credentials.refreshToken;
+      if (!refreshToken) {
+        return {
+          success: false,
+          error: 'Google Drive refresh token is missing. Please connect Google Drive via OAuth.',
+        };
+      }
+      try {
+        const { getGoogleDriveClient } = await import('@/services/storage/google-drive.service');
+        const drive = getGoogleDriveClient(refreshToken);
+        const about = await drive.about.get({ fields: 'user(displayName,emailAddress)' });
+        const userEmail = about.data.user?.emailAddress || 'Authorized Workspace';
+        return {
+          success: true,
+          message: `Successfully connected to Google Drive (${userEmail}).`,
+        };
+      } catch (gErr: any) {
+        return {
+          success: false,
+          error: gErr.message?.includes('invalid_grant')
+            ? 'Google OAuth authorization expired or was revoked. Please reconnect Google Drive in Settings.'
+            : (gErr.message || 'Failed to verify Google Drive credentials.'),
+        };
+      }
+    }
+
+    return {
+      success: false,
+      error: `Unsupported storage provider: ${provider}`,
+    };
+  } catch (error: any) {
+    console.error('[TEST_STORAGE_CONNECTION_ERROR]', error);
+    return {
+      success: false,
+      error: error.message || 'Failed to test storage connection.',
     };
   }
 }

@@ -21,6 +21,9 @@ import {
   Sparkles,
   Info,
   Check,
+  Copy,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { StorageProvider } from '@prisma/client';
 import {
@@ -28,6 +31,7 @@ import {
   toggleStorageIntegrationAction,
   deleteStorageIntegrationAction,
   setDefaultStorageIntegrationAction,
+  testStorageConnectionAction,
 } from '@/actions/storage.actions';
 import { toast } from 'sonner';
 
@@ -106,6 +110,15 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
   const [showSecretKey, setShowSecretKey] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Connection testing states
+  const [isTestingConnection, setIsTestingConnection] = useState(false);
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [testingIntegrationId, setTestingIntegrationId] = useState<string | null>(null);
+
+  // CORS helper states
+  const [isCorsOpen, setIsCorsOpen] = useState(false);
+  const [hasCopiedCors, setHasCopiedCors] = useState(false);
+
   // Open modal for new integration
   const handleOpenAddModal = (provider?: 'AWS_S3' | 'CLOUDFLARE_R2' | 'GOOGLE_DRIVE') => {
     setEditingIntegration(null);
@@ -131,6 +144,9 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
     setIsActive(true);
     setShowSecretKey(false);
     setFormError(null);
+    setTestResult(null);
+    setIsTestingConnection(false);
+    setIsCorsOpen(false);
   };
 
   // Submit integration form
@@ -299,6 +315,141 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
       toast.success('Storage provider disconnected successfully.');
       setDeleteConfirmId(null);
     });
+  };
+
+  // Test live connection for entered credentials in modal
+  const handleTestModalConnection = async () => {
+    setFormError(null);
+    setTestResult(null);
+
+    let credentials: Record<string, any> = {};
+
+    if (selectedProvider === 'AWS_S3') {
+      if (!s3AccessKey.trim()) {
+        setFormError('AWS Access Key ID is required to test.');
+        return;
+      }
+      if (!s3SecretKey.trim()) {
+        setFormError('AWS Secret Access Key is required to test.');
+        return;
+      }
+      if (!s3Bucket.trim()) {
+        setFormError('S3 Bucket name is required to test.');
+        return;
+      }
+      if (!s3Region.trim()) {
+        setFormError('AWS Region is required to test.');
+        return;
+      }
+
+      credentials = {
+        accessKeyId: s3AccessKey.trim(),
+        secretAccessKey: s3SecretKey.trim(),
+        bucket: s3Bucket.trim(),
+        region: s3Region.trim(),
+        ...(s3Endpoint.trim() ? { endpoint: s3Endpoint.trim() } : {}),
+      };
+    } else if (selectedProvider === 'CLOUDFLARE_R2') {
+      if (!r2AccountId.trim()) {
+        setFormError('Cloudflare Account ID is required to test.');
+        return;
+      }
+      if (!r2AccessKey.trim()) {
+        setFormError('R2 Access Key ID is required to test.');
+        return;
+      }
+      if (!r2SecretKey.trim()) {
+        setFormError('R2 Secret Access Key is required to test.');
+        return;
+      }
+      if (!r2Bucket.trim()) {
+        setFormError('R2 Bucket name is required to test.');
+        return;
+      }
+
+      credentials = {
+        accountId: r2AccountId.trim(),
+        accessKeyId: r2AccessKey.trim(),
+        secretAccessKey: r2SecretKey.trim(),
+        bucket: r2Bucket.trim(),
+        ...(r2PublicUrl.trim() ? { publicUrl: r2PublicUrl.trim() } : {}),
+      };
+    } else {
+      return;
+    }
+
+    setIsTestingConnection(true);
+    try {
+      const result = await testStorageConnectionAction({
+        provider: selectedProvider as StorageProvider,
+        credentials,
+      });
+
+      if (result.success) {
+        toast.success(result.message || 'Connection verified successfully!');
+        setTestResult({
+          success: true,
+          message: result.message || 'Connection verified successfully! Bucket is accessible.',
+        });
+      } else {
+        toast.error(result.error || 'Connection test failed.');
+        setTestResult({
+          success: false,
+          message: result.error || 'Connection failed. Please check your credentials.',
+        });
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to test connection.');
+      setTestResult({
+        success: false,
+        message: err.message || 'Unexpected error during connection test.',
+      });
+    } finally {
+      setIsTestingConnection(false);
+    }
+  };
+
+  // Test live connection for an already connected integration card
+  const handleTestExistingIntegration = async (id: string) => {
+    setTestingIntegrationId(id);
+    try {
+      const result = await testStorageConnectionAction({ integrationId: id });
+      if (result.success) {
+        toast.success(result.message || 'Connection verified successfully!');
+      } else {
+        toast.error(result.error || 'Connection test failed.');
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to test connection.');
+    } finally {
+      setTestingIntegrationId(null);
+    }
+  };
+
+  const corsPolicyJson = JSON.stringify(
+    [
+      {
+        AllowedHeaders: ['*'],
+        AllowedMethods: ['GET', 'PUT', 'POST', 'HEAD'],
+        AllowedOrigins: [
+          'https://pratima-erp.vercel.app',
+          'http://localhost:3000',
+        ],
+        ExposeHeaders: ['ETag'],
+        MaxAgeSeconds: 3600,
+      },
+    ],
+    null,
+    2
+  );
+
+  const handleCopyCors = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(corsPolicyJson);
+      setHasCopiedCors(true);
+      toast.success('CORS policy JSON copied to clipboard!');
+      setTimeout(() => setHasCopiedCors(false), 3000);
+    }
   };
 
   // Formatting helpers
@@ -527,6 +678,22 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                   {/* Actions Footer */}
                   <div className="px-5 py-3.5 bg-muted/30 border-t border-border/60 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isPending || testingIntegrationId === item.id}
+                        onClick={() => handleTestExistingIntegration(item.id)}
+                        className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5"
+                        title="Verify live credentials against storage endpoint"
+                      >
+                        <ShieldCheck
+                          className={`w-3.5 h-3.5 ${
+                            testingIntegrationId === item.id ? 'animate-spin text-primary' : 'text-emerald-500'
+                          }`}
+                        />
+                        <span>{testingIntegrationId === item.id ? 'Testing...' : 'Test'}</span>
+                      </Button>
+
                       {!item.isDefault && (
                         <Button
                           variant="ghost"
@@ -567,6 +734,50 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
             })}
           </div>
         )}
+
+        {/* Bucket CORS Configuration Guide Card */}
+        <Card className="border-border/80 bg-card/60 overflow-hidden shadow-xs mt-6">
+          <CardContent className="p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-500" />
+                  <h3 className="font-semibold text-base">Bucket CORS Policy (AWS S3 &amp; Cloudflare R2)</h3>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  To allow customer photo proofing and high-res video uploads to stream directly from the browser without server limits, apply this CORS policy to your bucket.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleCopyCors}
+                className="flex items-center gap-1.5 text-xs shrink-0"
+              >
+                {hasCopiedCors ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{hasCopiedCors ? 'Copied Policy!' : 'Copy CORS JSON'}</span>
+              </Button>
+            </div>
+
+            <div className="relative">
+              <pre className="p-3.5 rounded-xl bg-slate-950 text-slate-100 font-mono text-xs overflow-x-auto leading-relaxed border border-slate-800">
+                {corsPolicyJson}
+              </pre>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-muted-foreground pt-1">
+              <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-1">
+                <span className="font-semibold text-foreground block">AWS S3 Setup:</span>
+                <span>AWS Console &rarr; S3 &rarr; [Your Bucket] &rarr; Permissions &rarr; Cross-origin resource sharing (CORS) &rarr; Paste JSON.</span>
+              </div>
+              <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-1">
+                <span className="font-semibold text-foreground block">Cloudflare R2 Setup:</span>
+                <span>Cloudflare Dashboard &rarr; R2 &rarr; [Your Bucket] &rarr; Settings &rarr; CORS Policy &rarr; Paste JSON.</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Connect Storage Dialog */}
@@ -886,6 +1097,78 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               </div>
             )}
 
+            {/* CORS Helper Note */}
+            {(selectedProvider === 'AWS_S3' || selectedProvider === 'CLOUDFLARE_R2') && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span className="text-xs font-bold text-foreground">
+                      Bucket CORS Policy (Copy-Paste)
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsCorsOpen(!isCorsOpen)}
+                    className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1"
+                  >
+                    <span>{isCorsOpen ? 'Hide' : 'Show Policy'}</span>
+                    {isCorsOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                  </Button>
+                </div>
+
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  To allow direct browser uploads from <strong>https://pratima-erp.vercel.app</strong>, paste this CORS policy in your{' '}
+                  <strong>{selectedProvider === 'AWS_S3' ? 'AWS S3 (Permissions -> CORS)' : 'Cloudflare R2 (Settings -> CORS Policy)'}</strong>.
+                </p>
+
+                {isCorsOpen && (
+                  <div className="space-y-2 pt-1">
+                    <div className="relative">
+                      <pre className="p-2.5 rounded-lg bg-black/80 text-white font-mono text-[11px] overflow-x-auto max-h-36 leading-relaxed">
+                        {corsPolicyJson}
+                      </pre>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={handleCopyCors}
+                        className="absolute top-2 right-2 h-7 px-2 text-[10px] flex items-center gap-1 bg-white/20 hover:bg-white/30 text-white border-0"
+                      >
+                        {hasCopiedCors ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{hasCopiedCors ? 'Copied' : 'Copy JSON'}</span>
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Test Connection Live Result */}
+            {testResult && (
+              <div
+                className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
+                  testResult.success
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-destructive/10 border-destructive/20 text-destructive'
+                }`}
+              >
+                {testResult.success ? (
+                  <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-destructive" />
+                )}
+                <div className="space-y-0.5">
+                  <span className="font-semibold block">
+                    {testResult.success ? 'Connection Verified' : 'Connection Failed'}
+                  </span>
+                  <span>{testResult.message}</span>
+                </div>
+              </div>
+            )}
+
             {/* Security Notice */}
             <div className="p-3 rounded-lg bg-muted/40 border text-xs flex items-center gap-2 text-muted-foreground">
               <Lock className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -894,30 +1177,48 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               </span>
             </div>
 
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsModalOpen(false)}
-                disabled={isPending}
-              >
-                Cancel
-              </Button>
+            <DialogFooter className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-2">
               {selectedProvider !== 'GOOGLE_DRIVE' && (
-                <Button type="submit" disabled={isPending} className="flex items-center gap-2">
-                  {isPending ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Encrypting & Saving...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Check className="w-4 h-4" />
-                      <span>Save & Connect Provider</span>
-                    </>
-                  )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={handleTestModalConnection}
+                  disabled={isPending || isTestingConnection}
+                  className="w-full sm:w-auto flex items-center justify-center gap-1.5 text-xs mr-auto border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+                >
+                  <ShieldCheck
+                    className={`w-3.5 h-3.5 ${
+                      isTestingConnection ? 'animate-spin text-primary' : 'text-emerald-500'
+                    }`}
+                  />
+                  <span>{isTestingConnection ? 'Testing Bucket...' : 'Test Connection'}</span>
                 </Button>
               )}
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsModalOpen(false)}
+                  disabled={isPending || isTestingConnection}
+                >
+                  Cancel
+                </Button>
+                {selectedProvider !== 'GOOGLE_DRIVE' && (
+                  <Button type="submit" disabled={isPending || isTestingConnection} className="flex items-center gap-2">
+                    {isPending ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Encrypting &amp; Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Save &amp; Connect Provider</span>
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
             </DialogFooter>
           </form>
         </DialogContent>

@@ -8,11 +8,13 @@ export { StorageService };
  * and a tenant's decrypted refresh_token.
  */
 export function getGoogleOAuth2Client(refreshToken: string) {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const clientId = process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_DRIVE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET || process.env.GOOGLE_DRIVE_CLIENT_SECRET;
 
   if (!clientId || !clientSecret) {
-    throw new Error('FATAL: GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is not configured in environment variables.');
+    throw new Error(
+      'FATAL: GOOGLE_CLIENT_ID (or GOOGLE_DRIVE_CLIENT_ID) or GOOGLE_CLIENT_SECRET (or GOOGLE_DRIVE_CLIENT_SECRET) is not configured in environment variables.'
+    );
   }
 
   const oauth2Client = new OAuth2Client(clientId, clientSecret);
