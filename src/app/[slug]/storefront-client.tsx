@@ -24,7 +24,10 @@ import {
   Send,
   User,
   Check,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
+import { submitStorefrontInquiryAction } from '@/actions/storefront-inquiry.actions';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
@@ -146,6 +149,10 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
   const [inquiryPhone, setInquiryPhone] = useState('');
   const [inquiryDate, setInquiryDate] = useState('');
   const [inquiryNotes, setInquiryNotes] = useState('');
+  const [selectedPackage, setSelectedPackage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [inquiryError, setInquiryError] = useState<string | null>(null);
+  const [inquirySuccessMsg, setInquirySuccessMsg] = useState<string | null>(null);
   const [inquirySubmitted, setInquirySubmitted] = useState(false);
 
   // Clean phone for WhatsApp click-to-chat
@@ -164,10 +171,40 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
 
   const categories = ['All', 'Weddings', 'Pre-Wedding', 'Portraits', 'Cinematic'];
 
-  const handleInquirySubmit = (e: React.FormEvent) => {
+  const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inquiryName || (!inquiryEmail && !inquiryPhone)) return;
-    setInquirySubmitted(true);
+    if (!inquiryName.trim() || (!inquiryEmail.trim() && !inquiryPhone.trim())) {
+      setInquiryError('Please provide your name and at least a phone or WhatsApp number.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setInquiryError(null);
+
+    try {
+      const res = await submitStorefrontInquiryAction({
+        tenantId: tenant.id,
+        tenantSlug: tenant.slug,
+        name: inquiryName.trim(),
+        phone: inquiryPhone.trim() || inquiryEmail.trim(),
+        email: inquiryEmail.trim() || null,
+        eventDate: inquiryDate || null,
+        notes: inquiryNotes.trim() || null,
+        selectedPackageName: selectedPackage || null,
+        eventType: 'Wedding & Photography',
+      });
+
+      if (res.success) {
+        setInquirySuccessMsg(res.message || 'Your inquiry has been received!');
+        setInquirySubmitted(true);
+      } else {
+        setInquiryError(res.error || 'Failed to submit inquiry. Please try again.');
+      }
+    } catch (err: any) {
+      setInquiryError(err?.message || 'A network error occurred. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const loginUrl = `/${tenant.slug || 'studio'}/login`;
@@ -673,6 +710,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                     <CardFooter className="pt-2">
                       <a
                         href="#contact"
+                        onClick={() => setSelectedPackage(pkg.name)}
                         className={cn(
                           buttonVariants({
                             variant: isPopular ? 'default' : 'outline',
@@ -793,12 +831,53 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                     <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
                     <h4 className="font-bold text-base text-foreground">Inquiry Received!</h4>
                     <p className="text-xs text-muted-foreground">
-                      Thank you for reaching out to {tenant.name}. Our studio team has received your details and will
-                      contact you shortly via WhatsApp or Phone.
+                      {inquirySuccessMsg || `Thank you for reaching out to ${tenant.name}. Our studio team has received your details and will contact you shortly via WhatsApp or Phone.`}
                     </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setInquirySubmitted(false);
+                        setInquiryName('');
+                        setInquiryEmail('');
+                        setInquiryPhone('');
+                        setInquiryDate('');
+                        setInquiryNotes('');
+                        setSelectedPackage(null);
+                        setInquiryError(null);
+                      }}
+                      className="text-xs mt-2"
+                    >
+                      Send Another Inquiry
+                    </Button>
                   </div>
                 ) : (
                   <form onSubmit={handleInquirySubmit} className="space-y-4 text-xs">
+                    {inquiryError && (
+                      <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-600 dark:text-rose-400 flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span className="text-xs leading-relaxed">{inquiryError}</span>
+                      </div>
+                    )}
+
+                    {selectedPackage && (
+                      <div className="flex items-center justify-between p-2.5 bg-primary/10 border border-primary/20 rounded-lg">
+                        <div className="flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-primary" />
+                          <span className="text-xs font-semibold text-foreground">
+                            Selected Collection: <strong className="text-primary">{selectedPackage}</strong>
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPackage(null)}
+                          className="text-[11px] text-muted-foreground hover:text-foreground font-medium underline"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
+
                     <div>
                       <label className="font-medium text-foreground block mb-1">Your Full Name *</label>
                       <input
@@ -808,29 +887,32 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                         value={inquiryName}
                         onChange={(e) => setInquiryName(e.target.value)}
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                        disabled={isSubmitting}
                       />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Email Address *</label>
+                        <label className="font-medium text-foreground block mb-1">Email Address</label>
                         <input
                           type="email"
-                          required
                           placeholder="name@example.com"
                           value={inquiryEmail}
                           onChange={(e) => setInquiryEmail(e.target.value)}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                          disabled={isSubmitting}
                         />
                       </div>
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Phone / WhatsApp</label>
+                        <label className="font-medium text-foreground block mb-1">Phone / WhatsApp *</label>
                         <input
                           type="tel"
+                          required
                           placeholder="+91 98765 43210"
                           value={inquiryPhone}
                           onChange={(e) => setInquiryPhone(e.target.value)}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                          disabled={isSubmitting}
                         />
                       </div>
                     </div>
@@ -842,6 +924,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                         value={inquiryDate}
                         onChange={(e) => setInquiryDate(e.target.value)}
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                        disabled={isSubmitting}
                       />
                     </div>
 
@@ -853,12 +936,22 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                         value={inquiryNotes}
                         onChange={(e) => setInquiryNotes(e.target.value)}
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary resize-none"
+                        disabled={isSubmitting}
                       />
                     </div>
 
-                    <Button type="submit" className="w-full font-bold gap-2">
-                      <Send className="w-4 h-4" />
-                      Submit Booking Inquiry
+                    <Button type="submit" disabled={isSubmitting} className="w-full font-bold gap-2">
+                      {isSubmitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Submitting Booking Inquiry...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="w-4 h-4" />
+                          <span>Submit Booking Inquiry</span>
+                        </>
+                      )}
                     </Button>
                   </form>
                 )}

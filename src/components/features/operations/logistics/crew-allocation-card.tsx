@@ -19,6 +19,10 @@ import {
   UserCheck,
   Sparkles,
   X,
+  Copy,
+  Link2,
+  MessageSquare,
+  ExternalLink,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -236,6 +240,31 @@ export function CrewAllocationCard({
     }
   };
 
+  const handleCopyMagicLink = (magicToken: string, crewName: string) => {
+    if (!magicToken) {
+      toast.error('Event pass token not available.');
+      return;
+    }
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const passUrl = `${origin}/portal/crew/${magicToken}`;
+    navigator.clipboard.writeText(passUrl);
+    toast.success(`Copied call-sheet pass link for ${crewName}!`);
+  };
+
+  const handleWhatsAppMagicLink = (magicToken: string, crewName: string, phone: string | null) => {
+    if (!magicToken) return;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const passUrl = `${origin}/portal/crew/${magicToken}`;
+    const cleanPhone = (phone || '').replace(/[^0-9]/g, '');
+    const text = encodeURIComponent(
+      `Hi ${crewName}, here is your digital event pass and shoot call sheet from FRAMIQ: ${passUrl}`
+    );
+    const whatsappUrl = cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${text}`
+      : `https://wa.me/?text=${text}`;
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <Card className={cn('border-border/80 shadow-xs flex flex-col h-full', className)}>
       <CardHeader className="pb-3 border-b border-border/50">
@@ -405,6 +434,36 @@ export function CrewAllocationCard({
                                 </span>
                               ) : null}
                             </div>
+
+                            {/* Instant Magic Link & WhatsApp Pass Row */}
+                            {asg.magicToken && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-border/40 mt-1">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleCopyMagicLink(asg.magicToken, crewName)}
+                                  className="h-6 text-[10px] px-2 gap-1 bg-background hover:bg-muted font-medium text-foreground border-border shadow-2xs"
+                                  title="Copy mobile call-sheet Magic Link pass"
+                                >
+                                  <Copy className="w-2.5 h-2.5 text-primary" />
+                                  <span>Copy Magic Link</span>
+                                </Button>
+                                {crewPhone && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleWhatsAppMagicLink(asg.magicToken, crewName, crewPhone)}
+                                    className="h-6 text-[10px] px-2 gap-1 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20 font-medium shadow-2xs"
+                                    title="Send digital call sheet via WhatsApp"
+                                  >
+                                    <MessageSquare className="w-2.5 h-2.5 text-emerald-600" />
+                                    <span>WhatsApp Pass</span>
+                                  </Button>
+                                )}
+                              </div>
+                            )}
                           </div>
 
                           <Button

@@ -27,17 +27,20 @@ export class InquiryService {
   static async logAction(
     tx: Prisma.TransactionClient,
     tenantId: string,
-    userId: string,
+    userId: string | null,
     entityId: string,
     action: string,
     notes?: string,
     oldValues?: unknown,
     newValues?: unknown
   ) {
+    const isValidUuid = typeof userId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId);
+    const validUserId = isValidUuid ? userId : null;
+
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId,
+        userId: validUserId,
         entityType: 'INQUIRY',
         entityId,
         action,
@@ -53,7 +56,7 @@ export class InquiryService {
         entityId,
         action,
         notes,
-        createdById: userId,
+        createdById: validUserId,
       },
     });
   }
@@ -133,14 +136,16 @@ export class InquiryService {
   ) {
     let tenantId: string;
     let branchId: string | null = null;
-    let userId: string;
+    let userId: string | null = null;
     let data: Record<string, unknown>;
 
     if (maybeData) {
       tenantId = dataOrTenantId as string;
       branchId = maybeBranchId || null;
       data = maybeData as Record<string, unknown>;
-      userId = (data.createdById as string) || 'SYSTEM';
+      const rawUserId = data.createdById as string | undefined;
+      const isValidUuid = typeof rawUserId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawUserId);
+      userId = isValidUuid ? rawUserId : null;
     } else {
       data = dataOrTenantId as Record<string, unknown>;
       const sessionData = await this.validateSession();

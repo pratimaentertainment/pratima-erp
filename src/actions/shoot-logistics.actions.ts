@@ -1,5 +1,6 @@
 'use server';
 
+import crypto from 'crypto';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
@@ -260,6 +261,29 @@ export async function getShootLogisticsDetailsAction(bookingId: string) {
       return { success: false, error: 'Event booking not found or unauthorized.' };
     }
 
+    // Ensure all active staff assignments have a valid magicToken for instantaneous mobile pass sharing
+    for (const sub of booking.subEvents) {
+      for (const sa of sub.staffAssignments) {
+        if (!sa.magicToken) {
+          const generatedToken = crypto.randomBytes(24).toString('hex');
+          const tokenExpiresAt = sub.eventDate
+            ? new Date(new Date(sub.eventDate).getTime() + 72 * 60 * 60 * 1000)
+            : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+          await prisma.staffAssignment.update({
+            where: { id: sa.id },
+            data: {
+              magicToken: generatedToken,
+              tokenExpiresAt,
+              isTokenRevoked: false,
+            },
+          });
+          sa.magicToken = generatedToken;
+          sa.tokenExpiresAt = tokenExpiresAt;
+          sa.isTokenRevoked = false;
+        }
+      }
+    }
+
     // Also fetch available active equipment, team members, and freelancers for quick assignment
     const [availableEquipment, teamMembers, freelancers] = await Promise.all([
       prisma.equipment.findMany({
@@ -510,6 +534,11 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
       },
     });
 
+    const tokenExpiresAt = subEvent.eventDate
+      ? new Date(new Date(subEvent.eventDate).getTime() + 72 * 60 * 60 * 1000)
+      : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const preGeneratedToken = crypto.randomBytes(24).toString('hex');
+
     let assignment;
     if (existingAssignment) {
       assignment = await prisma.staffAssignment.update({
@@ -523,6 +552,13 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
           ...(validated.freelancerId
             ? { freelancerId: validated.freelancerId, userId: null }
             : { userId: validated.userId, freelancerId: null }),
+          ...(!existingAssignment.magicToken
+            ? {
+                magicToken: preGeneratedToken,
+                tokenExpiresAt,
+                isTokenRevoked: false,
+              }
+            : {}),
         },
         include: {
           user: {
@@ -557,6 +593,9 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
           expectedGearList: validated.expectedGearList?.trim() || null,
           status: StaffAssignmentStatus.CONFIRMED,
           assignedById: currentUserId,
+          magicToken: preGeneratedToken,
+          tokenExpiresAt,
+          isTokenRevoked: false,
         },
         include: {
           user: {
@@ -698,12 +737,12 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
           include: {
             staffAssignments: {
               where: { deletedAt: null },
-              include: { user: true },
+              include: { user: true, freelancer: true },
             },
           },
         },
         assignments: {
-          include: { user: true },
+          include: { user: true, freelancer: true },
         },
         shootGearAllocations: {
           include: { equipment: true, assignedTo: true },
@@ -713,6 +752,29 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
 
     if (!booking) {
       return { success: false, error: 'Event booking not found or unauthorized.' };
+    }
+
+    // Ensure all active staff assignments have a valid magicToken for instantaneous mobile pass sharing
+    for (const sub of booking.subEvents) {
+      for (const sa of sub.staffAssignments) {
+        if (!sa.magicToken) {
+          const generatedToken = crypto.randomBytes(24).toString('hex');
+          const tokenExpiresAt = sub.eventDate
+            ? new Date(new Date(sub.eventDate).getTime() + 72 * 60 * 60 * 1000)
+            : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+          await prisma.staffAssignment.update({
+            where: { id: sa.id },
+            data: {
+              magicToken: generatedToken,
+              tokenExpiresAt,
+              isTokenRevoked: false,
+            },
+          });
+          sa.magicToken = generatedToken;
+          sa.tokenExpiresAt = tokenExpiresAt;
+          sa.isTokenRevoked = false;
+        }
+      }
     }
 
     const studioName =
@@ -777,12 +839,13 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
     if (validated.subEventId) {
       const targetSub = booking.subEvents.find((s) => s.id === validated.subEventId);
       targetSub?.staffAssignments.forEach((sa) => {
-        if (sa.user) {
-          crewMap.set(sa.user.id, {
-            name: sa.user.name || 'Crew Member',
+        const crewPerson = sa.freelancer || sa.user;
+        if (crewPerson) {
+          crewMap.set(crewPerson.id, {
+            name: crewPerson.name || 'Crew Member',
             role: sa.role,
-            phone: sa.user.phone || '',
-            employmentType: sa.user.employmentType || null,
+            phone: crewPerson.phone || '',
+            employmentType: sa.freelancer ? 'FREELANCE' : (sa.user?.employmentType || null),
             expectedGearList: sa.expectedGearList || null,
           });
         }
@@ -790,12 +853,13 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
     } else {
       // General booking level assignments
       booking.assignments.forEach((asg) => {
-        if (asg.user) {
-          crewMap.set(asg.user.id, {
-            name: asg.user.name || 'Crew Member',
+        const asgPerson = asg.freelancer || asg.user;
+        if (asgPerson) {
+          crewMap.set(asgPerson.id, {
+            name: asgPerson.name || 'Crew Member',
             role: asg.role,
-            phone: asg.user.phone || '',
-            employmentType: asg.user.employmentType || null,
+            phone: asgPerson.phone || '',
+            employmentType: asg.freelancer ? 'FREELANCE' : (asg.user?.employmentType || null),
             expectedGearList: asg.expectedGearList || null,
           });
         }
@@ -804,12 +868,13 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
       // Also include sub-event crew if not in top-level
       booking.subEvents.forEach((sub) => {
         sub.staffAssignments.forEach((sa) => {
-          if (sa.user && !crewMap.has(sa.user.id)) {
-            crewMap.set(sa.user.id, {
-              name: sa.user.name || 'Crew Member',
+          const crewPerson = sa.freelancer || sa.user;
+          if (crewPerson && !crewMap.has(crewPerson.id)) {
+            crewMap.set(crewPerson.id, {
+              name: crewPerson.name || 'Crew Member',
               role: sa.role,
-              phone: sa.user.phone || '',
-              employmentType: sa.user.employmentType || null,
+              phone: crewPerson.phone || '',
+              employmentType: sa.freelancer ? 'FREELANCE' : (sa.user?.employmentType || null),
               expectedGearList: sa.expectedGearList || null,
             });
           }
