@@ -353,6 +353,35 @@ export class QuotationService {
         },
       });
 
+      // 6. Log structured activity timeline and auto-schedule sales follow-up
+      try {
+        await tx.activityTimeline.create({
+          data: {
+            tenantId: ctx.tenantId,
+            entityType: 'LEAD',
+            entityId: data.leadId,
+            action: 'QUOTATION_SENT',
+            notes: `Quotation created and proposal sent for ₹${finalGrandTotal.toString()} (${isLumpSum ? 'Lump Sum' : 'Itemized'}).`,
+            createdById: ctx.userId || null,
+          },
+        });
+
+        await tx.followUp.create({
+          data: {
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            leadId: data.leadId,
+            type: 'WHATSAPP',
+            status: 'PENDING',
+            followUpDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
+            notes: `Follow up on Quotation proposal (Grand Total: ₹${finalGrandTotal.toString()})`,
+            createdById: ctx.userId || null,
+          },
+        });
+      } catch (logErr) {
+        console.error('[QUOTATION_LEAD_LOG_ERROR]', logErr);
+      }
+
       return quotation.id;
     });
 
@@ -677,6 +706,21 @@ export class QuotationService {
             status: LeadStatus.NEGOTIATION,
           },
         });
+
+        try {
+          await tx.activityTimeline.create({
+            data: {
+              tenantId: ctx.tenantId,
+              entityType: 'LEAD',
+              entityId: targetLeadId,
+              action: 'QUOTATION_REVISED',
+              notes: `Quotation revised to Revision v${nextRevisionNumber} (Grand Total: ₹${finalGrandTotal.toString()}).`,
+              createdById: ctx.userId || null,
+            },
+          });
+        } catch (revLogErr) {
+          console.error('[REVISION_LEAD_LOG_ERROR]', revLogErr);
+        }
       }
     });
 

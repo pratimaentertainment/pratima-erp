@@ -52,6 +52,9 @@ export const createInquirySchema = z.object({
     .nullable()
     .or(z.literal('').transform(() => null)),
   priority: z.nativeEnum(Priority).default(Priority.MEDIUM),
+  name: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+  venue: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+  source: z.string().optional().nullable().or(z.literal('').transform(() => null)),
   notes: z
     .string()
     .optional()

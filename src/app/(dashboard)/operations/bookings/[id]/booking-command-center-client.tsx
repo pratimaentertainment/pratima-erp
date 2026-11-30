@@ -36,17 +36,31 @@ import {
   Send,
   Car,
   Truck,
+  Database,
+  HardDrive,
+  Wand2,
+  Image as ImageIcon,
+  CheckSquare,
+  PackageCheck,
+  TrendingUp,
+  Coins,
+  Check,
+  Play,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import {
   assignCrewToSubEvent,
   removeCrewFromSubEvent,
   assignGearToSubEvent,
   removeGearFromSubEvent,
+  markSubEventShootCompletedAction,
+  updateBookingMilestoneAction,
 } from '@/actions/dispatch.actions';
 import {
   assignVehicleToSubEventAction,
@@ -103,6 +117,17 @@ export interface BookingCommandCenterClientProps {
     availableCrew: AvailableCrewMember[];
     availableGear: AvailableEquipmentItem[];
     availableVehicles?: AvailableVehicleItem[];
+    financialSummary?: {
+      billedRevenue: number;
+      collectedRevenue: number;
+      pendingDue: number;
+      crewLiability: number;
+      directExpenses: number;
+      totalCosts: number;
+      netProfit: number;
+      marginPercent: number;
+      vouchers: any[];
+    };
   };
 }
 
@@ -118,11 +143,21 @@ const CREW_ROLES = [
 
 export function BookingCommandCenterClient({ initialData }: BookingCommandCenterClientProps) {
   const router = useRouter();
-  const { booking, availableCrew, availableGear, availableVehicles = [] } = initialData;
+  const { booking, availableCrew, availableGear, availableVehicles = [], financialSummary } = initialData;
 
   const subEvents = booking.subEvents || [];
-  const defaultTab = subEvents.length > 0 ? subEvents[0].id : 'voucher';
-  const [activeTab, setActiveTab] = React.useState<string>(defaultTab);
+  const [activeTab, setActiveTab] = React.useState<string>('crew');
+  const [selectedSubEventId, setSelectedSubEventId] = React.useState<string>(
+    subEvents.length > 0 ? subEvents[0].id : ''
+  );
+  const [isUpdatingMilestone, setIsUpdatingMilestone] = React.useState<boolean>(false);
+  const [rawDataNotesInput, setRawDataNotesInput] = React.useState<string>(booking.rawDataNotes || '');
+  const [approvalNotesInput, setApprovalNotesInput] = React.useState<string>(booking.approvalNotes || '');
+  const [handoverMedium, setHandoverMedium] = React.useState<string>('Master Pen Drive (64GB) + Cloud Drive');
+  const [handoverNotes, setHandoverNotes] = React.useState<string>(booking.deliverableNotes || '');
+
+  // Active SubEvent for workbench
+  const activeSubEvent = subEvents.find((s: any) => s.id === selectedSubEventId) || subEvents[0] || null;
 
   // Crew Assignment Form State per subEvent
   const [selectedCrewId, setSelectedCrewId] = React.useState<string>('');
@@ -156,8 +191,6 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   const [newSubEventEndTime, setNewSubEventEndTime] = React.useState('14:00');
   const [newSubEventVenue, setNewSubEventVenue] = React.useState(booking.location || '');
   const [isCreatingSubEvent, setIsCreatingSubEvent] = React.useState(false);
-  const [showAiUnlockDialog, setShowAiUnlockDialog] = React.useState(false);
-  const [isRedeemingCredit, setIsRedeemingCredit] = React.useState(false);
 
   const customer = booking.customer || {};
   const customerName =
@@ -174,9 +207,6 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   // Construct URLs
   const baseUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const voucherUrl = `${baseUrl}/voucher/${booking.id}`;
-  const portalUrl = booking.tenant?.slug
-    ? `${baseUrl}/${booking.tenant.slug}/login`
-    : `${baseUrl}/portal/dashboard`;
 
   // WhatsApp Pre-filled URL formatting
   const whatsappUrl = React.useMemo(() => {
@@ -198,61 +228,99 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     (acc: number, se: any) => acc + (se.staffAssignments?.length || 0),
     0
   );
+
   const totalAllocatedGear = subEvents.reduce(
     (acc: number, se: any) => acc + (se.shootGearAllocations?.length || 0),
     0
   );
 
-  // 1. Crew Assignment Handler
+  // Milestone Handlers
+  const handleMarkShootCompleted = async (subEventId: string) => {
+    try {
+      setIsUpdatingMilestone(true);
+      const res = await markSubEventShootCompletedAction(subEventId);
+      if (res.success) {
+        toast.success('Shoot marked completed for function!');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to update shoot status.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Error marking shoot completed.');
+    } finally {
+      setIsUpdatingMilestone(false);
+    }
+  };
+
+  const handleUpdateMilestone = async (
+    milestone: Parameters<typeof updateBookingMilestoneAction>[0]['milestone'],
+    notes?: string,
+    medium?: string
+  ) => {
+    try {
+      setIsUpdatingMilestone(true);
+      const res = await updateBookingMilestoneAction({
+        bookingId: booking.id,
+        milestone,
+        notes,
+        medium,
+      });
+      if (res.success) {
+        toast.success('Milestone updated & synced with Client Portal!');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to update milestone.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Error updating milestone.');
+    } finally {
+      setIsUpdatingMilestone(false);
+    }
+  };
+
+  // Crew Allocation Handlers
   const handleAssignCrew = async (subEventId: string) => {
     if (!selectedCrewId) {
       toast.error('Please select a crew member.');
       return;
     }
-    if (!selectedRole) {
-      toast.error('Please select an operational role.');
-      return;
-    }
 
     setIsAssigningCrew(true);
     try {
-      const payoutNum = payoutAmount ? parseFloat(payoutAmount) : null;
       const res = await assignCrewToSubEvent(
         subEventId,
         selectedCrewId,
         selectedRole,
-        payoutNum,
-        crewNotes
+        payoutAmount ? parseFloat(payoutAmount) : null,
+        crewNotes ? crewNotes.trim() : null
       );
 
-      if (!res.success) {
-        toast.error(res.error || 'Failed to assign crew member.');
-        return;
+      if (res.success) {
+        toast.success(res.message || 'Crew member assigned successfully.');
+        setSelectedCrewId('');
+        setPayoutAmount('');
+        setCrewNotes('');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to assign crew.');
       }
-
-      toast.success(res.message || 'Crew member assigned successfully.');
-      setSelectedCrewId('');
-      setPayoutAmount('');
-      setCrewNotes('');
-      router.refresh();
     } catch (err: any) {
-      toast.error(err.message || 'Unexpected error assigning crew.');
+      toast.error(err.message || 'Error assigning crew member.');
     } finally {
       setIsAssigningCrew(false);
     }
   };
 
-  // 2. Remove Crew Handler
   const handleRemoveCrew = async (assignmentId: string) => {
     setDeletingCrewId(assignmentId);
     try {
       const res = await removeCrewFromSubEvent(assignmentId);
-      if (!res.success) {
-        toast.error(res.error || 'Failed to remove crew assignment.');
-        return;
+      if (res.success) {
+        toast.success(res.message);
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to remove assignment.');
       }
-      toast.success(res.message || 'Crew assignment removed.');
-      router.refresh();
     } catch (err: any) {
       toast.error(err.message || 'Error removing crew member.');
     } finally {
@@ -260,44 +328,46 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
   };
 
-  // 3. Gear Allocation Handler
+  // Gear Allocation Handlers
   const handleAssignGear = async (subEventId: string) => {
     if (!selectedGearId) {
-      toast.error('Please select an equipment item to reserve.');
+      toast.error('Please select an equipment item.');
       return;
     }
 
     setIsAllocatingGear(true);
     try {
-      const res = await assignGearToSubEvent(subEventId, selectedGearId, gearNotes);
+      const res = await assignGearToSubEvent(
+        subEventId,
+        selectedGearId,
+        gearNotes ? gearNotes.trim() : null
+      );
 
-      if (!res.success) {
-        toast.error(res.error || 'Failed to allocate equipment.');
-        return;
+      if (res.success) {
+        toast.success(res.message || 'Gear allocated successfully.');
+        setSelectedGearId('');
+        setGearNotes('');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to allocate gear.');
       }
-
-      toast.success(res.message || 'Equipment reserved successfully.');
-      setSelectedGearId('');
-      setGearNotes('');
-      router.refresh();
     } catch (err: any) {
-      toast.error(err.message || 'Unexpected error reserving equipment.');
+      toast.error(err.message || 'Error allocating gear.');
     } finally {
       setIsAllocatingGear(false);
     }
   };
 
-  // 4. Remove Gear Handler
   const handleRemoveGear = async (allocationId: string) => {
     setDeletingGearId(allocationId);
     try {
       const res = await removeGearFromSubEvent(allocationId);
-      if (!res.success) {
+      if (res.success) {
+        toast.success(res.message);
+        router.refresh();
+      } else {
         toast.error(res.error || 'Failed to deallocate equipment.');
-        return;
       }
-      toast.success(res.message || 'Equipment deallocated.');
-      router.refresh();
     } catch (err: any) {
       toast.error(err.message || 'Error deallocating equipment.');
     } finally {
@@ -305,7 +375,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
   };
 
-  // 5. Vehicle Allocation Handlers
+  // Vehicle Allocation Handlers
   const handleAssignVehicle = async (subEventId: string) => {
     if (!selectedVehicleId) {
       toast.error('Please select a vehicle to dispatch.');
@@ -356,7 +426,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
   };
 
-  // 6. Create New SubEvent Handler
+  // Create SubEvent Handler
   const handleCreateSubEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSubEventName.trim()) {
@@ -391,12 +461,12 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
   };
 
-  // 7. WhatsApp Dispatch Call Sheet Generator
+  // WhatsApp Call Sheet Generator
   const handleDispatchCallSheet = (subEvent: any) => {
     const crewText = (subEvent.staffAssignments || [])
       .map(
         (sa: any) =>
-          `• *${sa.user?.name || 'Staff'}* (${sa.role.replace(/_/g, ' ')}) - 📞 ${sa.user?.phone || 'N/A'}`
+          `• *${sa.user?.name || sa.freelancer?.name || 'Staff'}* (${sa.role.replace(/_/g, ' ')}) - 📞 ${sa.user?.phone || sa.freelancer?.phone || 'N/A'}`
       )
       .join('\n');
 
@@ -446,28 +516,44 @@ _Please report 30 minutes prior to call time in official studio attire._`;
   const invoice = booking.invoice;
   const isPaid = invoice?.status === 'PAID';
   const totalAmount = Number(booking.totalAmount || invoice?.grandTotal || 0);
-  const advanceAmount = Number(booking.advanceAmount || 0);
+  const advanceAmount = Number(booking.advanceAmount || invoice?.paidAmount || 0);
   const balanceDue = Math.max(0, totalAmount - advanceAmount);
 
-  // Assemble voucher data object for printable preview tab
   const voucherData: BookingVoucherData = {
     id: booking.id,
     bookingNumber: booking.bookingNumber,
     title: booking.title,
     startDate: booking.startDate,
     endDate: booking.endDate,
-    status: booking.status,
-    journeyStatus: booking.journeyStatus,
     location: booking.location,
     notes: booking.notes,
+    status: booking.status,
+    journeyStatus: booking.journeyStatus,
     createdAt: booking.createdAt,
     customer: {
-      id: customer.id || '',
-      customerCode: customer.customerCode,
-      name: customerName,
+      id: customer.id || booking.customerId || '',
+      firstName: customer.firstName || 'Client',
+      lastName: customer.lastName || '',
       phone: customer.phone,
       email: customer.email,
     },
+    assignments: subEvents.flatMap((se: any) =>
+      (se.staffAssignments || []).map((sa: any) => ({
+        role: sa.role,
+        user: {
+          name: sa.user?.name || sa.freelancer?.name || 'Staff Member',
+          phone: sa.user?.phone || sa.freelancer?.phone || null,
+        },
+      }))
+    ),
+    quotation: booking.quotation
+      ? {
+          id: booking.quotation.id,
+          quoteNumber: booking.quotation.quoteNumber || booking.quotation.quotationNumber,
+          grandTotal: Number(booking.quotation.grandTotal || booking.quotation.totalAmount || 0),
+          totalAmount: Number(booking.quotation.totalAmount || booking.quotation.grandTotal || 0),
+        }
+      : undefined,
     tenant: booking.tenant,
     invoice: invoice
       ? {
@@ -647,52 +733,173 @@ _Please report 30 minutes prior to call time in official studio attire._`;
           </Card>
         </div>
 
-        {/* Dynamic Command Center Tabs */}
+        {/* STAGE 5: PROJECT-WISE PROFIT & MARGIN RECONCILIATION CARD */}
+        {financialSummary && (
+          <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-500/5 via-card to-card shadow-xs">
+            <CardHeader className="pb-3 border-b border-border/50">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                    <TrendingUp className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-sm font-bold flex items-center gap-2">
+                      Project Financial Reconciliation & Net Margin (Stage 5)
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Real-time profitability ledger deducting crew liabilities & direct project expenses from invoiced revenue.
+                    </CardDescription>
+                  </div>
+                </div>
+
+                <Badge
+                  variant="outline"
+                  className={`text-xs px-2.5 py-1 font-bold ${
+                    financialSummary.marginPercent >= 50
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                      : financialSummary.marginPercent >= 20
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                      : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
+                  }`}
+                >
+                  {financialSummary.marginPercent}% Net Margin
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-4 grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="p-3 rounded-xl bg-background border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Billed Revenue</span>
+                <span className="text-sm sm:text-base font-bold text-foreground">
+                  ₹{financialSummary.billedRevenue.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-muted-foreground block">
+                  Collected: ₹{financialSummary.collectedRevenue.toLocaleString('en-IN')}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-background border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Pending Due</span>
+                <span className={`text-sm sm:text-base font-bold ${financialSummary.pendingDue > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
+                  ₹{financialSummary.pendingDue.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-muted-foreground block">
+                  {financialSummary.pendingDue === 0 ? 'Fully Collected' : 'Payment Pending'}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-background border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Crew Liabilities</span>
+                <span className="text-sm sm:text-base font-bold text-foreground">
+                  ₹{financialSummary.crewLiability.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-muted-foreground block">
+                  Agreed shoot wages
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-background border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Direct Expenses</span>
+                <span className="text-sm sm:text-base font-bold text-foreground">
+                  ₹{financialSummary.directExpenses.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-muted-foreground block">
+                  {financialSummary.vouchers?.length || 0} Vouchers
+                </span>
+              </div>
+
+              <div className="col-span-2 sm:col-span-1 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-emerald-800 dark:text-emerald-300 block">Net Shoot Profit</span>
+                <span className="text-sm sm:text-base font-bold text-emerald-700 dark:text-emerald-400">
+                  ₹{financialSummary.netProfit.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-emerald-600/80 block">
+                  Pre-tax shoot margin
+                </span>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Dynamic Command Center 7-Stage Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-2">
-            <TabsList className="bg-muted/70 p-1 rounded-xl h-auto flex flex-wrap gap-1">
-              {subEvents.map((se: any, idx: number) => {
-                const crewCount = se.staffAssignments?.length || 0;
-                const gearCount = se.shootGearAllocations?.length || 0;
-                const vehicleCount = se.vehicleBookings?.length || 0;
-                return (
-                  <TabsTrigger
-                    key={se.id}
-                    value={se.id}
-                    className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3.5 rounded-lg font-medium flex items-center gap-2 shadow-2xs"
-                  >
-                    <span>{se.name}</span>
-                    <span className="text-[10px] text-muted-foreground">
-                      ({formatDate(se.eventDate, 'dd MMM')})
-                    </span>
-                    <span className="text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.2 rounded-full">
-                      {crewCount}C • {gearCount}G • {vehicleCount}V
-                    </span>
-                  </TabsTrigger>
-                );
-              })}
+          <div className="border-b pb-2">
+            <TabsList className="bg-muted/70 p-1.5 rounded-xl h-auto flex flex-wrap gap-1">
+              <TabsTrigger
+                value="crew"
+                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>1. Crew & Freelancers</span>
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="gear"
+                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>2. Camera & Gear</span>
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="shoot-raw"
+                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
+              >
+                <HardDrive className="w-3.5 h-3.5" />
+                <span>3. Shoot & Raw Data</span>
+                {booking.rawDataStatus === 'BACKED_UP' && (
+                  <span className="text-[9px] bg-emerald-500/20 text-emerald-500 font-bold px-1 rounded">✓</span>
+                )}
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="selection"
+                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
+              >
+                <ImageIcon className="w-3.5 h-3.5" />
+                <span>4. Photo Selection</span>
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="post-prod"
+                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>5. Post-Production</span>
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="approval"
+                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span>6. Client Approvals</span>
+                {(booking.albumClientApproved || booking.videoClientApproved) && (
+                  <span className="text-[9px] bg-emerald-500/20 text-emerald-500 font-bold px-1 rounded">✓</span>
+                )}
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="handover"
+                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
+              >
+                <PackageCheck className="w-3.5 h-3.5" />
+                <span>7. Final Handover</span>
+                {booking.deliverableStatus === 'DELIVERED' && (
+                  <span className="text-[9px] bg-emerald-500/20 text-emerald-500 font-bold px-1 rounded">✓</span>
+                )}
+              </TabsTrigger>
 
               <TabsTrigger
                 value="voucher"
-                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3.5 rounded-lg font-medium flex items-center gap-1.5"
+                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5 ml-auto"
               >
                 <FileText className="w-3.5 h-3.5 text-muted-foreground" />
-                <span>Official Voucher &amp; Journey</span>
+                <span>Official Voucher</span>
               </TabsTrigger>
             </TabsList>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowAddSubEvent(!showAddSubEvent)}
-              className="text-xs gap-1.5 self-start sm:self-auto border-dashed"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Function</span>
-            </Button>
           </div>
 
-          {/* New SubEvent Inline Form Modal / Collapse */}
+          {/* New SubEvent Form Collapse */}
           {showAddSubEvent && (
             <Card className="border-primary/40 bg-card shadow-sm animate-in fade-in-50 duration-200">
               <CardHeader className="pb-3">
@@ -788,35 +995,62 @@ _Please report 30 minutes prior to call time in official studio attire._`;
             </Card>
           )}
 
-          {/* SubEvent Dispatch Workbenches */}
-          {subEvents.map((subEvent: any) => {
-            const crewAssignments = subEvent.staffAssignments || [];
-            const gearAllocations = subEvent.shootGearAllocations || [];
+          {/* TAB 1: CREW & FREELANCERS */}
+          <TabsContent value="crew" className="space-y-6 focus-visible:outline-none">
+            {/* Function Selector Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border bg-card">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-muted-foreground mr-1">Function:</span>
+                {subEvents.map((se: any) => (
+                  <Button
+                    key={se.id}
+                    size="sm"
+                    variant={selectedSubEventId === se.id ? 'default' : 'outline'}
+                    onClick={() => setSelectedSubEventId(se.id)}
+                    className="text-xs h-7 px-3 font-medium"
+                  >
+                    {se.name} ({formatDate(se.eventDate, 'dd MMM')})
+                    <span className="ml-1.5 text-[10px] opacity-80">
+                      {se.staffAssignments?.length || 0} Crew
+                    </span>
+                  </Button>
+                ))}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowAddSubEvent(!showAddSubEvent)}
+                className="text-xs h-7 gap-1 border-dashed"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Function</span>
+              </Button>
+            </div>
 
-            return (
-              <TabsContent key={subEvent.id} value={subEvent.id} className="space-y-6 focus-visible:outline-none">
+            {activeSubEvent && (
+              <div className="space-y-6">
                 {/* Function Header Banner */}
                 <div className="rounded-xl border bg-card p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-lg font-bold font-heading text-foreground">{subEvent.name}</h2>
+                      <h2 className="text-lg font-bold font-heading text-foreground">{activeSubEvent.name}</h2>
                       <Badge variant="outline" className="text-[10px] font-semibold">
-                        {crewAssignments.length} Crew • {gearAllocations.length} Gear
+                        {activeSubEvent.staffAssignments?.length || 0} Crew Assigned
                       </Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1.5 font-medium text-foreground">
                         <Calendar className="w-3.5 h-3.5 text-primary" />
-                        {formatDate(subEvent.eventDate, 'EEEE, dd MMMM yyyy')}
+                        {formatDate(activeSubEvent.eventDate, 'EEEE, dd MMMM yyyy')}
                       </span>
                       <span className="flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                        {subEvent.startTime} to {subEvent.endTime}
+                        {activeSubEvent.startTime} to {activeSubEvent.endTime}
                       </span>
-                      {subEvent.locationVenue && (
+                      {activeSubEvent.locationVenue && (
                         <span className="flex items-center gap-1.5">
                           <MapPin className="w-3.5 h-3.5 text-muted-foreground" />
-                          {subEvent.locationVenue}
+                          {activeSubEvent.locationVenue}
                         </span>
                       )}
                     </div>
@@ -826,7 +1060,7 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleDispatchCallSheet(subEvent)}
+                      onClick={() => handleDispatchCallSheet(activeSubEvent)}
                       className="text-xs h-8 gap-1.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20 font-semibold"
                     >
                       <Send className="w-3.5 h-3.5" />
@@ -835,244 +1069,110 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                   </div>
                 </div>
 
-                {/* Two-Column Shoot Dispatch Workbench */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Left Column: Crew Roster */}
-                  <Card className="shadow-2xs flex flex-col justify-between">
-                    <div>
-                      <CardHeader className="pb-3 border-b">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Users className="w-4 h-4 text-primary" />
-                            <CardTitle className="text-sm font-bold">Crew Roster &amp; Assignments</CardTitle>
-                          </div>
-                          <Badge variant="secondary" className="text-[10px]">
-                            {crewAssignments.length} Assigned
-                          </Badge>
-                        </div>
-                        <CardDescription className="text-xs">
-                          Assign lead photographers, cinematographers, and drone pilots for this function.
-                        </CardDescription>
-                      </CardHeader>
-
-                      <CardContent className="p-4 space-y-4">
-                        {/* Currently Assigned Crew Table */}
-                        {crewAssignments.length === 0 ? (
-                          <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">
-                            <Users className="w-8 h-8 mx-auto text-muted-foreground/60 mb-2" />
-                            <p className="text-xs font-semibold">No crew assigned yet</p>
-                            <p className="text-[11px] text-muted-foreground/80 mt-0.5">
-                              Select a staff member below to allocate them to this function.
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            {crewAssignments.map((assignment: any) => {
-                              const isDeleting = deletingCrewId === assignment.id;
-                              const isCheckedIn = Boolean(assignment.checkedInAt);
-                              const hasHandover = Boolean(assignment.mediaCardsCount);
-
-                              const rawPhone = (assignment.user?.phone || '').replace(/\D/g, '');
-                              let waPhone = rawPhone;
-                              if (waPhone.length === 10) waPhone = `91${waPhone}`;
-                              else if (waPhone.startsWith('0') && waPhone.length === 11) waPhone = `91${waPhone.slice(1)}`;
-
-                              const passLink = assignment.magicToken
-                                ? `${baseUrl}/portal/crew/${assignment.magicToken}`
-                                : '';
-
-                              const waPassMessage = encodeURIComponent(
-                                `🎬 *OFFICIAL SHOOT PASS • ${booking.tenant?.tradeName || booking.tenant?.name || 'PRATIMA STUDIO'}*\nHello ${assignment.user?.name || 'Crew Member'}, you are scheduled as *${assignment.role.replace(/_/g, ' ')}* for *${subEvent.name}* (${booking.title}).\n📅 *Date:* ${formatDate(subEvent.eventDate, 'dd MMM yyyy')}\n⏰ *Call Time:* ${subEvent.startTime} - ${subEvent.endTime}\n📍 *Venue:* ${subEvent.locationVenue || booking.location || 'Studio Location'}\n\n👉 *Your Digital Event Pass & Gear Checklist:* ${passLink}\n_PIN: Last 4 digits of your phone number._`
-                              );
-                              const waPassUrl = waPhone ? `https://wa.me/${waPhone}?text=${waPassMessage}` : `https://wa.me/?text=${waPassMessage}`;
-
-                              return (
-                                <div
-                                  key={assignment.id}
-                                  className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors gap-3"
-                                >
-                                  <div className="flex items-center gap-3 min-w-0">
-                                    <div className="h-8 w-8 rounded-full bg-primary/10 text-primary font-bold text-xs flex items-center justify-center shrink-0">
-                                      {(assignment.user?.name || 'U').slice(0, 2).toUpperCase()}
-                                    </div>
-                                    <div className="min-w-0 space-y-1">
-                                      <div className="flex flex-wrap items-center gap-1.5">
-                                        <p className="text-xs font-bold text-foreground truncate">
-                                          {assignment.user?.name || 'Unknown Staff'}
-                                        </p>
-                                        <Badge
-                                          variant="outline"
-                                          className="text-[9px] font-bold px-1.5 py-0 border-primary/20 text-primary uppercase"
-                                        >
-                                          {assignment.role.replace(/_/g, ' ')}
-                                        </Badge>
-                                        {isCheckedIn && (
-                                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[9px] font-bold py-0">
-                                            ✓ Arrived ({formatDate(assignment.checkedInAt, 'hh:mm a')})
-                                          </Badge>
-                                        )}
-                                        {hasHandover && (
-                                          <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 text-[9px] font-bold py-0">
-                                            📁 {assignment.mediaCardsCount} Cards {assignment.rawMediaSizeGb ? `(${assignment.rawMediaSizeGb} GB)` : ''}
-                                          </Badge>
-                                        )}
-                                      </div>
-                                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                                        {assignment.user?.phone && (
-                                          <span className="flex items-center gap-1">
-                                            <Phone className="w-3 h-3" />
-                                            {assignment.user.phone}
-                                          </span>
-                                        )}
-                                        {assignment.payoutAmount && (
-                                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                                            • Payout: ₹{Number(assignment.payoutAmount).toLocaleString('en-IN')}
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </div>
-
-                                  {/* Crew Magic Pass Action Strip */}
-                                  <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
-                                    {assignment.magicToken && (
-                                      <>
-                                        <a
-                                          href={waPassUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="h-7 px-2 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1 shadow-2xs transition-colors"
-                                          title="Send WhatsApp Magic Link Pass"
-                                        >
-                                          <MessageCircle className="w-3 h-3 fill-white" />
-                                          <span>Pass</span>
-                                        </a>
-
-                                        <Button
-                                          variant="outline"
-                                          size="sm"
-                                          onClick={() => {
-                                            if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                                              navigator.clipboard.writeText(passLink);
-                                              toast.success(`Copied Shoot Pass Magic Link for ${assignment.user?.name || 'crew member'}!`);
-                                            }
-                                          }}
-                                          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                                          title="Copy Magic Pass Link"
-                                        >
-                                          <Copy className="w-3 h-3" />
-                                        </Button>
-                                      </>
-                                    )}
-
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      disabled={isDeleting}
-                                      onClick={() => handleRemoveCrew(assignment.id)}
-                                      className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-                                      title="Unassign Crew Member"
-                                    >
-                                      {isDeleting ? (
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                      ) : (
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      )}
-                                    </Button>
-                                  </div>
-                            
-      {/* AI Face Recognition Unlock Dialog */}
-      <Dialog open={showAiUnlockDialog} onOpenChange={setShowAiUnlockDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-primary" />
-              <DialogTitle className="text-base font-bold font-heading">
-                Unlock AI Face Recognition for #{booking.bookingNumber}
-              </DialogTitle>
-            </div>
-            <DialogDescription className="text-xs">
-              Enable automated guest selfie matching and instant photo delivery for this event shoot.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2 text-xs">
-            <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5 space-y-1.5">
-              <div className="font-semibold text-foreground flex items-center justify-between">
-                <span>Studio Credit Balance</span>
-                <span className="font-mono font-bold text-primary">
-                  {booking.tenant?.aiEventCredits ?? 0} Credits
-                </span>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                1 Credit unlocks this entire shoot permanently for guest selfie recognition.
-              </p>
-            </div>
-
-            {(booking.tenant?.aiEventCredits ?? 0) > 0 ? (
-              <Button
-                onClick={async () => {
-                  setIsRedeemingCredit(true);
-                  try {
-                    const res = await redeemAiEventCreditAction(booking.id);
-                    if (res.success) {
-                      toast.success(res.message);
-                      setShowAiUnlockDialog(false);
-                      router.refresh();
-                    } else {
-                      toast.error(res.error || 'Failed to redeem credit');
-                    }
-                  } catch (err: any) {
-                    toast.error(err.message || 'Error unlocking event AI');
-                  } finally {
-                    setIsRedeemingCredit(false);
-                  }
-                }}
-                disabled={isRedeemingCredit}
-                className="w-full font-bold gap-2"
-              >
-                {isRedeemingCredit && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>Redeem 1 Credit to Unlock</span>
-              </Button>
-            ) : (
-              <div className="space-y-2.5">
-                <p className="text-[11px] text-muted-foreground">
-                  You currently have 0 AI Event Credits. Unlock this event instantly or purchase a discounted credit pack:
-                </p>
-                <RazorpayCheckoutButton
-                  purchaseType="PER_EVENT_AI"
-                  eventBookingId={booking.id}
-                  buttonText="Unlock this Event for ₹149 + GST"
-                  className="w-full text-xs font-bold"
-                  onSuccess={() => {
-                    setShowAiUnlockDialog(false);
-                    router.refresh();
-                  }}
-                />
-                <RazorpayCheckoutButton
-                  purchaseType="AI_CREDIT_PACK"
-                  addonFeatureKey="AI_FACE_RECOGNITION_PACK_10"
-                  buttonText="Get 10-Event Pack (₹1,199 + GST — Save 20%)"
-                  variant="outline"
-                  className="w-full text-xs"
-                  onSuccess={() => {
-                    setShowAiUnlockDialog(false);
-                    router.refresh();
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-
-})}
-                          </div>
-                        )}
-                      </CardContent>
+                {/* Crew Roster Card */}
+                <Card className="shadow-2xs">
+                  <CardHeader className="pb-3 border-b">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Users className="w-4 h-4 text-primary" />
+                        <CardTitle className="text-sm font-bold">Crew Roster & Freelancer Assignments</CardTitle>
+                      </div>
+                      <Badge variant="secondary" className="text-[10px]">
+                        {activeSubEvent.staffAssignments?.length || 0} Active Staff
+                      </Badge>
                     </div>
+                  </CardHeader>
+                  <CardContent className="p-4 space-y-4">
+                    {(activeSubEvent.staffAssignments || []).length === 0 ? (
+                      <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">
+                        <Users className="w-8 h-8 mx-auto text-muted-foreground/60 mb-2" />
+                        <p className="text-xs font-semibold">No crew members assigned yet</p>
+                        <p className="text-[11px] text-muted-foreground/80 mt-0.5">
+                          Assign lead photographers, cinematographers, and drone pilots below.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {(activeSubEvent.staffAssignments || []).map((assignment: any) => {
+                          const isDeleting = deletingCrewId === assignment.id;
+                          const person = assignment.user || assignment.freelancer;
+                          const magicLink = assignment.magicToken
+                            ? `${baseUrl}/portal/crew/${assignment.magicToken}`
+                            : null;
+
+                          return (
+                            <div
+                              key={assignment.id}
+                              className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors gap-3"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary font-bold text-xs flex items-center justify-center shrink-0">
+                                  {person?.name?.slice(0, 2).toUpperCase() || 'ST'}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <p className="text-xs font-bold text-foreground truncate">
+                                      {person?.name || 'Staff Member'}
+                                    </p>
+                                    <Badge variant="outline" className="text-[9px] font-bold px-1.5 py-0 border-primary/30 text-primary">
+                                      {assignment.role.replace(/_/g, ' ')}
+                                    </Badge>
+                                    {assignment.freelancerId && (
+                                      <Badge variant="secondary" className="text-[9px] px-1 py-0">
+                                        Freelancer
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                                    {person?.phone && (
+                                      <span className="flex items-center gap-1">
+                                        <Phone className="w-2.5 h-2.5" />
+                                        {person.phone}
+                                      </span>
+                                    )}
+                                    {assignment.payoutAmount && (
+                                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                        • Payout: ₹{Number(assignment.payoutAmount).toLocaleString('en-IN')}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                {magicLink && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                        navigator.clipboard.writeText(magicLink);
+                                        toast.success('Crew magic link copied to clipboard!');
+                                      }
+                                    }}
+                                    className="h-7 px-2 text-[10px] text-primary gap-1"
+                                    title="Copy Direct Crew Schedule Link"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                    <span>Magic Link</span>
+                                  </Button>
+                                )}
+
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isDeleting}
+                                  onClick={() => handleRemoveCrew(assignment.id)}
+                                  className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                                >
+                                  {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     {/* Inline Crew Assignment Form */}
                     <div className="p-4 border-t bg-muted/10 space-y-3">
@@ -1080,7 +1180,6 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                         + Assign Crew Member
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                        {/* Select Member */}
                         <div className="sm:col-span-5">
                           <select
                             value={selectedCrewId}
@@ -1096,7 +1195,6 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                           </select>
                         </div>
 
-                        {/* Select Role */}
                         <div className="sm:col-span-4">
                           <select
                             value={selectedRole}
@@ -1111,7 +1209,6 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                           </select>
                         </div>
 
-                        {/* Payout */}
                         <div className="sm:col-span-3">
                           <input
                             type="number"
@@ -1124,358 +1221,590 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                       </div>
 
                       <Button
-                        type="button"
                         size="sm"
                         disabled={isAssigningCrew || !selectedCrewId}
-                        onClick={() => handleAssignCrew(subEvent.id)}
+                        onClick={() => handleAssignCrew(activeSubEvent.id)}
                         className="w-full text-xs h-8 font-semibold gap-1.5"
                       >
-                        {isAssigningCrew ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>Checking conflicts &amp; assigning...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Assign to {subEvent.name}</span>
-                          </>
-                        )}
+                        {isAssigningCrew ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                        <span>Confirm Crew Assignment to {activeSubEvent.name}</span>
                       </Button>
                     </div>
-                  </Card>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+          </TabsContent>
 
-                  {/* Right Column: Gear Allocation */}
-                  <Card className="shadow-2xs flex flex-col justify-between">
-                    <div>
-                      <CardHeader className="pb-3 border-b">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                            <CardTitle className="text-sm font-bold">Equipment &amp; Camera Gear</CardTitle>
-                          </div>
-                          <Badge variant="secondary" className="text-[10px]">
-                            {gearAllocations.length} Reserved
-                          </Badge>
-                        </div>
-                        <CardDescription className="text-xs">
-                          Reserve camera bodies, prime lenses, lighting kits, and drones for this function.
-                        </CardDescription>
-                      </CardHeader>
+          {/* TAB 2: CAMERA & GEAR */}
+          <TabsContent value="gear" className="space-y-6 focus-visible:outline-none">
+            {/* Function Selector Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border bg-card">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-muted-foreground mr-1">Function:</span>
+                {subEvents.map((se: any) => (
+                  <Button
+                    key={se.id}
+                    size="sm"
+                    variant={selectedSubEventId === se.id ? 'default' : 'outline'}
+                    onClick={() => setSelectedSubEventId(se.id)}
+                    className="text-xs h-7 px-3 font-medium"
+                  >
+                    {se.name} ({formatDate(se.eventDate, 'dd MMM')})
+                    <span className="ml-1.5 text-[10px] opacity-80">
+                      {se.shootGearAllocations?.length || 0} Gear
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            </div>
 
-                      <CardContent className="p-4 space-y-4">
-                        {/* Currently Allocated Gear List */}
-                        {gearAllocations.length === 0 ? (
-                          <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">
-                            <Camera className="w-8 h-8 mx-auto text-muted-foreground/60 mb-2" />
-                            <p className="text-xs font-semibold">No equipment reserved yet</p>
-                            <p className="text-[11px] text-muted-foreground/80 mt-0.5">
-                              Select studio inventory below to lock gear for this function.
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            {gearAllocations.map((alloc: any) => {
-                              const isDeleting = deletingGearId === alloc.id;
-                              const eq = alloc.equipment;
-                              return (
-                                <div
-                                  key={alloc.id}
-                                  className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors gap-3"
-                                >
-                                  <div className="flex items-center gap-3 min-w-0">
-                                    <div className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center justify-center shrink-0">
-                                      <Boxes className="w-4 h-4" />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <div className="flex items-center gap-2">
-                                        <p className="text-xs font-bold text-foreground truncate">
-                                          {eq?.name || 'Equipment'}
-                                        </p>
-                                        <Badge
-                                          variant="outline"
-                                          className="text-[9px] font-bold px-1.5 py-0 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-                                        >
-                                          {eq?.category}
-                                        </Badge>
-                                      </div>
-                                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                                        <span>
-                                          SN: {eq?.serialNumber || eq?.assetTag || 'N/A'}
-                                        </span>
-                                        <span className="font-mono text-[10px] text-primary">
-                                          • [{alloc.status}]
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </div>
-
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={isDeleting}
-                                    onClick={() => handleRemoveGear(alloc.id)}
-                                    className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive shrink-0"
-                                    title="Deallocate Equipment"
-                                  >
-                                    {isDeleting ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    )}
-                                  </Button>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </CardContent>
-                    </div>
-
-                    {/* Inline Gear Allocation Form */}
-                    <div className="p-4 border-t bg-muted/10 space-y-3">
-                      <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                        + Reserve Equipment Item
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                        {/* Select Equipment */}
-                        <div className="sm:col-span-8">
-                          <select
-                            value={selectedGearId}
-                            onChange={(e) => setSelectedGearId(e.target.value)}
-                            className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
-                          >
-                            <option value="">Select Equipment Item...</option>
-                            {availableGear.map((g) => (
-                              <option key={g.id} value={g.id}>
-                                [{g.category}] {g.name} ({g.serialNumber || g.assetTag || 'ID'}) - {g.status}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {/* Notes */}
-                        <div className="sm:col-span-4">
-                          <input
-                            type="text"
-                            placeholder="Kit Notes..."
-                            value={gearNotes}
-                            onChange={(e) => setGearNotes(e.target.value)}
-                            className="w-full text-xs h-9 px-2 rounded-md border bg-background text-foreground"
-                          />
-                        </div>
-                      </div>
-
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={isAllocatingGear || !selectedGearId}
-                        onClick={() => handleAssignGear(subEvent.id)}
-                        className="w-full text-xs h-8 font-semibold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                      >
-                        {isAllocatingGear ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>Checking availability &amp; locking...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Reserve for {subEvent.name}</span>
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </Card>
-                </div>
-
-                {/* Third Section: Vehicle / Transport Allocation */}
+            {activeSubEvent && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Gear Card */}
                 <Card className="shadow-2xs">
                   <CardHeader className="pb-3 border-b">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <Car className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                        <CardTitle className="text-sm font-bold">Vehicle Fleet &amp; Transport Allocation</CardTitle>
+                        <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <CardTitle className="text-sm font-bold">Equipment & Camera Gear</CardTitle>
                       </div>
                       <Badge variant="secondary" className="text-[10px]">
-                        {(subEvent.vehicleBookings || []).length} Dispatched
+                        {activeSubEvent.shootGearAllocations?.length || 0} Reserved
                       </Badge>
                     </div>
-                    <CardDescription className="text-xs">
-                      Dispatch studio vans, SUVs, or equipment transport vehicles for crew transit and heavy camera haulage.
-                    </CardDescription>
                   </CardHeader>
-
                   <CardContent className="p-4 space-y-4">
-                    {/* Dispatched Vehicles List */}
-                    {(!subEvent.vehicleBookings || subEvent.vehicleBookings.length === 0) ? (
+                    {(activeSubEvent.shootGearAllocations || []).length === 0 ? (
                       <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">
-                        <Car className="w-8 h-8 mx-auto text-muted-foreground/60 mb-2" />
-                        <p className="text-xs font-semibold">No transport dispatched for this function</p>
-                        <p className="text-[11px] text-muted-foreground/80 mt-0.5">
-                          Allocate a studio van or SUV below with automatic double-booking collision detection.
-                        </p>
+                        <Camera className="w-8 h-8 mx-auto text-muted-foreground/60 mb-2" />
+                        <p className="text-xs font-semibold">No equipment reserved yet</p>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {subEvent.vehicleBookings.map((vb: any) => {
-                          const isDeleting = deletingVehicleBookingId === vb.id;
-                          const veh = vb.vehicle;
+                      <div className="space-y-2">
+                        {(activeSubEvent.shootGearAllocations || []).map((alloc: any) => {
+                          const eq = alloc.equipment;
                           return (
-                            <div
-                              key={vb.id}
-                              className="p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors flex items-start justify-between gap-3"
-                            >
-                              <div className="flex items-start gap-2.5 min-w-0">
-                                <div className="h-8 w-8 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
-                                  <Truck className="w-4 h-4" />
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="font-mono font-bold text-xs text-foreground bg-muted px-1.5 py-0.5 rounded border">
-                                      {veh?.plateNumber}
-                                    </span>
-                                    <Badge variant="outline" className="text-[9px] px-1 py-0">
-                                      {veh?.type || 'VAN'}
-                                    </Badge>
-                                  </div>
-                                  <p className="text-xs font-semibold text-foreground truncate mt-0.5">
-                                    {veh?.makeModel}
-                                  </p>
-                                  <div className="text-[11px] text-muted-foreground mt-1">
-                                    <span className="font-medium text-foreground">
-                                      Driver: {vb.driverName || veh?.driverName || 'Studio Driver'}
-                                    </span>
-                                    {(vb.driverPhone || veh?.driverPhone) && (
-                                      <span className="block text-[10px]">
-                                        📞 {vb.driverPhone || veh?.driverPhone}
-                                      </span>
-                                    )}
-                                  </div>
-                                  {vb.notes && (
-                                    <p className="text-[10px] text-muted-foreground italic mt-0.5">
-                                      "{vb.notes}"
-                                    </p>
-                                  )}
+                            <div key={alloc.id} className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 gap-3">
+                              <div className="flex items-center gap-3">
+                                <Boxes className="w-4 h-4 text-emerald-600" />
+                                <div>
+                                  <p className="text-xs font-bold text-foreground">{eq?.name || 'Equipment'}</p>
+                                  <p className="text-[10px] text-muted-foreground">{eq?.category} • {eq?.brand || 'Brand'}</p>
                                 </div>
                               </div>
-
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                disabled={isDeleting}
-                                onClick={() => handleRemoveVehicle(vb.id)}
-                                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-                                title="Deallocate Vehicle"
+                                onClick={() => handleRemoveGear(alloc.id)}
+                                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                               >
-                                {isDeleting ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : (
-                                  <Trash2 className="w-3 h-3" />
-                                )}
+                                <Trash2 className="w-3.5 h-3.5" />
                               </Button>
                             </div>
                           );
                         })}
                       </div>
                     )}
+
+                    {/* Inline Gear Allocation Form */}
+                    <div className="p-3 border-t bg-muted/10 space-y-2">
+                      <select
+                        value={selectedGearId}
+                        onChange={(e) => setSelectedGearId(e.target.value)}
+                        className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
+                      >
+                        <option value="">Select Equipment Item...</option>
+                        {availableGear.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            [{g.category}] {g.name} ({g.brand || 'No Brand'})
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        size="sm"
+                        disabled={isAllocatingGear || !selectedGearId}
+                        onClick={() => handleAssignGear(activeSubEvent.id)}
+                        className="w-full text-xs h-8 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                      >
+                        {isAllocatingGear ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5 mr-1" />}
+                        Reserve Gear for {activeSubEvent.name}
+                      </Button>
+                    </div>
                   </CardContent>
+                </Card>
 
-                  {/* Inline Vehicle Allocation Form */}
-                  <div className="p-4 border-t bg-muted/10 space-y-3">
-                    <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                      + Dispatch Studio Vehicle
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                      {/* Vehicle Select */}
-                      <div className="sm:col-span-4">
-                        <select
-                          value={selectedVehicleId}
-                          onChange={(e) => {
-                            const vId = e.target.value;
-                            setSelectedVehicleId(vId);
-                            const found = availableVehicles.find((v) => v.id === vId);
-                            if (found) {
-                              setVehicleDriverName(found.driverName || '');
-                              setVehicleDriverPhone(found.driverPhone || '');
-                            }
-                          }}
-                          className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
+                {/* Vehicle Card */}
+                <Card className="shadow-2xs">
+                  <CardHeader className="pb-3 border-b">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Car className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                        <CardTitle className="text-sm font-bold">Vehicle Fleet & Transport</CardTitle>
+                      </div>
+                      <Badge variant="secondary" className="text-[10px]">
+                        {activeSubEvent.vehicleBookings?.length || 0} Dispatched
+                      </Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="p-4 space-y-4">
+                    {(activeSubEvent.vehicleBookings || []).map((vb: any) => (
+                      <div key={vb.id} className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 gap-3">
+                        <div>
+                          <p className="text-xs font-bold text-foreground">{vb.vehicle?.plateNumber} ({vb.vehicle?.makeModel})</p>
+                          <p className="text-[10px] text-muted-foreground">Driver: {vb.driverName || 'Studio Driver'}</p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveVehicle(vb.id)}
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                         >
-                          <option value="">Select Vehicle...</option>
-                          {availableVehicles.map((v) => (
-                            <option key={v.id} value={v.id}>
-                              {v.plateNumber} - {v.makeModel} ({v.type || 'VAN'}, {v.capacity || 5} Seater) [{v.status}]
-                            </option>
-                          ))}
-                        </select>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    ))}
+
+                    <div className="p-3 border-t bg-muted/10 space-y-2">
+                      <select
+                        value={selectedVehicleId}
+                        onChange={(e) => setSelectedVehicleId(e.target.value)}
+                        className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
+                      >
+                        <option value="">Select Studio Vehicle...</option>
+                        {availableVehicles.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.plateNumber} - {v.makeModel}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        size="sm"
+                        disabled={isAllocatingVehicle || !selectedVehicleId}
+                        onClick={() => handleAssignVehicle(activeSubEvent.id)}
+                        className="w-full text-xs h-8 font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+                      >
+                        {isAllocatingVehicle ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5 mr-1" />}
+                        Dispatch Vehicle to {activeSubEvent.name}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+          </TabsContent>
+
+          {/* TAB 3: SHOOT & RAW DATA BACKUP */}
+          <TabsContent value="shoot-raw" className="space-y-6 focus-visible:outline-none">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Card 1: Shoot Wrap Verification */}
+              <Card className="shadow-xs">
+                <CardHeader className="pb-3 border-b">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Camera className="w-4 h-4 text-primary" />
+                      <CardTitle className="text-sm font-bold">1. Shoot Wrap Verification</CardTitle>
+                    </div>
+                    <Badge variant="outline" className="text-xs">
+                      {subEvents.filter((s: any) => s.shootStatus === 'COMPLETED').length} / {subEvents.length} Wrapped
+                    </Badge>
+                  </div>
+                  <CardDescription className="text-xs">
+                    Mark each wedding shoot day/function wrapped on-site.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-3">
+                  {subEvents.map((se: any) => (
+                    <div key={se.id} className="p-3 rounded-lg border bg-background flex items-center justify-between gap-3">
+                      <div>
+                        <div className="font-semibold text-xs text-foreground flex items-center gap-2">
+                          {se.name}
+                          {se.shootStatus === 'COMPLETED' ? (
+                            <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-[10px]">
+                              ✓ Wrapped {se.completedAt ? formatDate(se.completedAt, 'hh:mm a') : ''}
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary" className="text-[10px]">Scheduled</Badge>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground mt-0.5">
+                          {formatDate(se.eventDate, 'dd MMM yyyy')} • {se.startTime} - {se.endTime} • {se.locationVenue || 'Studio Location'}
+                        </div>
                       </div>
 
-                      {/* Driver Name */}
-                      <div className="sm:col-span-3">
-                        <input
-                          type="text"
-                          placeholder="Driver Name..."
-                          value={vehicleDriverName}
-                          onChange={(e) => setVehicleDriverName(e.target.value)}
-                          className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
-                        />
+                      {se.shootStatus !== 'COMPLETED' && (
+                        <Button
+                          size="sm"
+                          disabled={isUpdatingMilestone}
+                          onClick={() => handleMarkShootCompleted(se.id)}
+                          className="text-xs h-7 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                        >
+                          <Check className="w-3 h-3 mr-1" />
+                          Mark Completed
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              {/* Card 2: Overall Raw Data Backup & Offload */}
+              <Card className="shadow-xs">
+                <CardHeader className="pb-3 border-b">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <HardDrive className="w-4 h-4 text-primary" />
+                      <CardTitle className="text-sm font-bold">2. Raw Footage Dump & Backup</CardTitle>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={
+                        booking.rawDataStatus === 'BACKED_UP' || booking.rawDataStatus === 'VERIFIED'
+                          ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs'
+                          : 'bg-amber-500/10 text-amber-600 border-amber-500/30 text-xs'
+                      }
+                    >
+                      {booking.rawDataStatus === 'BACKED_UP' ? '✓ Backed Up' : booking.rawDataStatus}
+                    </Badge>
+                  </div>
+                  <CardDescription className="text-xs">
+                    Card offload, SSD dump, and cloud drive backup confirmation.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Storage Location Notes / SSD Tag</Label>
+                    <Input
+                      value={rawDataNotesInput}
+                      onChange={(e) => setRawDataNotesInput(e.target.value)}
+                      placeholder="e.g. Master SSD #04 (LaCie 4TB) + Google Drive /2026/Raw/PatelWedding"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  {booking.rawDataBackedUpAt && (
+                    <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300">
+                      Backed up on: {formatDate(booking.rawDataBackedUpAt, 'dd MMM yyyy, hh:mm a')}
+                      {booking.rawDataNotes && <div className="text-[11px] mt-0.5 font-mono">Location: {booking.rawDataNotes}</div>}
+                    </div>
+                  )}
+
+                  <Button
+                    size="sm"
+                    disabled={isUpdatingMilestone}
+                    onClick={() => handleUpdateMilestone('CONFIRM_RAW_BACKUP', rawDataNotesInput.trim() || undefined)}
+                    className="w-full text-xs h-9 font-semibold bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5"
+                  >
+                    <HardDrive className="w-3.5 h-3.5" />
+                    <span>Confirm Raw Data Backed Up & Advance to Selection</span>
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* TAB 4: PHOTO SELECTION */}
+          <TabsContent value="selection" className="space-y-6 focus-visible:outline-none">
+            <Card className="shadow-xs">
+              <CardHeader className="pb-3 border-b">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ImageIcon className="w-4 h-4 text-primary" />
+                    <CardTitle className="text-sm font-bold">Client Photo Selection Proofing (Stage 4.4)</CardTitle>
+                  </div>
+                  <Badge variant="outline" className="text-xs">
+                    {booking.clientSelections?.[0]?.status || 'DRAFT'}
+                  </Badge>
+                </div>
+                <CardDescription className="text-xs">
+                  Curate and monitor photo shortlisting with client PIN proofing.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-4">
+                {booking.clientSelections && booking.clientSelections.length > 0 ? (
+                  booking.clientSelections.map((sel: any) => (
+                    <div key={sel.id} className="p-4 rounded-xl border bg-background space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-bold text-foreground">{sel.title}</h4>
+                          <p className="text-[11px] text-muted-foreground">{sel.instructions || 'Photo selection board'}</p>
+                        </div>
+                        <Badge variant="secondary" className="text-xs font-mono">{sel.status}</Badge>
                       </div>
 
-                      {/* Driver Phone */}
-                      <div className="sm:col-span-2">
-                        <input
-                          type="tel"
-                          placeholder="Driver Phone..."
-                          value={vehicleDriverPhone}
-                          onChange={(e) => setVehicleDriverPhone(e.target.value)}
-                          className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
-                        />
-                      </div>
+                      <div className="flex items-center gap-2 pt-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => router.push(`/gallery/selection/${sel.id}`)}
+                          className="text-xs h-8 gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Open Proofing Gallery</span>
+                        </Button>
 
-                      {/* Notes */}
-                      <div className="sm:col-span-3">
-                        <input
-                          type="text"
-                          placeholder="Transit Notes..."
-                          value={vehicleNotes}
-                          onChange={(e) => setVehicleNotes(e.target.value)}
-                          className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
-                        />
+                        <Button
+                          size="sm"
+                          disabled={isUpdatingMilestone}
+                          onClick={() => handleUpdateMilestone('ADVANCE_SELECTION')}
+                          className="text-xs h-8 gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Share Gallery & Advance Status</span>
+                        </Button>
+
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isUpdatingMilestone}
+                          onClick={() => handleUpdateMilestone('COMPLETE_SELECTION')}
+                          className="text-xs h-8 gap-1.5 border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Mark Selection Completed</span>
+                        </Button>
                       </div>
                     </div>
-
+                  ))
+                ) : (
+                  <div className="p-6 text-center text-xs text-muted-foreground border border-dashed rounded-xl space-y-2">
+                    <p>No selection boards found for this booking.</p>
                     <Button
-                      type="button"
                       size="sm"
-                      disabled={isAllocatingVehicle || !selectedVehicleId}
-                      onClick={() => handleAssignVehicle(subEvent.id)}
-                      className="w-full text-xs h-8 font-semibold gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+                      onClick={() => router.push('/operations/selections')}
+                      className="text-xs h-8"
                     >
-                      {isAllocatingVehicle ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Checking collision engine &amp; allocating...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Dispatch Vehicle to {subEvent.name}</span>
-                        </>
-                      )}
+                      Go to Selection Desk
                     </Button>
                   </div>
-                </Card>
-              </TabsContent>
-            );
-          })}
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
 
-          {/* Official Voucher & Client Journey Tracker Tab */}
+          {/* TAB 5: POST-PRODUCTION */}
+          <TabsContent value="post-prod" className="space-y-6 focus-visible:outline-none">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Photo Retouching Card */}
+              <Card className="shadow-xs">
+                <CardHeader className="pb-3 border-b">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Wand2 className="w-4 h-4 text-primary" />
+                      <CardTitle className="text-sm font-bold">Photo Retouching & Album Design</CardTitle>
+                    </div>
+                    <Badge variant="outline" className="text-xs">
+                      {booking.photoPostProdStatus || 'NOT_STARTED'}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Master color grading, skin tone retouching, and album spread design.
+                  </p>
+                  <div className="flex items-center gap-2 pt-2">
+                    <Button
+                      size="sm"
+                      disabled={isUpdatingMilestone}
+                      onClick={() => handleUpdateMilestone('START_PHOTO_POST_PROD')}
+                      className="text-xs h-8 font-semibold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                    >
+                      <Play className="w-3 h-3" />
+                      Start Retouching
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isUpdatingMilestone}
+                      onClick={() => handleUpdateMilestone('READY_PHOTO_REVIEW')}
+                      className="text-xs h-8 font-semibold gap-1"
+                    >
+                      <Check className="w-3 h-3" />
+                      Mark Ready for Review
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Video Editing Card */}
+              <Card className="shadow-xs">
+                <CardHeader className="pb-3 border-b">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Film className="w-4 h-4 text-primary" />
+                      <CardTitle className="text-sm font-bold">Cinematic Video & Teaser Editing</CardTitle>
+                    </div>
+                    <Badge variant="outline" className="text-xs">
+                      {booking.videoPostProdStatus || 'NOT_STARTED'}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Cinematic cuts, teaser reels, multi-camera audio sync, and color mastering.
+                  </p>
+                  <div className="flex items-center gap-2 pt-2">
+                    <Button
+                      size="sm"
+                      disabled={isUpdatingMilestone}
+                      onClick={() => handleUpdateMilestone('START_VIDEO_POST_PROD')}
+                      className="text-xs h-8 font-semibold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                    >
+                      <Play className="w-3 h-3" />
+                      Start Video Editing
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isUpdatingMilestone}
+                      onClick={() => handleUpdateMilestone('READY_VIDEO_REVIEW')}
+                      className="text-xs h-8 font-semibold gap-1"
+                    >
+                      <Check className="w-3 h-3" />
+                      Mark Ready for Review
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* TAB 6: CLIENT APPROVALS */}
+          <TabsContent value="approval" className="space-y-6 focus-visible:outline-none">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card className="shadow-xs">
+                <CardHeader className="pb-3 border-b">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <CheckSquare className="w-4 h-4 text-primary" />
+                      <CardTitle className="text-sm font-bold">1. 3D Album Layout Approval</CardTitle>
+                    </div>
+                    <Badge variant="outline" className={booking.albumClientApproved ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs' : 'text-xs'}>
+                      {booking.albumClientApproved ? '✓ Approved' : 'Pending Client Review'}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Client proofing of the flipbook photobook spreads and binding options.
+                  </p>
+                  <Button
+                    size="sm"
+                    disabled={isUpdatingMilestone}
+                    onClick={() => handleUpdateMilestone('APPROVE_ALBUM', approvalNotesInput || undefined)}
+                    className="w-full text-xs h-9 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Approve Album Layout for Master Printing
+                  </Button>
+                </CardContent>
+              </Card>
+
+              <Card className="shadow-xs">
+                <CardHeader className="pb-3 border-b">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Film className="w-4 h-4 text-primary" />
+                      <CardTitle className="text-sm font-bold">2. Cinematic Film Cut Approval</CardTitle>
+                    </div>
+                    <Badge variant="outline" className={booking.videoClientApproved ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs' : 'text-xs'}>
+                      {booking.videoClientApproved ? '✓ Approved' : 'Pending Client Review'}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Client feedback and final cut sign-off for cinematic wedding film & reels.
+                  </p>
+                  <Button
+                    size="sm"
+                    disabled={isUpdatingMilestone}
+                    onClick={() => handleUpdateMilestone('APPROVE_VIDEO', approvalNotesInput || undefined)}
+                    className="w-full text-xs h-9 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Approve Final Video Cut
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* TAB 7: DELIVERABLE HANDOVER */}
+          <TabsContent value="handover" className="space-y-6 focus-visible:outline-none">
+            <Card className="shadow-xs">
+              <CardHeader className="pb-3 border-b">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <PackageCheck className="w-4 h-4 text-primary" />
+                    <CardTitle className="text-sm font-bold">Final Deliverables & Official Handover (Stage 4.7)</CardTitle>
+                  </div>
+                  <Badge variant="outline" className={booking.deliverableStatus === 'DELIVERED' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs' : 'text-xs'}>
+                    {booking.deliverableStatus === 'DELIVERED' ? '✓ Delivered' : 'Pending Delivery'}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs font-semibold">Delivery Medium</Label>
+                    <Input
+                      value={handoverMedium}
+                      onChange={(e) => setHandoverMedium(e.target.value)}
+                      placeholder="e.g. Master Pen Drive (64GB) + High-Res Cloud Drive"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs font-semibold">Delivery / Courier Notes</Label>
+                    <Input
+                      value={handoverNotes}
+                      onChange={(e) => setHandoverNotes(e.target.value)}
+                      placeholder="e.g. Handed over in studio / Courier AWB #4928190"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                </div>
+
+                {booking.deliveredAt && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300">
+                    Handed over on: {formatDate(booking.deliveredAt, 'dd MMM yyyy, hh:mm a')}
+                    {booking.deliverableNotes && <div className="text-[11px] mt-0.5 font-mono">{booking.deliverableNotes}</div>}
+                  </div>
+                )}
+
+                <Button
+                  size="sm"
+                  disabled={isUpdatingMilestone}
+                  onClick={() => handleUpdateMilestone('DELIVER_FINAL', handoverNotes.trim() || undefined, handoverMedium.trim() || undefined)}
+                  className="text-xs h-9 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                >
+                  <PackageCheck className="w-3.5 h-3.5" />
+                  Mark Final Deliverable Handed Over (Journey: DELIVERED)
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Journey Tracker Component */}
+            <div className="bg-card border rounded-2xl p-6 shadow-2xs">
+              <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-4">
+                Live Production & Post-Sale Journey Timeline
+              </h3>
+              <JourneyTracker
+                status={booking.journeyStatus || 'BOOKED'}
+                bookingTitle={booking.title}
+                eventDate={dateStr}
+                location={booking.location}
+              />
+            </div>
+          </TabsContent>
+
+          {/* TAB 8: OFFICIAL VOUCHER */}
           <TabsContent value="voucher" className="space-y-6 focus-visible:outline-none">
             {/* Journey Tracker Component */}
             <div className="bg-card border rounded-2xl p-6 shadow-2xs print:hidden">
               <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-4">
-                Production &amp; Post-Sale Journey Status
+                Production & Post-Sale Journey Status
               </h3>
               <JourneyTracker
                 status={booking.journeyStatus || 'BOOKED'}

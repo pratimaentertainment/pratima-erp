@@ -181,7 +181,7 @@ export class InquiryService {
       }
 
       // 1. Duplicate detection logic
-      let customerId: string;
+      let customerId: string | null = null;
 
       const existingCustomers = await tx.customer.findMany({
         where: {
@@ -196,7 +196,7 @@ export class InquiryService {
       });
 
       if (existingCustomers.length > 0) {
-        // Link to existing customer
+        // Link to existing customer if one exists
         const existing = existingCustomers[0];
         customerId = existing.id;
         const customerUpdates: Prisma.CustomerUpdateInput = {};
@@ -218,32 +218,25 @@ export class InquiryService {
             data: customerUpdates,
           });
         }
-      } else {
-        // Create new customer safely
-        const customerCode = await NumberSeriesService.getNextNumber(tx, tenantId, 'CUSTOMER');
-        const customer = await CustomerRepository.create(tx, {
-          tenantId,
-          branchId: resolvedBranchId,
-          customerCode,
-          firstName,
-          lastName,
-          email: email || null,
-          phone: phone || null,
-          whatsapp: whatsapp || null,
-          createdById: userId,
-        });
-        customerId = customer.id;
       }
+      // Note: If no existing customer exists, we DO NOT create a Customer record prematurely.
+      // Raw inquiries remain lightweight prospects to avoid customer database pollution.
 
       // 2. Generate Inquiry Code
       const inquiryCode = await NumberSeriesService.getNextNumber(tx, tenantId, 'INQUIRY');
 
-      // 3. Create Inquiry
+      // 3. Create Inquiry with direct prospect fields
+      const clientFullName = rawCustomerName || [firstName, lastName].filter(Boolean).join(' ') || 'Client';
       const inquiry = await InquiryRepository.create(tx, {
         tenantId,
         branchId: resolvedBranchId,
         inquiryCode,
         customerId,
+        name: clientFullName,
+        phone: phone || whatsapp || null,
+        email: email || null,
+        venue: (data.venue as string) || null,
+        source: (data.source as string) || (data.leadSourceId as string) || 'STOREFRONT',
         inquiryDate: data.inquiryDate ? new Date(data.inquiryDate as string | number | Date) : new Date(),
         eventDate: data.eventDate ? new Date(data.eventDate as string | number | Date) : null,
         eventType: (data.eventType as string) || 'Wedding',

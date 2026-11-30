@@ -64,6 +64,18 @@ export interface QuotationFormProps {
     status?: string;
     budgetRange?: string | null;
   };
+  leads?: Array<{
+    id: string;
+    leadCode?: string;
+    tenantId?: string;
+    branchId?: string;
+    customerId?: string;
+    customerName?: string;
+    customerPhone?: string;
+    customerEmail?: string | null;
+    status?: string;
+    budgetRange?: string | null;
+  }>;
   initialValues?: Partial<QuotationFormValues>;
   packages?: any[];
   onSuccess?: (quotation: any) => void;
@@ -75,6 +87,7 @@ export interface QuotationFormProps {
 
 export function QuotationForm({
   lead,
+  leads = [],
   initialValues,
   packages = [],
   onSuccess,
@@ -85,6 +98,9 @@ export function QuotationForm({
 }: QuotationFormProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [selectedLeadId, setSelectedLeadId] = React.useState<string>(
+    lead?.id || initialValues?.leadId || (leads.length === 1 ? leads[0].id : '')
+  );
 
   const defaultValidUntil = React.useMemo(() => {
     const d = new Date();
@@ -164,6 +180,25 @@ export function QuotationForm({
       });
     }
   }, [initialValues]);
+
+  const handleLeadChange = (newLeadId: string | null) => {
+    if (!newLeadId) return;
+    setSelectedLeadId(newLeadId);
+    const chosen = (leads || []).find((l) => l.id === newLeadId);
+    if (chosen) {
+      form.setValue('leadId', chosen.id);
+      form.setValue('tenantId', chosen.tenantId || null);
+      form.setValue('branchId', chosen.branchId || null);
+      form.setValue('customerId', chosen.customerId || null);
+      form.setValue('customerName', chosen.customerName || '');
+      form.setValue('customerPhone', chosen.customerPhone || '');
+      form.setValue('customerEmail', chosen.customerEmail || null);
+      if (!form.getValues('title') || form.getValues('title').startsWith('Quotation for') || form.getValues('title') === 'Photography Quotation') {
+        form.setValue('title', `Quotation for ${chosen.customerName}`);
+      }
+      form.setValue('notes', `Prepared specifically for ${chosen.customerName} (${chosen.leadCode}).`);
+    }
+  };
 
   // Dynamic Array Handlers
   const {
@@ -431,12 +466,18 @@ export function QuotationForm({
       }
 
       // 3. Create new quotation
+      const resolvedLeadId = lead?.id || selectedLeadId || values.leadId;
+      if (!resolvedLeadId || resolvedLeadId === 'temp-lead-id') {
+        toast.error('Please select an active Lead / Client Prospect before creating this quotation.');
+        return;
+      }
+
       const payload = {
         ...values,
         notes: values.notes || null,
         terms: values.termsAndConditions || null,
         termsAndConditions: values.termsAndConditions || null,
-        leadId: lead?.id || values.leadId,
+        leadId: resolvedLeadId,
         tenantId: lead?.tenantId || values.tenantId,
         branchId: lead?.branchId || values.branchId,
         customerId: lead?.customerId || values.customerId,
@@ -553,6 +594,100 @@ export function QuotationForm({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Main Content: Metadata, Accordion Sections & Notes */}
         <div className="lg:col-span-2 space-y-6">
+          {/* STAGE 3A: LEAD SELECTOR CARD (IF NOT ALREADY FIXED BY ROUTE) */}
+          {!lead ? (
+            <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-500/5 via-transparent to-transparent shadow-xs">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                      <Users className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-sm font-bold text-foreground">
+                        Select Lead / Prospect (Stage 3A)
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        Bind this quotation to an active qualified lead from your studio pipeline.
+                      </CardDescription>
+                    </div>
+                  </div>
+                  {selectedLeadId && (
+                    <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs">
+                      Lead Linked
+                    </Badge>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="leadSelect" className="text-xs font-semibold">
+                    Client Lead / Inquirer <span className="text-destructive">*</span>
+                  </Label>
+                  <Select
+                    value={selectedLeadId}
+                    onValueChange={handleLeadChange}
+                  >
+                    <SelectTrigger id="leadSelect" className="h-10 text-xs font-medium bg-background">
+                      <SelectValue placeholder="-- Choose an Active Lead from Pipeline --" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-64">
+                      {leads.length === 0 ? (
+                        <div className="p-3 text-xs text-muted-foreground text-center">
+                          No active leads found. Please create or convert a lead first.
+                        </div>
+                      ) : (
+                        leads.map((l) => (
+                          <SelectItem key={l.id} value={l.id} className="text-xs">
+                            <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400 mr-2">
+                              {l.leadCode}
+                            </span>
+                            <span className="font-medium mr-2">{l.customerName}</span>
+                            <span className="text-muted-foreground">({l.customerPhone || 'No Phone'})</span>
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {selectedLeadId && (
+                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border text-xs grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Client Name</span>
+                      <span className="font-medium text-foreground">{form.watch('customerName') || 'N/A'}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Phone Number</span>
+                      <span className="font-medium text-foreground">{form.watch('customerPhone') || 'N/A'}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Email</span>
+                      <span className="font-medium text-foreground">{form.watch('customerEmail') || 'N/A'}</span>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-mono text-xs border-indigo-400/40">
+                  {lead.leadCode}
+                </Badge>
+                <span className="text-xs font-semibold text-foreground">
+                  Quotation for {lead.customerName}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  ({lead.customerPhone})
+                </span>
+              </div>
+              <Badge variant="secondary" className="text-[10px]">
+                Direct Lead Handoff
+              </Badge>
+            </div>
+          )}
+
           {/* Metadata Card */}
           <Card>
             <CardHeader className="pb-4">

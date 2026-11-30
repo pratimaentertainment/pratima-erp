@@ -283,11 +283,11 @@ export function InquiryClient({ initialData, leadSources, users, currentUserId }
                   {item.inquiryCode}
                 </TableCell>
                 <TableCell className="font-medium">
-                  {[item.customer?.firstName, item.customer?.lastName].filter(Boolean).join(' ').trim() || item.customer?.name || item.customerName || 'Unknown Client'}
+                  {item.name || [item.customer?.firstName, item.customer?.lastName].filter(Boolean).join(' ').trim() || item.customer?.name || item.customerName || 'Unknown Client'}
                 </TableCell>
                 <TableCell>
-                  <div className="text-sm">{item.customer?.phone}</div>
-                  <div className="text-xs text-muted-foreground">{item.customer?.email}</div>
+                  <div className="text-sm">{item.phone || item.customer?.phone || '—'}</div>
+                  <div className="text-xs text-muted-foreground">{item.email || item.customer?.email || '—'}</div>
                 </TableCell>
                 <TableCell>
                   <Badge

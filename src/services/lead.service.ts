@@ -278,14 +278,23 @@ export class LeadService {
       // 3. Ensure Customer ID is valid and linked
       let customerId = inquiry.customerId;
       if (!customerId || !inquiry.customer) {
+        const rawName = ((inquiry as any).name || 'Client').trim();
+        const nameParts = rawName ? rawName.split(/\s+/) : ['Client'];
+        const fName = nameParts[0] || 'Client';
+        const lName = nameParts.slice(1).join(' ') || '';
+
         const customerCode = await NumberSeriesService.getNextNumber(tx, tenantId, 'CUSTOMER');
         const newCustomer = await tx.customer.create({
           data: {
             tenantId,
             branchId,
             customerCode,
-            firstName: 'Client',
-            lastName: '',
+            firstName: fName,
+            lastName: lName,
+            phone: (inquiry as any).phone || null,
+            whatsapp: (inquiry as any).phone || null,
+            email: (inquiry as any).email || null,
+            isConfirmed: false, // Unconfirmed prospect customer until quotation acceptance / advance payment
             createdById: userId,
           }
         });
@@ -321,7 +330,7 @@ export class LeadService {
         createdById: userId,
       });
 
-      // 5. Mark Inquiry as CONVERTED so it no longer clutters active inquiries
+      // 6. Mark Inquiry as CONVERTED so it no longer clutters active inquiries
       await tx.inquiry.update({
         where: { id: inquiry.id },
         data: {
@@ -329,6 +338,24 @@ export class LeadService {
           updatedById: userId,
         }
       });
+
+      // 7. Auto-Schedule Next-Day Follow-Up for Sales Team
+      try {
+        await tx.followUp.create({
+          data: {
+            tenantId,
+            branchId: lead.branchId,
+            leadId: lead.id,
+            type: 'CALL',
+            status: 'PENDING',
+            followUpDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            notes: `Initial qualification and package discussion with prospect ${(inquiry as any).name || 'Client'}.`,
+            createdById: userId,
+          },
+        });
+      } catch (followUpErr) {
+        console.error('[LEAD_CONVERSION_FOLLOWUP_ERROR]', followUpErr);
+      }
 
       // 6. Log Action on Lead and Activity Timeline
       await this.logAction(

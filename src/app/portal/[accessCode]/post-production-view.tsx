@@ -193,6 +193,51 @@ export function PostProductionView({
               eventDate={dateFormatted}
               location={booking?.location}
             />
+
+            {/* Live Real-Time Studio Milestones Strip */}
+            <div className="mt-6 pt-4 border-t grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="p-2.5 rounded-xl bg-muted/40 border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Shoot Execution</span>
+                <span className={`text-xs font-semibold flex items-center gap-1 ${booking?.shootCompletedAt ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}`}>
+                  {booking?.shootCompletedAt ? '✓ Shoot Wrapped' : 'Shoot Scheduled'}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-muted/40 border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Raw Footage</span>
+                <span className={`text-xs font-semibold flex items-center gap-1 ${booking?.rawDataStatus === 'BACKED_UP' || booking?.rawDataStatus === 'VERIFIED' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                  {booking?.rawDataStatus === 'BACKED_UP' || booking?.rawDataStatus === 'VERIFIED'
+                    ? '✓ Safely Backed Up'
+                    : 'Offload Pending'}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-muted/40 border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Album & Retouching</span>
+                <span className={`text-xs font-semibold flex items-center gap-1 ${booking?.albumClientApproved ? 'text-emerald-600 dark:text-emerald-400' : booking?.photoPostProdStatus === 'READY_FOR_REVIEW' ? 'text-purple-600 dark:text-purple-400' : 'text-foreground'}`}>
+                  {booking?.albumClientApproved
+                    ? '✓ Layout Approved'
+                    : booking?.photoPostProdStatus === 'READY_FOR_REVIEW'
+                    ? 'Ready for Review'
+                    : booking?.photoPostProdStatus === 'IN_PROGRESS'
+                    ? 'Retouching & Color'
+                    : 'In Queue'}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-muted/40 border space-y-1">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Cinematic Films</span>
+                <span className={`text-xs font-semibold flex items-center gap-1 ${booking?.videoClientApproved ? 'text-emerald-600 dark:text-emerald-400' : booking?.videoPostProdStatus === 'READY_FOR_REVIEW' ? 'text-purple-600 dark:text-purple-400' : 'text-foreground'}`}>
+                  {booking?.videoClientApproved
+                    ? '✓ Cut Approved'
+                    : booking?.videoPostProdStatus === 'READY_FOR_REVIEW'
+                    ? 'Cut Ready for Review'
+                    : booking?.videoPostProdStatus === 'IN_PROGRESS'
+                    ? 'Editing & Audio Sync'
+                    : 'In Queue'}
+                </span>
+              </div>
+            </div>
           </CardContent>
         </Card>
 

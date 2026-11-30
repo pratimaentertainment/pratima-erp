@@ -1116,6 +1116,7 @@ export async function getBookingCommandCenterData(bookingId: string) {
                       employmentType: true,
                     },
                   },
+                  freelancer: true,
                 },
               },
               shootGearAllocations: {
@@ -1144,6 +1145,25 @@ export async function getBookingCommandCenterData(bookingId: string) {
                 },
               },
             },
+          },
+          postProductionJob: {
+            include: {
+              workflowTasks: {
+                orderBy: { createdAt: 'asc' },
+              },
+            },
+          },
+          clientSelections: {
+            orderBy: { createdAt: 'desc' },
+            take: 10,
+          },
+          dataIngestionJobs: {
+            orderBy: { createdAt: 'desc' },
+            take: 10,
+          },
+          albumProjects: {
+            orderBy: { createdAt: 'desc' },
+            take: 10,
           },
         },
       }),
@@ -1224,6 +1244,83 @@ export async function getBookingCommandCenterData(bookingId: string) {
       }
     }
 
+    // Fetch direct project expense vouchers
+    const rawProjectVouchers = await prisma.financialVoucher.findMany({
+      where: {
+        tenantId,
+        referenceId: bookingId,
+        isVoided: false,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        voucherNumber: true,
+        type: true,
+        narration: true,
+        date: true,
+        entries: {
+          select: {
+            type: true,
+            amount: true,
+          },
+        },
+      },
+    });
+
+    const projectVouchers = rawProjectVouchers.map((v) => {
+      const amount =
+        v.entries
+          .filter((e) => e.type === 'DEBIT')
+          .reduce((sum, e) => sum + Number(e.amount || 0), 0) ||
+        (v.entries.reduce((sum, e) => sum + Number(e.amount || 0), 0) / 2) ||
+        0;
+      return {
+        id: v.id,
+        voucherNumber: v.voucherNumber,
+        voucherType: v.type,
+        amount,
+        description: v.narration,
+        date: v.date,
+      };
+    });
+
+    // Compute Project Financial Reconciliation
+    const billedRevenue = Number(booking.invoice?.grandTotal || 0);
+    const collectedRevenue = (booking.invoice?.payments || []).reduce(
+      (sum: number, p: any) => sum + Number(p.amount || 0),
+      0
+    );
+
+    let crewLiability = 0;
+    for (const se of booking.subEvents) {
+      for (const sa of se.staffAssignments) {
+        if (sa.payoutAmount) {
+          crewLiability += Number(sa.payoutAmount);
+        }
+      }
+    }
+
+    const directExpenses = projectVouchers.reduce(
+      (sum: number, v: any) => sum + Number(v.amount || 0),
+      0
+    );
+
+    const totalCosts = crewLiability + directExpenses;
+    const netProfit = billedRevenue - totalCosts;
+    const marginPercent = billedRevenue > 0 ? (netProfit / billedRevenue) * 100 : 0;
+
+    const financialSummary = {
+      billedRevenue,
+      collectedRevenue,
+      pendingDue: Math.max(0, billedRevenue - collectedRevenue),
+      crewLiability,
+      directExpenses,
+      totalCosts,
+      netProfit,
+      marginPercent: Math.round(marginPercent * 10) / 10,
+      vouchers: projectVouchers,
+    };
+
     return {
       success: true,
       data: serializePrisma({
@@ -1231,6 +1328,7 @@ export async function getBookingCommandCenterData(bookingId: string) {
         availableCrew,
         availableGear,
         availableVehicles,
+        financialSummary,
       }),
     };
   } catch (error: any) {
@@ -1239,5 +1337,211 @@ export async function getBookingCommandCenterData(bookingId: string) {
       success: false,
       error: error?.message || 'Failed to load booking command center data.',
     };
+  }
+}
+
+/**
+ * Mark a sub-event shoot as completed, and auto-advance booking journey status if all wrapped.
+ */
+export async function markSubEventShootCompletedAction(subEventId: string, notes?: string) {
+  try {
+    const { tenantId, userId } = await validateSession();
+
+    const subEvent = await prisma.subEvent.findFirst({
+      where: { id: subEventId, tenantId, deletedAt: null },
+      include: { eventBooking: { include: { subEvents: { where: { deletedAt: null } } } } },
+    });
+
+    if (!subEvent) {
+      return { success: false, error: 'Sub-event not found.' };
+    }
+
+    const completedAt = new Date();
+
+    await prisma.subEvent.update({
+      where: { id: subEventId },
+      data: {
+        shootStatus: 'COMPLETED',
+        completedAt,
+        notes: notes ? (subEvent.notes ? `${subEvent.notes}\n${notes}` : notes) : subEvent.notes,
+      },
+    });
+
+    // Check if all sub-events are now completed
+    const allSubs = subEvent.eventBooking.subEvents;
+    const otherIncomplete = allSubs.filter(
+      (s) => s.id !== subEventId && s.shootStatus !== 'COMPLETED'
+    );
+
+    if (otherIncomplete.length === 0) {
+      await prisma.eventBooking.update({
+        where: { id: subEvent.eventBookingId },
+        data: {
+          shootCompletedAt: completedAt,
+          journeyStatus: 'SHOOT_COMPLETED',
+        },
+      });
+    }
+
+    await prisma.activityTimeline.create({
+      data: {
+        tenantId,
+        entityType: 'BOOKING',
+        entityId: subEvent.eventBookingId,
+        action: 'SHOOT_SUBEVENT_COMPLETED',
+        notes: `Sub-event "${subEvent.name}" marked shoot completed.${notes ? ' Note: ' + notes : ''}`,
+        createdById: userId,
+      },
+    });
+
+    revalidatePath(`/operations/bookings/${subEvent.eventBookingId}`);
+    revalidatePath('/operations/bookings');
+    revalidatePath('/portal');
+
+    return { success: true };
+  } catch (error: any) {
+    console.error('[MARK_SUBEVENT_SHOOT_COMPLETED_ERROR]', error);
+    return { success: false, error: error?.message || 'Failed to mark shoot completed.' };
+  }
+}
+
+/**
+ * Update 7-Stage shoot lifecycle milestones with automatic Client Portal sync.
+ */
+export async function updateBookingMilestoneAction(params: {
+  bookingId: string;
+  milestone:
+    | 'CONFIRM_RAW_BACKUP'
+    | 'START_PHOTO_POST_PROD'
+    | 'START_VIDEO_POST_PROD'
+    | 'READY_PHOTO_REVIEW'
+    | 'READY_VIDEO_REVIEW'
+    | 'APPROVE_ALBUM'
+    | 'APPROVE_VIDEO'
+    | 'ADVANCE_SELECTION'
+    | 'COMPLETE_SELECTION'
+    | 'DELIVER_FINAL';
+  notes?: string;
+  medium?: string;
+}) {
+  try {
+    const { tenantId, userId } = await validateSession();
+
+    const booking = await prisma.eventBooking.findFirst({
+      where: { id: params.bookingId, tenantId, deletedAt: null },
+      include: { clientSelections: true, postProductionJob: true },
+    });
+
+    if (!booking) {
+      return { success: false, error: 'Booking not found.' };
+    }
+
+    const now = new Date();
+    const updateData: Prisma.EventBookingUpdateInput = {};
+    let timelineNote = '';
+
+    switch (params.milestone) {
+      case 'CONFIRM_RAW_BACKUP':
+        updateData.rawDataStatus = 'BACKED_UP';
+        updateData.rawDataBackedUpAt = now;
+        updateData.rawDataNotes = params.notes || null;
+        if (booking.journeyStatus === 'SHOOT_COMPLETED' || booking.journeyStatus === 'BOOKED') {
+          updateData.journeyStatus = 'SELECTION_PENDING';
+        }
+        timelineNote = `Raw footage backed up & verified.${params.notes ? ' Location: ' + params.notes : ''}`;
+        break;
+
+      case 'ADVANCE_SELECTION':
+        updateData.journeyStatus = 'SELECTION_PENDING';
+        if (booking.clientSelections.length > 0) {
+          await prisma.clientSelection.updateMany({
+            where: { eventBookingId: booking.id },
+            data: { status: 'SHARED' },
+          });
+        }
+        timelineNote = 'Photo selection gallery shared with client.';
+        break;
+
+      case 'COMPLETE_SELECTION':
+        updateData.journeyStatus = 'EDITING_IN_PROGRESS';
+        if (booking.clientSelections.length > 0) {
+          await prisma.clientSelection.updateMany({
+            where: { eventBookingId: booking.id },
+            data: { status: 'COMPLETED' },
+          });
+        }
+        timelineNote = 'Client photo selection marked completed; moving to master post-production.';
+        break;
+
+      case 'START_PHOTO_POST_PROD':
+        updateData.photoPostProdStatus = 'IN_PROGRESS';
+        updateData.journeyStatus = 'EDITING_IN_PROGRESS';
+        timelineNote = 'Photo color grading and album retouching started.';
+        break;
+
+      case 'START_VIDEO_POST_PROD':
+        updateData.videoPostProdStatus = 'IN_PROGRESS';
+        updateData.journeyStatus = 'EDITING_IN_PROGRESS';
+        timelineNote = 'Cinematic video editing and audio sync started.';
+        break;
+
+      case 'READY_PHOTO_REVIEW':
+        updateData.photoPostProdStatus = 'READY_FOR_REVIEW';
+        timelineNote = 'Photo album draft ready for client review.';
+        break;
+
+      case 'READY_VIDEO_REVIEW':
+        updateData.videoPostProdStatus = 'READY_FOR_REVIEW';
+        timelineNote = 'Cinematic video draft ready for client review.';
+        break;
+
+      case 'APPROVE_ALBUM':
+        updateData.albumClientApproved = true;
+        updateData.clientApprovedAt = now;
+        updateData.approvalNotes = params.notes || null;
+        updateData.journeyStatus = 'ALBUM_PRINTING';
+        timelineNote = `Client approved album design; queued for master printing.${params.notes ? ' Feedback: ' + params.notes : ''}`;
+        break;
+
+      case 'APPROVE_VIDEO':
+        updateData.videoClientApproved = true;
+        updateData.clientApprovedAt = now;
+        updateData.approvalNotes = params.notes || null;
+        timelineNote = `Client approved cinematic film cut.${params.notes ? ' Feedback: ' + params.notes : ''}`;
+        break;
+
+      case 'DELIVER_FINAL':
+        updateData.deliverableStatus = 'DELIVERED';
+        updateData.deliveredAt = now;
+        updateData.deliverableNotes = (params.medium ? `[${params.medium}] ` : '') + (params.notes || '');
+        updateData.journeyStatus = 'DELIVERED';
+        timelineNote = `Final deliverables officially handed over via ${params.medium || 'Cloud & Physical Handover'}.${params.notes ? ' ' + params.notes : ''}`;
+        break;
+    }
+
+    await prisma.eventBooking.update({
+      where: { id: params.bookingId },
+      data: updateData,
+    });
+
+    await prisma.activityTimeline.create({
+      data: {
+        tenantId,
+        entityType: 'BOOKING',
+        entityId: params.bookingId,
+        action: `MILESTONE_${params.milestone}`,
+        notes: timelineNote,
+        createdById: userId,
+      },
+    });
+
+    revalidatePath(`/operations/bookings/${params.bookingId}`);
+    revalidatePath('/operations/bookings');
+    revalidatePath('/portal');
+
+    return { success: true };
+  } catch (error: any) {
+    console.error('[UPDATE_BOOKING_MILESTONE_ERROR]', error);
+    return { success: false, error: error?.message || 'Failed to update milestone.' };
   }
 }

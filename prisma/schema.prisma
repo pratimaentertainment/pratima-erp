@@ -325,6 +325,31 @@ enum PostProductionStatus {
   CANCELLED
 }
 
+enum ShootStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum RawDataStatus {
+  PENDING
+  BACKED_UP
+  VERIFIED
+}
+
+enum PostProdStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  READY_FOR_REVIEW
+  APPROVED
+}
+
+enum DeliverableStatus {
+  PENDING
+  READY
+  DELIVERED
+}
+
 enum AccountType {
   ASSET
   LIABILITY
@@ -1821,6 +1846,20 @@ model EventBooking {
   status        EventBookingStatus @default(CONFIRMED)
   journeyStatus JourneyStatus      @default(ENQUIRY)
 
+  shootCompletedAt    DateTime?
+  rawDataStatus       RawDataStatus      @default(PENDING)
+  rawDataBackedUpAt   DateTime?
+  rawDataNotes        String?
+  photoPostProdStatus PostProdStatus     @default(NOT_STARTED)
+  videoPostProdStatus PostProdStatus     @default(NOT_STARTED)
+  albumClientApproved Boolean            @default(false)
+  videoClientApproved Boolean            @default(false)
+  clientApprovedAt    DateTime?
+  approvalNotes       String?
+  deliverableStatus   DeliverableStatus  @default(PENDING)
+  deliveredAt         DateTime?
+  deliverableNotes    String?
+
   notes    String?
   location String?
   aiFaceRecognitionUnlocked Boolean   @default(false)
@@ -1900,6 +1939,9 @@ model SubEvent {
   endTime       String
   locationVenue String?
   notes         String?
+
+  shootStatus ShootStatus @default(SCHEDULED)
+  completedAt DateTime?
 
   staffAssignments     StaffAssignment[]
   shootGearAllocations ShootGearAllocation[]
@@ -2922,8 +2964,14 @@ model Inquiry {
 
   inquiryCode String
 
-  customerId String   @db.Uuid
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customerId String?   @db.Uuid
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  name                 String?
+  phone                String?
+  email                String?
+  venue                String?
+  source               String?
 
   inquiryDate          DateTime  @db.Date
   eventDate            DateTime? @db.Date

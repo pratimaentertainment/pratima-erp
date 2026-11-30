@@ -64,6 +64,16 @@ export interface ClientDashboardData {
     endDate: string;
     status: string;
     journeyStatus: string;
+    shootCompletedAt?: string | null;
+    rawDataStatus?: string | null;
+    rawDataBackedUpAt?: string | null;
+    photoPostProdStatus?: string | null;
+    videoPostProdStatus?: string | null;
+    albumClientApproved?: boolean | null;
+    videoClientApproved?: boolean | null;
+    clientApprovedAt?: string | null;
+    deliverableStatus?: string | null;
+    deliveredAt?: string | null;
     location: string | null;
     notes: string | null;
     subEvents: Array<{

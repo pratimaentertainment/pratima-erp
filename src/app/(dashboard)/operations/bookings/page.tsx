@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CreateBookingTrigger } from '@/features/operations/components/CreateBookingTrigger';
+import { DirectBookingTrigger } from '@/features/operations/components/DirectBookingTrigger';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,8 +96,9 @@ export default async function BookingsRegistryPage() {
             {context.isAllBranches ? ' (Consolidated across all branches)' : ` for ${context.activeBranch?.name || 'Active Branch'}`}.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <CreateBookingTrigger buttonText="+ Create Booking" />
+        <div className="flex items-center gap-2.5">
+          <DirectBookingTrigger buttonText="+ Direct Booking" />
+          <CreateBookingTrigger buttonText="+ Quick Booking" />
         </div>
       </div>
 
