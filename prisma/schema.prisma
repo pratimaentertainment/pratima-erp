@@ -2271,6 +2271,7 @@ model StorageRecord {
   mimeType       String
   sizeBytes      BigInt
   url            String?             @db.Text
+  folderPath     String?
   status         StorageRecordStatus @default(ACTIVE)
 
   selectionItems SelectionItem[]
@@ -2286,6 +2287,7 @@ model StorageRecord {
   @@index([externalFileId])
   @@index([integrationId])
   @@index([eventBookingId])
+  @@index([folderPath])
 }
 
 // ------------------------------------------------------
@@ -2372,6 +2374,7 @@ model SelectionItem {
   status     SelectionItemStatus @default(PENDING)
   isFavorite Boolean             @default(false)
   clientNote String?             @db.Text
+  folderPath String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2380,6 +2383,7 @@ model SelectionItem {
   @@index([tenantId])
   @@index([selectionId])
   @@index([storageRecordId])
+  @@index([selectionId, folderPath])
 }
 
 model GalleryFolder {

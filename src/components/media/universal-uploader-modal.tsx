@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
   UploadCloud,
@@ -22,6 +22,9 @@ import {
   Lock,
   Download,
   Check,
+  FolderUp,
+  FolderTree,
+  Folder,
 } from 'lucide-react';
 import {
   checkStorageConfiguredAction,
@@ -61,6 +64,95 @@ export interface FileQueueItem {
   status: 'QUEUED' | 'UPLOADING' | 'COMPLETED' | 'ERROR';
   errorMessage?: string;
   xhr?: XMLHttpRequest;
+  relativeFolderPath?: string;
+}
+
+/**
+ * Reads all directory entries recursively, handling pagination beyond 100 entries.
+ */
+async function readAllEntriesFromReader(dirReader: any): Promise<any[]> {
+  const entries: any[] = [];
+  const readBatch = (): Promise<any[]> =>
+    new Promise((resolve, reject) => {
+      dirReader.readEntries(resolve, reject);
+    });
+
+  let batch = await readBatch();
+  while (batch && batch.length > 0) {
+    entries.push(...batch);
+    batch = await readBatch();
+  }
+  return entries;
+}
+
+/**
+ * Recursively scans directory entries, filtering out operating system junk.
+ */
+async function scanEntryTree(
+  item: any,
+  path = ''
+): Promise<{ file: File; relativePath: string }[]> {
+  const result: { file: File; relativePath: string }[] = [];
+
+  // Ignore OS junk and hidden items
+  if (
+    item.name.startsWith('.') ||
+    item.name === 'Thumbs.db' ||
+    item.name === 'desktop.ini' ||
+    item.name === '__MACOSX'
+  ) {
+    return result;
+  }
+
+  if (item.isFile) {
+    const file: File = await new Promise((resolve, reject) =>
+      item.file(resolve, reject)
+    );
+    if (
+      !file.name.startsWith('.') &&
+      file.name !== 'Thumbs.db' &&
+      file.name !== 'desktop.ini'
+    ) {
+      result.push({ file, relativePath: path + file.name });
+    }
+  } else if (item.isDirectory) {
+    const dirReader = item.createReader();
+    const entries = await readAllEntriesFromReader(dirReader);
+    for (const entry of entries) {
+      const nested = await scanEntryTree(entry, path + item.name + '/');
+      result.push(...nested);
+    }
+  }
+  return result;
+}
+
+/**
+ * Extracts a normalized, clean relative sub-folder path from a file path.
+ * Examples:
+ * - "Aniket_Wedding/01_Haldi/IMG_01.jpg" -> "01_Haldi"
+ * - "Aniket_Wedding/03_Wedding/Candid/IMG_02.jpg" -> "03_Wedding/Candid"
+ * - "01_Haldi/IMG_03.jpg" -> "01_Haldi"
+ * - "IMG_04.jpg" -> undefined
+ */
+export function extractRelativeSubfolder(path: string): string | undefined {
+  if (!path) return undefined;
+  const normalized = path.replace(/\\/g, '/');
+  const segments = normalized.split('/').filter(Boolean);
+
+  if (segments.length <= 1) {
+    return undefined;
+  }
+
+  if (segments.length === 2) {
+    return segments[0].trim() || undefined;
+  }
+
+  const subSegments = segments.slice(1, -1).map((s) => s.trim()).filter(Boolean);
+  if (subSegments.length > 0) {
+    return subSegments.join('/');
+  }
+
+  return segments[0].trim() || undefined;
 }
 
 export interface UniversalUploaderModalProps {
@@ -111,6 +203,17 @@ export function UniversalUploaderModal({
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+
+  // Compute detected folder breakdown summaries
+  const folderSummaries = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const item of queue) {
+      const folder = item.relativeFolderPath || 'General';
+      map[folder] = (map[folder] || 0) + 1;
+    }
+    return Object.entries(map).map(([folderName, count]) => ({ folderName, count }));
+  }, [queue]);
 
   // Synchronize incoming props
   useEffect(() => {
@@ -177,24 +280,82 @@ export function UniversalUploaderModal({
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   };
 
-  // Add files to queue
-  const handleAddFiles = useCallback((files: FileList | File[]) => {
-    const newItems: FileQueueItem[] = Array.from(files).map((file) => ({
-      id: `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
-      file,
-      fileName: file.name,
-      sizeBytes: file.size,
-      progress: 0,
-      speed: '0 KB/s',
-      status: 'QUEUED',
-    }));
+  // Add files to queue (handles both flat files and recursive directory entries)
+  const handleAddFiles = useCallback(
+    (files: Array<{ file: File; relativePath?: string }> | FileList | File[]) => {
+      let rawArray: any[] = [];
+      if (typeof files === 'object' && files !== null && 'length' in files && !Array.isArray(files)) {
+        rawArray = Array.from(files as any);
+      } else if (Array.isArray(files)) {
+        rawArray = files;
+      } else {
+        rawArray = [files];
+      }
 
-    setQueue((prev) => [...prev, ...newItems]);
-  }, []);
+      const list: Array<{ file: File; relativePath?: string }> = rawArray.map((f: any) => {
+        if (f && typeof f === 'object' && 'file' in f) return f;
+        return { file: f as File, relativePath: (f as any)?.webkitRelativePath || undefined };
+      });
+
+      const validItems: FileQueueItem[] = [];
+      for (const item of list) {
+        const file = item.file;
+        if (
+          file.name.startsWith('.') ||
+          file.name === 'Thumbs.db' ||
+          file.name === 'desktop.ini'
+        ) {
+          continue;
+        }
+
+        const isMedia =
+          file.type.startsWith('image/') ||
+          file.type.startsWith('video/') ||
+          Boolean(file.name.match(/\.(jpg|jpeg|png|webp|avif|cr2|cr3|nef|arw|dng|mp4|mov)$/i));
+
+        if (!isMedia) continue;
+
+        const relativeFolderPath = extractRelativeSubfolder(
+          item.relativePath || file.webkitRelativePath || ''
+        );
+
+        validItems.push({
+          id: `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+          file,
+          fileName: file.name,
+          sizeBytes: file.size,
+          progress: 0,
+          speed: '0 KB/s',
+          status: 'QUEUED',
+          relativeFolderPath,
+        });
+      }
+
+      if (validItems.length === 0) {
+        toast.error('No supported photos or media files detected.');
+        return;
+      }
+
+      setQueue((prev) => [...prev, ...validItems]);
+    },
+    []
+  );
+
+  // Handle native folder picker selection
+  const handleFolderSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return;
+    const rawList: Array<{ file: File; relativePath: string }> = [];
+    for (let i = 0; i < e.target.files.length; i++) {
+      const file = e.target.files[i];
+      rawList.push({ file, relativePath: file.webkitRelativePath });
+    }
+    handleAddFiles(rawList);
+    e.target.value = '';
+  };
 
   // Upload single file directly from browser to cloud
   const uploadSingleFile = async (item: FileQueueItem, resolvedBoardId?: string | null) => {
-    // 1. Request presigned upload URL from server
+    // 1. Request presigned upload URL from server with subfolder routing
     const initRes = await initiateUploadAction({
       fileName: item.fileName,
       mimeType: item.file.type || 'application/octet-stream',
@@ -203,6 +364,7 @@ export function UniversalUploaderModal({
       eventBookingId: eventBookingId || null,
       selectionBoardId: resolvedBoardId || preSelectedSelectionBoardId || null,
       galleryMode,
+      relativeFolderPath: item.relativeFolderPath || null,
     });
 
     if (!initRes.success || !initRes.data) {
@@ -292,7 +454,7 @@ export function UniversalUploaderModal({
             return;
           }
 
-          // 3. Confirm upload with PostgreSQL
+          // 3. Confirm upload with PostgreSQL (persisting folder hierarchy)
           const confirmRes = await confirmUploadAction({
             integrationId,
             externalFileId: resolvedFileId,
@@ -304,6 +466,7 @@ export function UniversalUploaderModal({
             eventBookingId: eventBookingId || null,
             selectionBoardId: resolvedBoardId || preSelectedSelectionBoardId || null,
             galleryMode,
+            folderPath: item.relativeFolderPath || null,
           });
 
           if (confirmRes.success) {
@@ -362,7 +525,7 @@ export function UniversalUploaderModal({
     });
   };
 
-  // Process all files in queue
+  // Process all files in queue with concurrency worker pool
   const handleStartUpload = async () => {
     if (!customerId) {
       toast.error('Please select a customer before uploading.');
@@ -391,10 +554,21 @@ export function UniversalUploaderModal({
         }
       }
 
-      // Stream each file to cloud
-      for (const item of queued) {
-        await uploadSingleFile(item, targetBoardId);
-      }
+      // Parallel streaming with CONCURRENCY_LIMIT = 4 workers
+      const CONCURRENCY_LIMIT = 4;
+      let currentIndex = 0;
+      const worker = async () => {
+        while (currentIndex < queued.length) {
+          const itemToUpload = queued[currentIndex++];
+          if (itemToUpload) {
+            await uploadSingleFile(itemToUpload, targetBoardId);
+          }
+        }
+      };
+
+      const workerCount = Math.min(CONCURRENCY_LIMIT, queued.length);
+      const workers = Array.from({ length: workerCount }, () => worker());
+      await Promise.all(workers);
 
       toast.success('Media upload finished successfully!');
       if (onUploadFinished) {
@@ -630,25 +804,40 @@ export function UniversalUploaderModal({
                   e.preventDefault();
                   setIsDragging(false);
                 }}
-                onDrop={(e) => {
+                onDrop={async (e) => {
                   e.preventDefault();
                   setIsDragging(false);
                   if (!customerId) {
                     toast.error('Please select a customer first.');
                     return;
                   }
+
+                  const items = e.dataTransfer.items;
+                  if (items && items.length > 0 && typeof items[0].webkitGetAsEntry === 'function') {
+                    const scannedList: Array<{ file: File; relativePath: string }> = [];
+                    for (let i = 0; i < items.length; i++) {
+                      const entry = items[i].webkitGetAsEntry();
+                      if (entry) {
+                        const nested = await scanEntryTree(entry);
+                        scannedList.push(...nested);
+                      }
+                    }
+                    if (scannedList.length > 0) {
+                      handleAddFiles(scannedList);
+                      return;
+                    }
+                  }
+
                   if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                    handleAddFiles(e.dataTransfer.files);
+                    const rawList: Array<{ file: File; relativePath: string }> = [];
+                    for (let i = 0; i < e.dataTransfer.files.length; i++) {
+                      const file = e.dataTransfer.files[i];
+                      rawList.push({ file, relativePath: file.webkitRelativePath });
+                    }
+                    handleAddFiles(rawList);
                   }
                 }}
-                onClick={() => {
-                  if (!customerId) {
-                    toast.error('Please select a customer before adding files.');
-                    return;
-                  }
-                  fileInputRef.current?.click();
-                }}
-                className={`p-6 border-2 border-dashed rounded-xl flex flex-col items-center justify-center text-center cursor-pointer transition-colors ${
+                className={`p-6 border-2 border-dashed rounded-xl flex flex-col items-center justify-center text-center transition-colors ${
                   !customerId
                     ? 'opacity-50 cursor-not-allowed bg-muted/20 border-border/60'
                     : isDragging
@@ -670,20 +859,93 @@ export function UniversalUploaderModal({
                   disabled={!customerId || isProcessing}
                 />
 
+                <input
+                  ref={folderInputRef}
+                  type="file"
+                  {...({ webkitdirectory: '', directory: '' } as any)}
+                  multiple
+                  className="hidden"
+                  onChange={handleFolderSelect}
+                  disabled={!customerId || isProcessing}
+                />
+
                 <div className="p-3 rounded-full bg-primary/10 text-primary mb-2">
                   <UploadCloud className="w-6 h-6" />
                 </div>
                 <div className="space-y-1">
                   <span className="text-xs font-semibold text-foreground">
                     {!customerId
-                      ? 'Select Customer above to enable file drop'
-                      : 'Click to browse or drag & drop high-res media here'}
+                      ? 'Select Customer above to enable file or folder drop'
+                      : 'Drag & Drop photos or entire local folders with sub-folders'}
                   </span>
                   <p className="text-[11px] text-muted-foreground">
                     Supports JPG, PNG, RAW (CR2, NEF, ARW, DNG), MP4, MOV. Direct browser-to-cloud upload.
                   </p>
                 </div>
+
+                {/* Explicit Action Buttons for Browsing Files or Recursive Folders */}
+                <div className="flex items-center justify-center gap-2 pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-xs h-8 gap-1.5"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!customerId) {
+                        toast.error('Please select a customer first.');
+                        return;
+                      }
+                      fileInputRef.current?.click();
+                    }}
+                    disabled={!customerId || isProcessing}
+                  >
+                    <FileImage className="w-3.5 h-3.5 text-primary" />
+                    <span>Select Files</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="text-xs h-8 gap-1.5 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!customerId) {
+                        toast.error('Please select a customer first.');
+                        return;
+                      }
+                      folderInputRef.current?.click();
+                    }}
+                    disabled={!customerId || isProcessing}
+                  >
+                    <FolderUp className="w-3.5 h-3.5" />
+                    <span>Select Folder (With Sub-Folders)</span>
+                  </Button>
+                </div>
               </div>
+
+              {/* Detected Sub-Folder Hierarchy Summary */}
+              {folderSummaries.length > 1 && (
+                <div className="p-2.5 rounded-xl border border-primary/20 bg-primary/5 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                    <FolderTree className="w-3.5 h-3.5" />
+                    <span>Detected Sub-Folder Hierarchy ({folderSummaries.length} Folders)</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {folderSummaries.map((f: { folderName: string; count: number }) => (
+                      <Badge
+                        key={f.folderName}
+                        variant="outline"
+                        className="text-[11px] font-normal bg-background/80 border-primary/30 flex items-center gap-1"
+                      >
+                        <Folder className="w-3 h-3 text-primary" />
+                        <span className="font-medium">{f.folderName}</span>
+                        <span className="text-muted-foreground text-[10px]">({f.count})</span>
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* STEP 4: FILE QUEUE & PROGRESS TABLE */}
               {queue.length > 0 && (
@@ -718,7 +980,18 @@ export function UniversalUploaderModal({
                             <FileImage className="w-4 h-4 text-primary shrink-0" />
                           )}
                           <div className="min-w-0 flex-1">
-                            <div className="font-mono text-[11px] truncate">{item.fileName}</div>
+                            <div className="flex items-center gap-1.5 truncate">
+                              <span className="font-mono text-[11px] truncate">{item.fileName}</span>
+                              {item.relativeFolderPath && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] px-1.5 py-0 font-normal border-primary/30 text-primary shrink-0 flex items-center gap-0.5"
+                                >
+                                  <Folder className="w-2.5 h-2.5 inline" />
+                                  <span>{item.relativeFolderPath}</span>
+                                </Badge>
+                              )}
+                            </div>
                             <div className="text-[10px] text-muted-foreground flex items-center gap-2">
                               <span>{formatBytes(item.sizeBytes)}</span>
                               {item.status === 'UPLOADING' && <span>• {item.speed}</span>}

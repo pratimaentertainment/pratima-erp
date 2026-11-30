@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
   UploadCloud,
   FolderUp,
+  Folder,
   MessageSquare,
   Trash2,
   ShieldCheck,
@@ -179,10 +180,26 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
   const [isLoadingReviewPhotos, setIsLoadingReviewPhotos] = useState(false);
   const [operatorNotesInput, setOperatorNotesInput] = useState('');
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [reviewFolderTab, setReviewFolderTab] = useState<string>('ALL');
+
+  const reviewFolderTabs = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const p of reviewPhotos) {
+      const f = p.folderPath || 'General';
+      map[f] = (map[f] || 0) + 1;
+    }
+    return Object.entries(map).map(([folderName, count]) => ({ folderName, count }));
+  }, [reviewPhotos]);
+
+  const filteredReviewPhotos = useMemo(() => {
+    if (reviewFolderTab === 'ALL') return reviewPhotos;
+    return reviewPhotos.filter((p) => (p.folderPath || 'General') === reviewFolderTab);
+  }, [reviewPhotos, reviewFolderTab]);
 
   const handleOpenReview = (board: SelectionBoardItem) => {
     setReviewingBoard(board);
     setOperatorNotesInput(board.operatorNotes || '');
+    setReviewFolderTab('ALL');
     setIsLoadingReviewPhotos(true);
     setReviewPhotos([]);
 
@@ -1487,18 +1504,53 @@ Your project details, client selection history, and billing records will remain 
                 </span>
               </div>
 
+              {/* Folder Filter Tabs */}
+              {!isLoadingReviewPhotos && reviewFolderTabs.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none">
+                  <button
+                    type="button"
+                    onClick={() => setReviewFolderTab('ALL')}
+                    className={cn(
+                      'px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer border transition-colors shrink-0',
+                      reviewFolderTab === 'ALL'
+                        ? 'bg-primary text-primary-foreground border-primary shadow-2xs'
+                        : 'bg-card text-muted-foreground hover:bg-muted border-border/80'
+                    )}
+                  >
+                    All Photos ({reviewPhotos.length})
+                  </button>
+                  {reviewFolderTabs.map((f) => (
+                    <button
+                      key={f.folderName}
+                      type="button"
+                      onClick={() => setReviewFolderTab(f.folderName)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer border flex items-center gap-1 transition-colors shrink-0',
+                        reviewFolderTab === f.folderName
+                          ? 'bg-primary text-primary-foreground border-primary shadow-2xs'
+                          : 'bg-card text-muted-foreground hover:bg-muted border-border/80'
+                      )}
+                    >
+                      <Folder className="w-3 h-3" />
+                      <span>{f.folderName}</span>
+                      <span className="text-[10px] opacity-80">({f.count})</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {isLoadingReviewPhotos ? (
                 <div className="p-12 text-center text-xs text-muted-foreground">
                   <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
                   Loading submitted client photos...
                 </div>
-              ) : reviewPhotos.length === 0 ? (
+              ) : filteredReviewPhotos.length === 0 ? (
                 <div className="p-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl">
-                  No photos currently marked as selected for this board.
+                  No photos currently marked as selected for this filter.
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[340px] overflow-y-auto p-1 border rounded-xl bg-muted/10">
-                  {reviewPhotos.map((photo, idx) => (
+                  {filteredReviewPhotos.map((photo, idx) => (
                     <div
                       key={photo.storageRecordId || photo.fileName || idx}
                       className="group relative rounded-lg border border-border bg-card overflow-hidden shadow-2xs hover:border-primary/50 transition-all"
@@ -1519,6 +1571,12 @@ Your project details, client selection history, and billing records will remain 
                         {photo.isFavorite && (
                           <div className="absolute top-1.5 right-1.5 p-1 rounded-full bg-amber-500 text-white shadow-xs">
                             <Star className="w-3 h-3 fill-current" />
+                          </div>
+                        )}
+                        {photo.folderPath && photo.folderPath !== 'General' && (
+                          <div className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[9px] backdrop-blur-xs flex items-center gap-1 font-mono">
+                            <Folder className="w-2.5 h-2.5" />
+                            <span className="truncate max-w-[100px]">{photo.folderPath}</span>
                           </div>
                         )}
                       </div>

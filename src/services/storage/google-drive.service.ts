@@ -172,10 +172,17 @@ export async function makeFolderPublic(folderIdOrUrl: string, tenantAuth: any): 
 }
 
 /**
+ * In-memory concurrency locks to prevent race conditions when parallel uploads
+ * check and create folders in Google Drive simultaneously.
+ */
+const folderCreationLocks = new Map<string, Promise<string>>();
+
+/**
  * Resolves or creates a dedicated Google Drive folder for a customer project/selection board.
  * Searches for an existing folder with `name = folderName` under `parentFolderId`.
  * If it exists, returns its ID. If not, creates the folder under `parentFolderId`,
  * ensures public reader permissions, and returns the new folder's ID.
+ * Thread-safe: utilizes an in-memory mutex to prevent duplicate folder creation from concurrent workers.
  */
 export async function getOrCreateCustomerFolder(
   parentFolderId: string | null | undefined,
@@ -187,73 +194,120 @@ export async function getOrCreateCustomerFolder(
   }
 
   const cleanFolderName = folderName.trim().replace(/\s+/g, ' ');
-  const driveClient = getGoogleDriveClient(tenantAuth);
-
   const cleanParentId = parentFolderId
     ? extractGoogleDriveId(parentFolderId) || parentFolderId.trim()
     : null;
 
-  // Escape single quotes and backslashes for Google Drive search query
-  const escapedName = cleanFolderName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-
-  let query = `mimeType = 'application/vnd.google-apps.folder' and trashed = false and name = '${escapedName}'`;
-  if (cleanParentId) {
-    query += ` and '${cleanParentId}' in parents`;
+  const lockKey = `${cleanParentId || 'root'}:${cleanFolderName.toLowerCase()}`;
+  const existingLock = folderCreationLocks.get(lockKey);
+  if (existingLock) {
+    return existingLock;
   }
+
+  const creationPromise = (async () => {
+    const driveClient = getGoogleDriveClient(tenantAuth);
+    // Escape single quotes and backslashes for Google Drive search query
+    const escapedName = cleanFolderName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+    let query = `mimeType = 'application/vnd.google-apps.folder' and trashed = false and name = '${escapedName}'`;
+    if (cleanParentId) {
+      query += ` and '${cleanParentId}' in parents`;
+    }
+
+    try {
+      const listResponse = await driveClient.files.list({
+        q: query,
+        fields: 'files(id, name)',
+        spaces: 'drive',
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true,
+        pageSize: 1,
+      });
+
+      const existingFolder = listResponse.data.files?.[0];
+      if (existingFolder?.id) {
+        // Ensure the existing folder has public reader permissions
+        makeFolderPublic(existingFolder.id, tenantAuth).catch((err) =>
+          console.warn('[GOOGLE_DRIVE_SERVICE] Failed to ensure public permissions on existing folder:', err?.message)
+        );
+        return existingFolder.id;
+      }
+
+      // Folder does not exist, create it
+      const fileMetadata: drive_v3.Schema$File = {
+        name: cleanFolderName,
+        mimeType: 'application/vnd.google-apps.folder',
+      };
+
+      if (cleanParentId) {
+        fileMetadata.parents = [cleanParentId];
+      }
+
+      const createResponse = await driveClient.files.create({
+        requestBody: fileMetadata,
+        fields: 'id, name',
+        supportsAllDrives: true,
+      });
+
+      const newFolderId = createResponse.data.id;
+      if (!newFolderId) {
+        throw new Error(`Google Drive API did not return an ID for created folder "${cleanFolderName}".`);
+      }
+
+      // Automatically set public reader permissions on the newly created folder
+      await makeFolderPublic(newFolderId, tenantAuth).catch((err) =>
+        console.warn('[GOOGLE_DRIVE_SERVICE] Failed to set public permission on new customer folder:', err?.message)
+      );
+
+      return newFolderId;
+    } catch (error: any) {
+      console.error(
+        `[GOOGLE_DRIVE_SERVICE] Failed in getOrCreateCustomerFolder for "${cleanFolderName}":`,
+        error?.message || error
+      );
+      throw error;
+    }
+  })();
+
+  folderCreationLocks.set(lockKey, creationPromise);
 
   try {
-    const listResponse = await driveClient.files.list({
-      q: query,
-      fields: 'files(id, name)',
-      spaces: 'drive',
-      supportsAllDrives: true,
-      includeItemsFromAllDrives: true,
-      pageSize: 1,
-    });
-
-    const existingFolder = listResponse.data.files?.[0];
-    if (existingFolder?.id) {
-      // Ensure the existing folder has public reader permissions
-      makeFolderPublic(existingFolder.id, tenantAuth).catch((err) =>
-        console.warn('[GOOGLE_DRIVE_SERVICE] Failed to ensure public permissions on existing folder:', err?.message)
-      );
-      return existingFolder.id;
-    }
-
-    // Folder does not exist, create it
-    const fileMetadata: drive_v3.Schema$File = {
-      name: cleanFolderName,
-      mimeType: 'application/vnd.google-apps.folder',
-    };
-
-    if (cleanParentId) {
-      fileMetadata.parents = [cleanParentId];
-    }
-
-    const createResponse = await driveClient.files.create({
-      requestBody: fileMetadata,
-      fields: 'id, name',
-      supportsAllDrives: true,
-    });
-
-    const newFolderId = createResponse.data.id;
-    if (!newFolderId) {
-      throw new Error(`Google Drive API did not return an ID for created folder "${cleanFolderName}".`);
-    }
-
-    // Automatically set public reader permissions on the newly created folder
-    await makeFolderPublic(newFolderId, tenantAuth).catch((err) =>
-      console.warn('[GOOGLE_DRIVE_SERVICE] Failed to set public permission on new customer folder:', err?.message)
-    );
-
-    return newFolderId;
-  } catch (error: any) {
-    console.error(
-      `[GOOGLE_DRIVE_SERVICE] Failed in getOrCreateCustomerFolder for "${cleanFolderName}":`,
-      error?.message || error
-    );
-    throw error;
+    return await creationPromise;
+  } finally {
+    // Retain lock briefly to let near-simultaneous batch uploads reuse the resolved ID
+    setTimeout(() => {
+      folderCreationLocks.delete(lockKey);
+    }, 15000);
   }
+}
+
+/**
+ * Resolves or creates a nested sub-folder hierarchy on Google Drive.
+ * Sequentially walks an array of folder segment names (e.g. ['03_Wedding', 'Candid'])
+ * under rootParentId, guaranteeing each parent folder exists before creating its child.
+ * Completely immune to parallel upload race conditions.
+ */
+export async function getOrCreateNestedFolderPath(
+  rootParentId: string | null | undefined,
+  folderSegments: string[],
+  tenantAuth: any
+): Promise<string | null> {
+  if (!folderSegments || folderSegments.length === 0) {
+    return rootParentId ? (extractGoogleDriveId(rootParentId) || rootParentId.trim()) : null;
+  }
+
+  let currentParentId: string | null = rootParentId
+    ? (extractGoogleDriveId(rootParentId) || rootParentId.trim())
+    : null;
+
+  for (const rawSegment of folderSegments) {
+    const cleanSegment = rawSegment.trim();
+    if (!cleanSegment) continue;
+
+    currentParentId = await getOrCreateCustomerFolder(currentParentId, cleanSegment, tenantAuth);
+  }
+
+  return currentParentId;
 }
 
 /**

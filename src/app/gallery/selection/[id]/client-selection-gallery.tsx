@@ -74,6 +74,7 @@ export interface GalleryPhotoItem {
   clientNote?: string | null;
   folderId?: string | null;
   folderName?: string | null;
+  folderPath?: string | null;
 }
 
 export interface GalleryFolderItem {
@@ -709,7 +710,9 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
           const response = await fetch(safeUrl);
           const blob = await response.blob();
           const cleanName = item.fileName || `photo_${i + 1}.jpg`;
-          zip.file(cleanName, blob);
+          const folderSegment = item.folderPath || item.folderName;
+          const zipPath = folderSegment ? `${folderSegment}/${cleanName}` : cleanName;
+          zip.file(zipPath, blob);
         } catch (fetchErr) {
           console.warn(`Failed to package ${item.fileName}:`, fetchErr);
         }
@@ -737,7 +740,7 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
     }
   };
 
-  // Compute Folder Tabs with dynamic counts
+  // Compute Folder Tabs with dynamic counts (supports both GalleryFolder entities and BYOS relative folderPath hierarchies)
   const folderTabs = useMemo(() => {
     if (!board) return [];
 
@@ -750,6 +753,9 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
       },
     ];
 
+    const addedFolderIds = new Set<string>();
+
+    // 1. Relational GalleryFolders if present
     if (board.galleryFolders && board.galleryFolders.length > 0) {
       for (const f of board.galleryFolders) {
         const folderPhotos = board.items.filter((item) => item.folderId === f.id);
@@ -758,6 +764,46 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
           name: f.name,
           totalCount: folderPhotos.length,
           selectedCount: folderPhotos.filter((p) => p.status === 'SELECTED').length,
+        });
+        addedFolderIds.add(f.id);
+      }
+    }
+
+    // 2. Distinct BYOS folderPath tabs from items
+    const distinctPaths = Array.from(
+      new Set(
+        board.items
+          .map((i) => i.folderPath?.trim() || i.folderName?.trim())
+          .filter((p): p is string => Boolean(p && p.length > 0))
+      )
+    ).sort();
+
+    for (const path of distinctPaths) {
+      if (!addedFolderIds.has(path)) {
+        const folderPhotos = board.items.filter(
+          (item) => (item.folderPath?.trim() || item.folderName?.trim()) === path
+        );
+        tabs.push({
+          id: path,
+          name: path,
+          totalCount: folderPhotos.length,
+          selectedCount: folderPhotos.filter((p) => p.status === 'SELECTED').length,
+        });
+        addedFolderIds.add(path);
+      }
+    }
+
+    // If there are root photos without any folderPath while sub-folders exist, provide a "General" tab
+    if (addedFolderIds.size > 0) {
+      const rootPhotos = board.items.filter(
+        (item) => !item.folderId && !item.folderPath?.trim() && !item.folderName?.trim()
+      );
+      if (rootPhotos.length > 0) {
+        tabs.push({
+          id: 'GENERAL_ROOT',
+          name: 'General',
+          totalCount: rootPhotos.length,
+          selectedCount: rootPhotos.filter((p) => p.status === 'SELECTED').length,
         });
       }
     }
@@ -777,7 +823,17 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
 
     // Filter by Folder tab
     if (activeFolderId !== 'ALL') {
-      list = list.filter((item) => item.folderId === activeFolderId);
+      if (activeFolderId === 'GENERAL_ROOT') {
+        list = list.filter(
+          (item) => !item.folderId && !item.folderPath?.trim() && !item.folderName?.trim()
+        );
+      } else {
+        list = list.filter(
+          (item) =>
+            item.folderId === activeFolderId ||
+            (item.folderPath?.trim() || item.folderName?.trim()) === activeFolderId
+        );
+      }
     }
 
     // Filter by Status tab

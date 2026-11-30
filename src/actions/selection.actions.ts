@@ -550,6 +550,7 @@ export async function exportSelectionDataAction(selectionId: string) {
                 mimeType: true,
                 sizeBytes: true,
                 url: true,
+                folderPath: true,
               },
             },
           },
@@ -569,6 +570,7 @@ export async function exportSelectionDataAction(selectionId: string) {
       clientNote: item.clientNote || '',
       url: item.storageRecord.url || '',
       storageRecordId: item.storageRecordId,
+      folderPath: item.folderPath || (item.storageRecord as any)?.folderPath || 'General',
     }));
 
     // Lightroom search strings
@@ -577,9 +579,10 @@ export async function exportSelectionDataAction(selectionId: string) {
 
     // CSV format for album designers and photo retouchers
     const csvRows = [
-      ['File Name', 'Base Name', 'Favorite', 'Client Note'].join(','),
+      ['Folder', 'File Name', 'Base Name', 'Favorite', 'Client Note'].join(','),
       ...selectedItems.map((item) =>
         [
+          `"${item.folderPath}"`,
           `"${item.fileName}"`,
           `"${item.baseName}"`,
           item.isFavorite ? 'YES' : 'NO',
@@ -763,6 +766,7 @@ export async function getSelectionBoardAction(selectionId: string) {
                 mimeType: true,
                 sizeBytes: true,
                 url: true,
+                folderPath: true,
                 status: true,
                 createdAt: true,
               },
@@ -909,6 +913,7 @@ export async function getPublicSelectionBoardAction(selectionId: string, pinCode
                 mimeType: true,
                 sizeBytes: true,
                 url: true,
+                folderPath: true,
               },
             },
           },
@@ -1035,6 +1040,7 @@ export async function getPublicSelectionBoardAction(selectionId: string, pinCode
         status: item.status,
         isFavorite: item.isFavorite,
         clientNote: item.clientNote,
+        folderPath: item.folderPath || (item.storageRecord as any)?.folderPath || null,
       })),
       galleryFolders: board.galleryFolders?.map((f) => ({
         id: f.id,

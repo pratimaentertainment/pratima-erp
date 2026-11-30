@@ -16,6 +16,7 @@ import {
   makeFilePublic,
   extractGoogleDriveId,
   getOrCreateCustomerFolder,
+  getOrCreateNestedFolderPath,
 } from '@/services/storage/google-drive.service';
 
 /**
@@ -52,6 +53,7 @@ const initiateUploadSchema = z.object({
   eventBookingId: z.string().uuid().optional().nullable(),
   selectionBoardId: z.string().uuid().optional().nullable(),
   galleryMode: z.enum(['SELECTION', 'DELIVERY']).optional().nullable(),
+  relativeFolderPath: z.string().optional().nullable(),
 });
 
 const confirmUploadSchema = z.object({
@@ -65,6 +67,7 @@ const confirmUploadSchema = z.object({
   eventBookingId: z.string().uuid().optional().nullable(),
   selectionBoardId: z.string().uuid().optional().nullable(),
   galleryMode: z.enum(['SELECTION', 'DELIVERY']).optional().nullable(),
+  folderPath: z.string().optional().nullable(),
 });
 
 // ============================================================================
@@ -92,7 +95,14 @@ export async function initiateUploadAction(input: z.infer<typeof initiateUploadS
     const { provider, credentials, id: integrationId } = integration;
     const safeName = sanitizeFileName(validated.fileName);
     const folderPrefix = validated.customerId ? `customers/${validated.customerId}` : 'general';
-    const objectKey = `${tenantId}/${folderPrefix}/${Date.now()}-${safeName}`;
+    const sanitizedSubPath = validated.relativeFolderPath
+      ? validated.relativeFolderPath
+          .split('/')
+          .map((seg) => seg.trim().replace(/[^a-zA-Z0-9._-]/g, '_'))
+          .filter(Boolean)
+          .join('/')
+      : '';
+    const objectKey = `${tenantId}/${folderPrefix}/${sanitizedSubPath ? `${sanitizedSubPath}/` : ''}${Date.now()}-${safeName}`;
 
     // 1. AWS S3 or Cloudflare R2
     if (provider === StorageProvider.AWS_S3 || provider === StorageProvider.CLOUDFLARE_R2) {
@@ -255,6 +265,25 @@ export async function initiateUploadAction(input: z.infer<typeof initiateUploadS
         }
       }
 
+      // If relative sub-folders are specified (e.g. "01_Haldi", "03_Wedding/Candid"), resolve sub-folder tree
+      if (destinationFolderId && validated.relativeFolderPath) {
+        const segments = validated.relativeFolderPath
+          .split('/')
+          .map((seg) => seg.trim())
+          .filter(Boolean);
+        if (segments.length > 0) {
+          try {
+            destinationFolderId = await getOrCreateNestedFolderPath(
+              destinationFolderId,
+              segments,
+              credentials
+            );
+          } catch (nestErr: any) {
+            console.warn('[UPLOAD_GDRIVE_NESTED_FOLDER_WARN] Falling back to parent folder:', nestErr?.message);
+          }
+        }
+      }
+
       // Initiate Google Drive Resumable Upload session
       const metadata: Record<string, any> = {
         name: validated.fileName,
@@ -366,6 +395,7 @@ export async function confirmUploadAction(input: z.infer<typeof confirmUploadSch
         mimeType: validated.mimeType,
         sizeBytes: BigInt(validated.sizeBytes),
         url: directUrl,
+        folderPath: validated.folderPath || null,
         status: StorageRecordStatus.ACTIVE,
       },
     });
@@ -415,6 +445,7 @@ export async function confirmUploadAction(input: z.infer<typeof confirmUploadSch
             tenantId,
             selectionId: targetBoardId,
             storageRecordId: storageRecord.id,
+            folderPath: validated.folderPath || null,
             status: SelectionItemStatus.PENDING,
             isFavorite: false,
           },
