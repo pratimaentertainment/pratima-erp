@@ -195,16 +195,41 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
 
   const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inquiryFirstName.trim() || !inquiryLastName.trim()) {
-      setInquiryError('Please provide both your first name and last name.');
+    if (!inquiryFirstName.trim()) {
+      setInquiryError('Please provide your first name.');
+      return;
+    }
+    if (!inquiryLastName.trim()) {
+      setInquiryError('Please provide your last name.');
       return;
     }
     if (!inquiryPhone.trim() || inquiryPhone.trim().length < 6) {
-      setInquiryError('Please provide a valid phone number (at least 6 digits).');
+      setInquiryError('Please provide a valid mobile number (at least 6 digits).');
+      return;
+    }
+    const resolvedWhatsapp = sameAsPhone ? inquiryPhone.trim() : inquiryWhatsapp.trim();
+    if (!resolvedWhatsapp || resolvedWhatsapp.length < 6) {
+      setInquiryError('Please provide a valid WhatsApp number (at least 6 digits).');
+      return;
+    }
+    if (!inquiryEventType.trim()) {
+      setInquiryError('Please select an event type.');
       return;
     }
     if (inquiryEventType === 'Other' && !inquiryOtherEventType.trim()) {
       setInquiryError('Please specify your custom event type.');
+      return;
+    }
+    if (!inquiryDate.trim()) {
+      setInquiryError('Please select your tentative event date.');
+      return;
+    }
+    if (!inquiryBudgetRange.trim()) {
+      setInquiryError('Please enter your estimated budget (e.g., ₹85,000 or ₹1,00,000 - ₹1,20,000).');
+      return;
+    }
+    if (!inquiryPreferredTime.trim()) {
+      setInquiryError('Please select your preferred contact time.');
       return;
     }
 
@@ -218,13 +243,13 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
         firstName: inquiryFirstName.trim(),
         lastName: inquiryLastName.trim(),
         phone: inquiryPhone.trim(),
-        whatsapp: sameAsPhone ? inquiryPhone.trim() : (inquiryWhatsapp.trim() || inquiryPhone.trim()),
+        whatsapp: resolvedWhatsapp,
         email: inquiryEmail.trim() || null,
         eventType: inquiryEventType,
         otherEventType: inquiryEventType === 'Other' ? inquiryOtherEventType.trim() : undefined,
-        eventDate: inquiryDate || null,
-        budgetRange: inquiryBudgetRange || null,
-        preferredContactTime: inquiryPreferredTime || null,
+        eventDate: inquiryDate.trim(),
+        budgetRange: inquiryBudgetRange.trim(),
+        preferredContactTime: inquiryPreferredTime.trim(),
         notes: inquiryNotes.trim() || null,
         selectedPackageName: selectedPackage || null,
       });
@@ -951,7 +976,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                     {/* Phone & WhatsApp */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Phone Number *</label>
+                        <label className="font-medium text-foreground block mb-1">Mobile Number *</label>
                         <input
                           type="tel"
                           required
@@ -964,7 +989,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="font-medium text-foreground block">WhatsApp Number</label>
+                          <label className="font-medium text-foreground block">WhatsApp Number *</label>
                           <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none">
                             <input
                               type="checkbox"
@@ -978,6 +1003,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                         </div>
                         <input
                           type="tel"
+                          required={!sameAsPhone}
                           placeholder="+91 98765 43210"
                           value={sameAsPhone ? inquiryPhone : inquiryWhatsapp}
                           onChange={(e) => setInquiryWhatsapp(e.target.value)}
@@ -1027,9 +1053,10 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                         </select>
                       </div>
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Tentative Event Date</label>
+                        <label className="font-medium text-foreground block mb-1">Tentative Event Date *</label>
                         <input
                           type="date"
+                          required
                           min={new Date().toISOString().split('T')[0]}
                           value={inquiryDate}
                           onChange={(e) => setInquiryDate(e.target.value)}
@@ -1055,27 +1082,24 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                       </div>
                     )}
 
-                    {/* Budget Range & Preferred Time */}
+                    {/* Estimated Budget (Custom Text) & Preferred Time */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Budget Range</label>
-                        <select
+                        <label className="font-medium text-foreground block mb-1">Estimated Budget (₹) *</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g., ₹85,000 or ₹1,00,000 - ₹1,20,000"
                           value={inquiryBudgetRange}
                           onChange={(e) => setInquiryBudgetRange(e.target.value)}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
                           disabled={isSubmitting}
-                        >
-                          <option value="">-- Select Estimated Budget --</option>
-                          <option value="Under ₹50,000">Under ₹50,000</option>
-                          <option value="₹50,000 - ₹1,00,000">₹50,000 - ₹1,00,000</option>
-                          <option value="₹1,00,000 - ₹2,50,000">₹1,00,000 - ₹2,50,000</option>
-                          <option value="₹2,50,000 - ₹5,00,000">₹2,50,000 - ₹5,00,000</option>
-                          <option value="₹5,00,000+">₹5,00,000+</option>
-                        </select>
+                        />
                       </div>
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Preferred Contact Time</label>
+                        <label className="font-medium text-foreground block mb-1">Preferred Contact Time *</label>
                         <select
+                          required
                           value={inquiryPreferredTime}
                           onChange={(e) => setInquiryPreferredTime(e.target.value)}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
@@ -1089,9 +1113,11 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                       </div>
                     </div>
 
-                    {/* Notes & Vision */}
+                    {/* Notes & Vision (Optional) */}
                     <div>
-                      <label className="font-medium text-foreground block mb-1">Requirements & Special Requests (Notes)</label>
+                      <label className="font-medium text-foreground block mb-1">
+                        Requirements & Special Requests (Notes) <span className="text-muted-foreground font-normal">(Optional)</span>
+                      </label>
                       <textarea
                         rows={3}
                         placeholder="Tell us about your venues, function count, coverage expectations, or visual themes..."
