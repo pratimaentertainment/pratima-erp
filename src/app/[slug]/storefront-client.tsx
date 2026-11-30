@@ -144,16 +144,38 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
   const validVideos = allVideos.filter((v) => Boolean(v.url && v.url.trim()));
 
   const [activeCategory, setActiveCategory] = useState<string>('All');
-  const [inquiryName, setInquiryName] = useState('');
-  const [inquiryEmail, setInquiryEmail] = useState('');
+  const [inquiryFirstName, setInquiryFirstName] = useState('');
+  const [inquiryLastName, setInquiryLastName] = useState('');
   const [inquiryPhone, setInquiryPhone] = useState('');
+  const [sameAsPhone, setSameAsPhone] = useState(true);
+  const [inquiryWhatsapp, setInquiryWhatsapp] = useState('');
+  const [inquiryEmail, setInquiryEmail] = useState('');
+  const [inquiryEventType, setInquiryEventType] = useState('Wedding');
+  const [inquiryOtherEventType, setInquiryOtherEventType] = useState('');
   const [inquiryDate, setInquiryDate] = useState('');
+  const [inquiryBudgetRange, setInquiryBudgetRange] = useState('');
+  const [inquiryPreferredTime, setInquiryPreferredTime] = useState('Anytime');
   const [inquiryNotes, setInquiryNotes] = useState('');
   const [selectedPackage, setSelectedPackage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inquiryError, setInquiryError] = useState<string | null>(null);
   const [inquirySuccessMsg, setInquirySuccessMsg] = useState<string | null>(null);
   const [inquirySubmitted, setInquirySubmitted] = useState(false);
+
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setInquiryPhone(val);
+    if (sameAsPhone) {
+      setInquiryWhatsapp(val);
+    }
+  };
+
+  const handleSameAsPhoneToggle = (checked: boolean) => {
+    setSameAsPhone(checked);
+    if (checked) {
+      setInquiryWhatsapp(inquiryPhone);
+    }
+  };
 
   // Clean phone for WhatsApp click-to-chat
   const cleanPhone = (tenant.phone || '').replace(/[^0-9]/g, '');
@@ -173,8 +195,16 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
 
   const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inquiryName.trim() || (!inquiryEmail.trim() && !inquiryPhone.trim())) {
-      setInquiryError('Please provide your name and at least a phone or WhatsApp number.');
+    if (!inquiryFirstName.trim() || !inquiryLastName.trim()) {
+      setInquiryError('Please provide both your first name and last name.');
+      return;
+    }
+    if (!inquiryPhone.trim() || inquiryPhone.trim().length < 6) {
+      setInquiryError('Please provide a valid phone number (at least 6 digits).');
+      return;
+    }
+    if (inquiryEventType === 'Other' && !inquiryOtherEventType.trim()) {
+      setInquiryError('Please specify your custom event type.');
       return;
     }
 
@@ -185,13 +215,18 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
       const res = await submitStorefrontInquiryAction({
         tenantId: tenant.id,
         tenantSlug: tenant.slug,
-        name: inquiryName.trim(),
-        phone: inquiryPhone.trim() || inquiryEmail.trim(),
+        firstName: inquiryFirstName.trim(),
+        lastName: inquiryLastName.trim(),
+        phone: inquiryPhone.trim(),
+        whatsapp: sameAsPhone ? inquiryPhone.trim() : (inquiryWhatsapp.trim() || inquiryPhone.trim()),
         email: inquiryEmail.trim() || null,
+        eventType: inquiryEventType,
+        otherEventType: inquiryEventType === 'Other' ? inquiryOtherEventType.trim() : undefined,
         eventDate: inquiryDate || null,
+        budgetRange: inquiryBudgetRange || null,
+        preferredContactTime: inquiryPreferredTime || null,
         notes: inquiryNotes.trim() || null,
         selectedPackageName: selectedPackage || null,
-        eventType: 'Wedding & Photography',
       });
 
       if (res.success) {
@@ -838,10 +873,17 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                       size="sm"
                       onClick={() => {
                         setInquirySubmitted(false);
-                        setInquiryName('');
-                        setInquiryEmail('');
+                        setInquiryFirstName('');
+                        setInquiryLastName('');
                         setInquiryPhone('');
+                        setSameAsPhone(true);
+                        setInquiryWhatsapp('');
+                        setInquiryEmail('');
+                        setInquiryEventType('Wedding');
+                        setInquiryOtherEventType('');
                         setInquiryDate('');
+                        setInquiryBudgetRange('');
+                        setInquiryPreferredTime('Anytime');
                         setInquiryNotes('');
                         setSelectedPackage(null);
                         setInquiryError(null);
@@ -878,61 +920,181 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                       </div>
                     )}
 
-                    <div>
-                      <label className="font-medium text-foreground block mb-1">Your Full Name *</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g., Ananya & Rahul"
-                        value={inquiryName}
-                        onChange={(e) => setInquiryName(e.target.value)}
-                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
-                        disabled={isSubmitting}
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Name: First & Last */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Email Address</label>
+                        <label className="font-medium text-foreground block mb-1">First Name *</label>
                         <input
-                          type="email"
-                          placeholder="name@example.com"
-                          value={inquiryEmail}
-                          onChange={(e) => setInquiryEmail(e.target.value)}
+                          type="text"
+                          required
+                          placeholder="e.g. Ananya"
+                          value={inquiryFirstName}
+                          onChange={(e) => setInquiryFirstName(e.target.value)}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
                           disabled={isSubmitting}
                         />
                       </div>
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Phone / WhatsApp *</label>
+                        <label className="font-medium text-foreground block mb-1">Last Name *</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Sharma"
+                          value={inquiryLastName}
+                          onChange={(e) => setInquiryLastName(e.target.value)}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                          disabled={isSubmitting}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Phone & WhatsApp */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="font-medium text-foreground block mb-1">Phone Number *</label>
                         <input
                           type="tel"
                           required
                           placeholder="+91 98765 43210"
                           value={inquiryPhone}
-                          onChange={(e) => setInquiryPhone(e.target.value)}
+                          onChange={handlePhoneChange}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                          disabled={isSubmitting}
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="font-medium text-foreground block">WhatsApp Number</label>
+                          <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={sameAsPhone}
+                              onChange={(e) => handleSameAsPhoneToggle(e.target.checked)}
+                              className="rounded border-border text-primary focus:ring-primary h-3.5 w-3.5"
+                              disabled={isSubmitting}
+                            />
+                            <span>Same as Phone</span>
+                          </label>
+                        </div>
+                        <input
+                          type="tel"
+                          placeholder="+91 98765 43210"
+                          value={sameAsPhone ? inquiryPhone : inquiryWhatsapp}
+                          onChange={(e) => setInquiryWhatsapp(e.target.value)}
+                          disabled={sameAsPhone || isSubmitting}
+                          className={cn(
+                            "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary",
+                            sameAsPhone && "opacity-75 bg-muted/50 cursor-not-allowed"
+                          )}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Email (Optional) */}
+                    <div>
+                      <label className="font-medium text-foreground block mb-1">
+                        Email Address <span className="text-muted-foreground font-normal">(Optional)</span>
+                      </label>
+                      <input
+                        type="email"
+                        placeholder="name@example.com"
+                        value={inquiryEmail}
+                        onChange={(e) => setInquiryEmail(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                        disabled={isSubmitting}
+                      />
+                    </div>
+
+                    {/* Event Type & Date */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="font-medium text-foreground block mb-1">Event Type *</label>
+                        <select
+                          required
+                          value={inquiryEventType}
+                          onChange={(e) => setInquiryEventType(e.target.value)}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                          disabled={isSubmitting}
+                        >
+                          <option value="Wedding">Wedding</option>
+                          <option value="Pre-Wedding">Pre-Wedding</option>
+                          <option value="Engagement">Engagement</option>
+                          <option value="Maternity & Newborn">Maternity & Newborn</option>
+                          <option value="Birthday & Family">Birthday & Family</option>
+                          <option value="Corporate Event">Corporate Event</option>
+                          <option value="Fashion / Commercial Shoot">Fashion / Commercial Shoot</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="font-medium text-foreground block mb-1">Tentative Event Date</label>
+                        <input
+                          type="date"
+                          min={new Date().toISOString().split('T')[0]}
+                          value={inquiryDate}
+                          onChange={(e) => setInquiryDate(e.target.value)}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
                           disabled={isSubmitting}
                         />
                       </div>
                     </div>
 
-                    <div>
-                      <label className="font-medium text-foreground block mb-1">Tentative Event Date</label>
-                      <input
-                        type="date"
-                        value={inquiryDate}
-                        onChange={(e) => setInquiryDate(e.target.value)}
-                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
-                        disabled={isSubmitting}
-                      />
+                    {/* Other Custom Event Type */}
+                    {inquiryEventType === 'Other' && (
+                      <div>
+                        <label className="font-medium text-foreground block mb-1">Specify Event Type *</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Silver Jubilee Celebration"
+                          value={inquiryOtherEventType}
+                          onChange={(e) => setInquiryOtherEventType(e.target.value)}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                          disabled={isSubmitting}
+                        />
+                      </div>
+                    )}
+
+                    {/* Budget Range & Preferred Time */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="font-medium text-foreground block mb-1">Budget Range</label>
+                        <select
+                          value={inquiryBudgetRange}
+                          onChange={(e) => setInquiryBudgetRange(e.target.value)}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                          disabled={isSubmitting}
+                        >
+                          <option value="">-- Select Estimated Budget --</option>
+                          <option value="Under ₹50,000">Under ₹50,000</option>
+                          <option value="₹50,000 - ₹1,00,000">₹50,000 - ₹1,00,000</option>
+                          <option value="₹1,00,000 - ₹2,50,000">₹1,00,000 - ₹2,50,000</option>
+                          <option value="₹2,50,000 - ₹5,00,000">₹2,50,000 - ₹5,00,000</option>
+                          <option value="₹5,00,000+">₹5,00,000+</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="font-medium text-foreground block mb-1">Preferred Contact Time</label>
+                        <select
+                          value={inquiryPreferredTime}
+                          onChange={(e) => setInquiryPreferredTime(e.target.value)}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                          disabled={isSubmitting}
+                        >
+                          <option value="Anytime">Anytime</option>
+                          <option value="Morning (10 AM - 1 PM)">Morning (10 AM - 1 PM)</option>
+                          <option value="Afternoon (1 PM - 5 PM)">Afternoon (1 PM - 5 PM)</option>
+                          <option value="Evening (5 PM - 8 PM)">Evening (5 PM - 8 PM)</option>
+                        </select>
+                      </div>
                     </div>
 
+                    {/* Notes & Vision */}
                     <div>
-                      <label className="font-medium text-foreground block mb-1">Event Vision & Details</label>
+                      <label className="font-medium text-foreground block mb-1">Requirements & Special Requests (Notes)</label>
                       <textarea
                         rows={3}
-                        placeholder="Tell us about your venues, function count, or aesthetic preferences..."
+                        placeholder="Tell us about your venues, function count, coverage expectations, or visual themes..."
                         value={inquiryNotes}
                         onChange={(e) => setInquiryNotes(e.target.value)}
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary resize-none"

@@ -5,26 +5,33 @@ import { InquiryService } from '@/services/inquiry.service';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-const submitStorefrontInquirySchema = z.object({
+export const submitStorefrontInquirySchema = z.object({
   tenantId: z.string().uuid().optional().nullable(),
   tenantSlug: z.string().optional().nullable(),
-  name: z.string().min(2, 'Please enter your full name (at least 2 characters)'),
-  phone: z.string().min(6, 'Please enter a valid phone or WhatsApp number'),
+  firstName: z.string().min(1, 'Please enter your first name').trim(),
+  lastName: z.string().min(1, 'Please enter your last name').trim(),
+  name: z.string().optional().nullable(),
+  phone: z.string().min(6, 'Please enter a valid phone number (at least 6 digits)').trim(),
+  whatsapp: z.string().optional().nullable().or(z.literal('')),
   email: z.string().email('Please enter a valid email address').optional().nullable().or(z.literal('')),
+  eventType: z.string().min(1, 'Please select an event type'),
+  otherEventType: z.string().optional().nullable(),
   eventDate: z.string().optional().nullable().or(z.literal('')),
-  eventType: z.string().optional().nullable(),
-  budgetRange: z.string().optional().nullable(),
+  budgetRange: z.string().optional().nullable().or(z.literal('')),
+  preferredContactTime: z.string().optional().nullable().or(z.literal('')),
   notes: z.string().optional().nullable(),
   selectedPackageName: z.string().optional().nullable(),
 });
 
+export type SubmitStorefrontInquiryInput = z.infer<typeof submitStorefrontInquirySchema>;
+
 export async function submitStorefrontInquiryAction(
-  data: z.infer<typeof submitStorefrontInquirySchema>
+  data: SubmitStorefrontInquiryInput
 ) {
   try {
     const validated = submitStorefrontInquirySchema.parse(data);
 
-    // 1. Resolve Tenant
+    // 1. Resolve Tenant by ID or Slug
     let tenant = null;
     if (validated.tenantId) {
       tenant = await prisma.tenant.findUnique({
@@ -71,40 +78,71 @@ export async function submitStorefrontInquiryAction(
       });
     }
 
-    // 3. Assemble detailed context in notes
+    // 3. Resolve Tenant's Primary Admin / Studio Owner for automatic assignment
+    const primaryAdmin = await prisma.user.findFirst({
+      where: {
+        tenantId: tenant.id,
+        isActive: true,
+        deletedAt: null,
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+
+    // 4. Resolve Effective Event Type & Contact Details
+    const effectiveEventType =
+      validated.eventType === 'Other' && validated.otherEventType?.trim()
+        ? validated.otherEventType.trim()
+        : validated.eventType || 'Wedding';
+
+    const cleanFirstName = validated.firstName.trim();
+    const cleanLastName = validated.lastName.trim();
+    const fullName = `${cleanFirstName} ${cleanLastName}`.trim();
+    const cleanPhone = validated.phone.trim();
+    const cleanWhatsapp = validated.whatsapp?.trim() || cleanPhone;
+
+    // 5. Assemble structured notes with package & metadata context
     const noteSections = [
       validated.notes?.trim(),
-      validated.selectedPackageName ? `[Selected Package: ${validated.selectedPackageName}]` : null,
+      validated.selectedPackageName ? `[Selected Collection: ${validated.selectedPackageName}]` : null,
+      cleanWhatsapp && cleanWhatsapp !== cleanPhone ? `[WhatsApp Number: ${cleanWhatsapp}]` : null,
+      validated.preferredContactTime ? `[Preferred Contact Time: ${validated.preferredContactTime}]` : null,
       `[Source: Public Storefront /${tenant.slug || tenant.id}]`,
     ].filter(Boolean);
 
-    // 4. Persist Inquiry via InquiryService
+    // 6. Persist Inquiry via InquiryService with automatic internal ERP defaults
     const inquiry = await InquiryService.create(tenant.id, null, {
-      customerName: validated.name.trim(),
-      customerPhone: validated.phone.trim(),
-      customerWhatsapp: validated.phone.trim(),
+      firstName: cleanFirstName,
+      lastName: cleanLastName,
+      customerName: fullName,
+      customerPhone: cleanPhone,
+      customerWhatsapp: cleanWhatsapp,
       customerEmail: validated.email?.trim() || null,
       inquiryDate: new Date(),
       eventDate: validated.eventDate ? new Date(validated.eventDate) : null,
-      eventType: validated.eventType || 'Wedding & Photography',
+      eventType: effectiveEventType,
       budgetRange: validated.budgetRange || null,
+      preferredContactTime: validated.preferredContactTime || null,
       leadSourceId: leadSource.id,
+      source: 'STOREFRONT',
       notes: noteSections.join('\n\n'),
-      priority: 'HIGH',
+      priority: 'MEDIUM',
+      assignedToId: primaryAdmin?.id || null,
       createdById: null,
     });
 
-    // 5. Revalidate relevant paths
+    // 7. Revalidate relevant CRM and public routes
     revalidatePath('/inquiries');
     revalidatePath('/(dashboard)/inquiries');
     revalidatePath('/leads');
+    revalidatePath('/(dashboard)/leads');
     if (tenant.slug) {
       revalidatePath(`/${tenant.slug}`);
     }
 
     return {
       success: true,
-      message: `Thank you, ${validated.name.trim()}! Your booking inquiry has been sent to ${tenant.name}. The studio team will contact you shortly.`,
+      message: `Thank you, ${cleanFirstName}! Your booking inquiry has been received by ${tenant.name}. The studio team will contact you shortly.`,
       inquiryId: inquiry.id,
       inquiryCode: inquiry.inquiryCode,
     };
