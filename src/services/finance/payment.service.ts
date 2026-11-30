@@ -16,6 +16,7 @@ export interface RecordPaymentParams {
   tenantId?: string;
   userId?: string;
   branchId?: string;
+  tx?: any;
 }
 
 export class PaymentService {
@@ -55,7 +56,7 @@ export class PaymentService {
       throw new Error('Payment amount must be greater than zero');
     }
 
-    return await prisma.$transaction(async (tx) => {
+    const executePayment = async (tx: any) => {
       // 1. Fetch invoice with relations
       const invoice = await tx.invoice.findFirst({
         where: { id: params.invoiceId, tenantId, deletedAt: null },
@@ -253,7 +254,12 @@ export class PaymentService {
         booking: confirmedBooking,
         voucher: syncResult?.voucher,
       });
-    });
+    };
+
+    if (params.tx) {
+      return await executePayment(params.tx);
+    }
+    return await prisma.$transaction(executePayment);
   }
 
   /**

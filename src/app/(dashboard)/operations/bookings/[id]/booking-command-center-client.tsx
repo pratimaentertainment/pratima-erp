@@ -46,7 +46,9 @@ import {
   Coins,
   Check,
   Play,
+  CreditCard,
 } from 'lucide-react';
+import { RecordBookingPaymentModal } from '@/features/operations/components/RecordBookingPaymentModal';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -191,6 +193,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   const [newSubEventEndTime, setNewSubEventEndTime] = React.useState('14:00');
   const [newSubEventVenue, setNewSubEventVenue] = React.useState(booking.location || '');
   const [isCreatingSubEvent, setIsCreatingSubEvent] = React.useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = React.useState(false);
 
   const customer = booking.customer || {};
   const customerName =
@@ -625,6 +628,16 @@ _Please report 30 minutes prior to call time in official studio attire._`;
           {/* Quick Action Buttons */}
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             <Button
+              variant="default"
+              size="sm"
+              onClick={() => setIsPaymentModalOpen(true)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 px-3.5 rounded-lg shadow-2xs transition-colors gap-1.5"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>+ Record Payment</span>
+            </Button>
+
+            <Button
               variant="outline"
               size="sm"
               onClick={() => {
@@ -752,18 +765,29 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                   </div>
                 </div>
 
-                <Badge
-                  variant="outline"
-                  className={`text-xs px-2.5 py-1 font-bold ${
-                    financialSummary.marginPercent >= 50
-                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                      : financialSummary.marginPercent >= 20
-                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                      : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
-                  }`}
-                >
-                  {financialSummary.marginPercent}% Net Margin
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className={`text-xs px-2.5 py-1 font-bold ${
+                      financialSummary.marginPercent >= 50
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                        : financialSummary.marginPercent >= 20
+                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                        : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
+                    }`}
+                  >
+                    {financialSummary.marginPercent}% Net Margin
+                  </Badge>
+
+                  <Button
+                    size="sm"
+                    onClick={() => setIsPaymentModalOpen(true)}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 gap-1.5 shadow-2xs"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Record Payment</span>
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="pt-4 grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -1819,6 +1843,20 @@ _Please report 30 minutes prior to call time in official studio attire._`;
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Record Payment Modal */}
+      <RecordBookingPaymentModal
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        bookingId={booking.id}
+        bookingNumber={booking.bookingNumber}
+        clientName={customerName}
+        initialTotalAmount={totalAmount}
+        initialPaidAmount={advanceAmount}
+        initialBalanceDue={balanceDue}
+        initialHasInvoice={Boolean(invoice)}
+        initialInvoiceNumber={invoice?.invoiceNumber || null}
+      />
     </div>
   );
 }
