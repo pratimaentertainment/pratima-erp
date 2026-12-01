@@ -70,11 +70,11 @@ export function InquiryForm({
   const form = useForm<InquiryFormValues>({
     resolver: zodResolver(inquiryFormSchema) as any,
     defaultValues: {
-      firstName: initialData?.customer?.firstName || '',
-      lastName: initialData?.customer?.lastName || '',
-      email: initialData?.customer?.email || '',
-      phone: initialData?.customer?.phone || '',
-      whatsapp: initialData?.customer?.whatsapp || '',
+      firstName: initialData?.firstName || initialData?.customer?.firstName || '',
+      lastName: initialData?.lastName || initialData?.customer?.lastName || '',
+      email: initialData?.email || initialData?.customer?.email || '',
+      phone: initialData?.phone || initialData?.customer?.phone || '',
+      whatsapp: initialData?.whatsapp || initialData?.customer?.whatsapp || '',
       inquiryDate: initialData?.inquiryDate
         ? format(new Date(initialData.inquiryDate), 'yyyy-MM-dd')
         : format(new Date(), 'yyyy-MM-dd'),

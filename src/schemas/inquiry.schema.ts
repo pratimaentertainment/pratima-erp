@@ -62,7 +62,44 @@ export const createInquirySchema = z.object({
     .or(z.literal('').transform(() => null)),
 });
 
-export const updateInquirySchema = createInquirySchema.partial();
+export const updateInquirySchema = z.object({
+  firstName: z.string().min(1).trim().optional(),
+  lastName: z.string().trim().optional().nullable(),
+  phone: z.string().min(5).trim().optional(),
+  whatsapp: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+  email: z
+    .string()
+    .email('Invalid email address')
+    .optional()
+    .nullable()
+    .or(z.literal('').transform(() => null)),
+  inquiryDate: z.coerce.date().optional(),
+  eventDate: z.coerce
+    .date()
+    .optional()
+    .nullable()
+    .or(z.literal('').transform(() => null)),
+  eventType: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+  preferredContactTime: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+  budgetRange: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+  leadSourceId: z
+    .string()
+    .uuid('Invalid Lead Source ID format')
+    .optional()
+    .nullable()
+    .or(z.literal('').transform(() => null)),
+  assignedToId: z
+    .string()
+    .uuid('Invalid Assigned User ID format')
+    .optional()
+    .nullable()
+    .or(z.literal('').transform(() => null)),
+  priority: z.nativeEnum(Priority).optional(),
+  name: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+  venue: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+  source: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+  notes: z.string().optional().nullable().or(z.literal('').transform(() => null)),
+});
 
 export type CreateInquiryInput = z.infer<typeof createInquirySchema>;
 export type UpdateInquiryInput = z.infer<typeof updateInquirySchema>;

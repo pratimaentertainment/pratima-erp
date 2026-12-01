@@ -519,6 +519,7 @@ export async function getUploaderContextOptionsAction() {
       where: {
         tenantId,
         deletedAt: null,
+        isConfirmed: true,
       },
       select: {
         id: true,

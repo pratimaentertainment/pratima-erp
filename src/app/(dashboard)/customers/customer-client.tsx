@@ -19,6 +19,10 @@ import { toast } from 'sonner';
 export function CustomerClient({ initialData, states, cities }: { initialData: any[], states: any[], cities: any[] }) {
   const [data, setData] = React.useState(initialData);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    setData(initialData);
+  }, [initialData]);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [formData, setFormData] = React.useState<Record<string, any>>({});
   const [loading, setLoading] = React.useState(false);

@@ -52,11 +52,12 @@ export async function globalSearchAction(query: string): Promise<{
     const branchFilter = !isOwnerOrAdmin && branchId ? { branchId } : {};
 
     const [rawCustomers, rawLeads, rawBookings] = await Promise.all([
-      // 1. Search Customers
+      // 1. Search Confirmed Customers
       prisma.customer.findMany({
         where: {
           tenantId,
           deletedAt: null,
+          isConfirmed: true,
           ...branchFilter,
           OR: [
             { firstName: { contains: trimmed, mode: 'insensitive' } },

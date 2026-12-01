@@ -2967,8 +2967,11 @@ model Inquiry {
   customerId String?   @db.Uuid
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
+  firstName            String?
+  lastName             String?
   name                 String?
   phone                String?
+  whatsapp             String?
   email                String?
   venue                String?
   source               String?

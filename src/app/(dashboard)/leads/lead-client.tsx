@@ -191,9 +191,14 @@ export function LeadClient({
   franchisees = [],
 }: LeadClientProps) {
   const [data, setData] = React.useState<SerializedLead[]>(initialData);
+  const [viewFilter, setViewFilter] = React.useState<'active' | 'all'>('active');
   const [viewMode, setViewMode] = React.useState<'board' | 'list'>('board');
   const [searchQuery, setSearchQuery] = React.useState('');
   const [transferLead, setTransferLead] = React.useState<LeadForTransfer | null>(null);
+
+  React.useEffect(() => {
+    setData(initialData);
+  }, [initialData]);
 
   // Drag and Drop State
   const [draggedLeadId, setDraggedLeadId] = React.useState<string | null>(null);
@@ -205,11 +210,20 @@ export function LeadClient({
   const [formData, setFormData] = React.useState<Record<string, any>>({});
   const [loading, setLoading] = React.useState(false);
 
-  // Search Filter
+  const activeLeadsCount = React.useMemo(
+    () => data.filter((item) => item.status !== 'WON' && (item.status as string) !== 'CONVERTED').length,
+    [data]
+  );
+
+  // View Filter + Search Filter
   const filteredData = React.useMemo(() => {
-    if (!searchQuery.trim()) return data;
+    let list = data;
+    if (viewFilter === 'active') {
+      list = list.filter((item) => item.status !== 'WON' && (item.status as string) !== 'CONVERTED');
+    }
+    if (!searchQuery.trim()) return list;
     const q = searchQuery.toLowerCase().trim();
-    return data.filter((item) => {
+    return list.filter((item) => {
       const customerName = [item.customer?.firstName, item.customer?.lastName]
         .filter(Boolean)
         .join(' ')
@@ -229,18 +243,20 @@ export function LeadClient({
         assignedName.toLowerCase().includes(q)
       );
     });
-  }, [data, searchQuery]);
+  }, [data, viewFilter, searchQuery]);
 
   // Overall Pipeline Stats
   const totalPipelineRevenue = React.useMemo(() => {
-    return filteredData.reduce((acc, curr) => acc + (Number(curr.expectedRevenue) || 0), 0);
-  }, [filteredData]);
+    return data
+      .filter((l) => l.status !== 'WON' && (l.status as string) !== 'CONVERTED')
+      .reduce((acc, curr) => acc + (Number(curr.expectedRevenue) || 0), 0);
+  }, [data]);
 
   const wonRevenue = React.useMemo(() => {
-    return filteredData
+    return data
       .filter((l) => l.status === 'WON')
       .reduce((acc, curr) => acc + (Number(curr.expectedRevenue) || 0), 0);
-  }, [filteredData]);
+  }, [data]);
 
   // Drag & Drop Handlers
   const handleDragStart = (e: React.DragEvent, leadId: string) => {
@@ -418,30 +434,64 @@ export function LeadClient({
     <div className="space-y-5">
       {/* Control & Header Toolbar */}
       <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center bg-card border rounded-xl p-4 shadow-xs">
-        {/* Search Input */}
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search leads, clients, phone..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 pr-8 h-9 text-sm"
-          />
-          {searchQuery && (
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+          {/* Active vs All Filter Tabs */}
+          <div className="inline-flex rounded-lg border bg-muted/50 p-1">
             <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              type="button"
+              onClick={() => setViewFilter('active')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                viewFilter === 'active'
+                  ? 'bg-background text-foreground shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
             >
-              <X className="w-3.5 h-3.5" />
+              <span>Active Leads</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-muted text-[11px] font-semibold">
+                {activeLeadsCount}
+              </span>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setViewFilter('all')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                viewFilter === 'all'
+                  ? 'bg-background text-foreground shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>All Leads</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-muted text-[11px] font-semibold">
+                {data.length}
+              </span>
+            </button>
+          </div>
+
+          {/* Search Input */}
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="Search leads, clients, phone..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 pr-8 h-9 text-sm"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Stats Summary & View Switcher */}
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
           <div className="hidden lg:flex items-center gap-4 text-xs font-medium border-r pr-4 mr-1">
             <div>
-              <span className="text-muted-foreground">Total Pipeline: </span>
+              <span className="text-muted-foreground">Active Pipeline: </span>
               <span className="font-semibold text-foreground">{formatINR(totalPipelineRevenue)}</span>
             </div>
             <div>
@@ -485,7 +535,7 @@ export function LeadClient({
       {/* KANBAN BOARD VIEW */}
       {viewMode === 'board' && (
         <div className="flex gap-4 overflow-x-auto pb-6 pt-1 items-start min-h-[calc(100vh-280px)] select-none">
-          {KANBAN_STAGES.map((stage) => {
+          {KANBAN_STAGES.filter((stage) => viewFilter === 'all' || stage.key !== 'WON').map((stage) => {
             const stageLeads = filteredData.filter((l) => l.status === stage.key);
             const stageRevenue = stageLeads.reduce(
               (acc, curr) => acc + (Number(curr.expectedRevenue) || 0),

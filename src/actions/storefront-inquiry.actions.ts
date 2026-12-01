@@ -2,41 +2,12 @@
 
 import { prisma } from '@/lib/prisma';
 import { InquiryService } from '@/services/inquiry.service';
+import {
+  submitStorefrontInquirySchema,
+  type SubmitStorefrontInquiryInput,
+} from '@/schemas/storefront-inquiry.schema';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-
-export const submitStorefrontInquirySchema = z
-  .object({
-    tenantId: z.string().uuid().optional().nullable(),
-    tenantSlug: z.string().optional().nullable(),
-    firstName: z.string().min(1, 'Please enter your first name').trim(),
-    lastName: z.string().min(1, 'Please enter your last name').trim(),
-    name: z.string().optional().nullable(),
-    phone: z.string().min(6, 'Please enter a valid mobile number (at least 6 digits)').trim(),
-    whatsapp: z.string().min(6, 'Please enter a valid WhatsApp number (at least 6 digits)').trim(),
-    email: z.preprocess(
-      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-      z.string().email('Please enter a valid email address').optional().nullable()
-    ),
-    eventType: z.string().min(1, 'Please select an event type').trim(),
-    otherEventType: z.string().optional().nullable(),
-    eventDate: z.string().min(1, 'Please select your tentative event date').trim(),
-    budgetRange: z.string().min(1, 'Please enter your estimated budget').trim(),
-    preferredContactTime: z.string().min(1, 'Please select your preferred contact time').trim(),
-    notes: z.string().optional().nullable(),
-    selectedPackageName: z.string().optional().nullable(),
-  })
-  .superRefine((data, ctx) => {
-    if (data.eventType === 'Other' && (!data.otherEventType || !data.otherEventType.trim())) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['otherEventType'],
-        message: 'Please specify your custom event type',
-      });
-    }
-  });
-
-export type SubmitStorefrontInquiryInput = z.infer<typeof submitStorefrontInquirySchema>;
 
 export async function submitStorefrontInquiryAction(
   data: SubmitStorefrontInquiryInput
@@ -113,44 +84,50 @@ export async function submitStorefrontInquiryAction(
     const fullName = `${cleanFirstName} ${cleanLastName}`.trim();
     const cleanPhone = validated.phone.trim();
     const cleanWhatsapp = validated.whatsapp?.trim() || cleanPhone;
+    const cleanEmail = validated.email?.trim() || null;
+
+    const parsedEventDate = validated.eventDate ? new Date(validated.eventDate) : null;
+    const safeEventDate =
+      parsedEventDate && !isNaN(parsedEventDate.getTime()) ? parsedEventDate : null;
 
     // 5. Assemble structured notes with package & metadata context
     const noteSections = [
-      validated.notes?.trim(),
+      validated.notes?.trim() || null,
       validated.selectedPackageName ? `[Selected Collection: ${validated.selectedPackageName}]` : null,
-      cleanWhatsapp && cleanWhatsapp !== cleanPhone ? `[WhatsApp Number: ${cleanWhatsapp}]` : null,
-      validated.preferredContactTime ? `[Preferred Contact Time: ${validated.preferredContactTime}]` : null,
-      `[Source: Public Storefront /${tenant.slug || tenant.id}]`,
     ].filter(Boolean);
 
-    // 6. Persist Inquiry via InquiryService with automatic internal ERP defaults
+    // 6. Persist Inquiry & Hidden Customer (isConfirmed: false) via InquiryService
     const inquiry = await InquiryService.create(tenant.id, null, {
       firstName: cleanFirstName,
       lastName: cleanLastName,
+      name: fullName,
       customerName: fullName,
+      phone: cleanPhone,
       customerPhone: cleanPhone,
+      whatsapp: cleanWhatsapp,
       customerWhatsapp: cleanWhatsapp,
-      customerEmail: validated.email?.trim() || null,
+      email: cleanEmail,
+      customerEmail: cleanEmail,
       inquiryDate: new Date(),
-      eventDate: validated.eventDate ? new Date(validated.eventDate) : null,
+      eventDate: safeEventDate,
       eventType: effectiveEventType,
-      budgetRange: validated.budgetRange || null,
-      preferredContactTime: validated.preferredContactTime || null,
+      budgetRange: validated.budgetRange.trim(),
+      preferredContactTime: validated.preferredContactTime.trim(),
       leadSourceId: leadSource.id,
       source: 'STOREFRONT',
-      notes: noteSections.join('\n\n'),
+      notes: noteSections.length > 0 ? noteSections.join('\n\n') : null,
       priority: 'MEDIUM',
       assignedToId: primaryAdmin?.id || null,
       createdById: null,
     });
 
-    // 7. Revalidate relevant CRM and public routes
-    revalidatePath('/inquiries');
-    revalidatePath('/(dashboard)/inquiries');
-    revalidatePath('/leads');
-    revalidatePath('/(dashboard)/leads');
-    if (tenant.slug) {
-      revalidatePath(`/${tenant.slug}`);
+    // 7. Revalidate valid CRM URL paths safely
+    try {
+      revalidatePath('/inquiries');
+      revalidatePath('/leads');
+      revalidatePath('/customers');
+    } catch (revalErr) {
+      console.warn('[STOREFRONT_INQUIRY_REVALIDATE_WARN]', revalErr);
     }
 
     return {

@@ -201,11 +201,27 @@ export class PaymentService {
           });
         }
 
-        // 6. Transition Lead status to 'WON' upon confirmed booking & payment
+        // 6. Transition Lead status to 'WON' and confirm Customer upon confirmed booking & payment
         if (lead && lead.status !== 'WON') {
           await tx.lead.update({
             where: { id: lead.id },
             data: { status: 'WON' },
+          });
+        }
+
+        if (!invoice.customer.isConfirmed) {
+          const portalAccessCode =
+            invoice.customer.portalAccessCode ||
+            `PRT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+          await tx.customer.update({
+            where: { id: invoice.customerId },
+            data: {
+              isConfirmed: true,
+              portalAccessGranted: true,
+              portalAccessCode,
+              confirmedAt: invoice.customer.confirmedAt || new Date(),
+            },
           });
         }
       }

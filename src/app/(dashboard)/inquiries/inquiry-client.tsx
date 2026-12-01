@@ -55,7 +55,7 @@ export interface SerializedInquiry {
   tenantId: string;
   branchId: string;
   inquiryCode: string;
-  customerId: string;
+  customerId?: string | null;
   inquiryDate: Date | string;
   eventDate?: Date | string | null;
   eventType?: string | null;
@@ -90,6 +90,10 @@ export interface InquiryClientProps {
 export function InquiryClient({ initialData, leadSources, users, currentUserId }: InquiryClientProps) {
   const [data, setData] = React.useState<SerializedInquiry[]>(initialData);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    setData(initialData);
+  }, [initialData]);
   const [selectedInquiry, setSelectedInquiry] = React.useState<any | null>(null);
   const [viewFilter, setViewFilter] = React.useState<'active' | 'all'>('active');
   const [selectedSourceId, setSelectedSourceId] = React.useState<string>('all');

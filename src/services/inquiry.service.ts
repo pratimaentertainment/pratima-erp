@@ -154,8 +154,8 @@ export class InquiryService {
       branchId = sessionData.branchId;
     }
 
-    let firstName = (data.firstName as string) || '';
-    let lastName = (data.lastName as string) || '';
+    let firstName = ((data.firstName as string) || '').trim();
+    let lastName = ((data.lastName as string) || '').trim();
     const rawCustomerName = (data.customerName || data.name) as string | undefined;
     if (!firstName && rawCustomerName) {
       const parts = rawCustomerName.trim().split(/\s+/);
@@ -163,9 +163,18 @@ export class InquiryService {
       lastName = parts.slice(1).join(' ') || '';
     }
     firstName = firstName || 'Client';
-    const phone = (data.phone || data.customerPhone) as string | undefined;
-    const email = (data.email || data.customerEmail) as string | undefined;
-    const whatsapp = (data.whatsapp || data.customerWhatsapp) as string | undefined;
+    const cleanPhone = ((data.phone || data.customerPhone) as string | undefined)?.trim() || undefined;
+    const cleanEmail = ((data.email || data.customerEmail) as string | undefined)?.trim() || undefined;
+    const cleanWhatsapp =
+      ((data.whatsapp || data.customerWhatsapp) as string | undefined)?.trim() || cleanPhone || undefined;
+
+    const isUuid = (val: unknown): val is string =>
+      typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
+    const parsedInquiryDate = data.inquiryDate ? new Date(data.inquiryDate as string | number | Date) : new Date();
+    const safeInquiryDate = !isNaN(parsedInquiryDate.getTime()) ? parsedInquiryDate : new Date();
+    const parsedEventDate = data.eventDate ? new Date(data.eventDate as string | number | Date) : null;
+    const safeEventDate = parsedEventDate && !isNaN(parsedEventDate.getTime()) ? parsedEventDate : null;
 
     return prisma.$transaction(async (tx) => {
       let resolvedBranchId = branchId;
@@ -180,70 +189,102 @@ export class InquiryService {
         resolvedBranchId = defaultBranch.id;
       }
 
-      // 1. Duplicate detection logic
+      // 1. Resolve or Provision Hidden Customer Backbone (isConfirmed: false)
       let customerId: string | null = null;
+      const matchClauses: Prisma.CustomerWhereInput[] = [];
+      if (cleanPhone) {
+        matchClauses.push({ phone: cleanPhone }, { whatsapp: cleanPhone });
+      }
+      if (cleanWhatsapp && cleanWhatsapp !== cleanPhone) {
+        matchClauses.push({ phone: cleanWhatsapp }, { whatsapp: cleanWhatsapp });
+      }
+      if (cleanEmail) {
+        matchClauses.push({ email: cleanEmail });
+      }
 
-      const existingCustomers = await tx.customer.findMany({
-        where: {
-          tenantId,
-          OR: [
-            ...(phone ? [{ phone }] : []),
-            ...(whatsapp ? [{ whatsapp }] : []),
-            ...(email ? [{ email }] : []),
-          ],
-          deletedAt: null,
-        },
-      });
+      const existingCustomer =
+        matchClauses.length > 0
+          ? await tx.customer.findFirst({
+              where: {
+                tenantId,
+                OR: matchClauses,
+                deletedAt: null,
+              },
+              orderBy: { createdAt: 'asc' },
+            })
+          : null;
 
-      if (existingCustomers.length > 0) {
-        // Link to existing customer if one exists
-        const existing = existingCustomers[0];
-        customerId = existing.id;
+      if (existingCustomer) {
+        customerId = existingCustomer.id;
         const customerUpdates: Prisma.CustomerUpdateInput = {};
-        if ((!existing.firstName || existing.firstName === 'Client') && firstName && firstName !== 'Client') {
+        if ((!existingCustomer.firstName || existingCustomer.firstName === 'Client') && firstName && firstName !== 'Client') {
           customerUpdates.firstName = firstName;
         }
-        if (!existing.lastName && lastName) {
+        if (!existingCustomer.lastName && lastName) {
           customerUpdates.lastName = lastName;
         }
-        if (!existing.email && email) {
-          customerUpdates.email = email;
+        if (!existingCustomer.phone && (cleanPhone || cleanWhatsapp)) {
+          customerUpdates.phone = cleanPhone || cleanWhatsapp;
         }
-        if (!existing.whatsapp && whatsapp) {
-          customerUpdates.whatsapp = whatsapp;
+        if (!existingCustomer.whatsapp && (cleanWhatsapp || cleanPhone)) {
+          customerUpdates.whatsapp = cleanWhatsapp || cleanPhone;
+        }
+        if (!existingCustomer.email && cleanEmail) {
+          customerUpdates.email = cleanEmail;
         }
         if (Object.keys(customerUpdates).length > 0) {
           await tx.customer.update({
-            where: { id: existing.id },
+            where: { id: existingCustomer.id },
             data: customerUpdates,
           });
         }
+      } else {
+        const customerCode = await NumberSeriesService.getNextNumber(tx, tenantId, 'CUSTOMER');
+        const hiddenCustomer = await CustomerRepository.create(tx, {
+          tenantId,
+          branchId: resolvedBranchId,
+          customerCode,
+          firstName,
+          lastName,
+          phone: cleanPhone || cleanWhatsapp || null,
+          whatsapp: cleanWhatsapp || cleanPhone || null,
+          email: cleanEmail || null,
+          isConfirmed: false,
+          portalAccessGranted: false,
+          createdById: userId,
+        });
+        customerId = hiddenCustomer.id;
       }
-      // Note: If no existing customer exists, we DO NOT create a Customer record prematurely.
-      // Raw inquiries remain lightweight prospects to avoid customer database pollution.
 
       // 2. Generate Inquiry Code
       const inquiryCode = await NumberSeriesService.getNextNumber(tx, tenantId, 'INQUIRY');
 
-      // 3. Create Inquiry with direct prospect fields
-      const clientFullName = rawCustomerName || [firstName, lastName].filter(Boolean).join(' ') || 'Client';
+      // 3. Create Inquiry linked to the continuous Customer backbone
+      const clientFullName =
+        (rawCustomerName && rawCustomerName.trim()) ||
+        [firstName, lastName].filter(Boolean).join(' ').trim() ||
+        'Client';
+
       const inquiry = await InquiryRepository.create(tx, {
         tenantId,
         branchId: resolvedBranchId,
         inquiryCode,
         customerId,
+        firstName,
+        lastName: lastName || null,
         name: clientFullName,
-        phone: phone || whatsapp || null,
-        email: email || null,
+        phone: cleanPhone || cleanWhatsapp || null,
+        whatsapp: cleanWhatsapp || cleanPhone || null,
+        email: cleanEmail || null,
         venue: (data.venue as string) || null,
-        source: (data.source as string) || (data.leadSourceId as string) || 'STOREFRONT',
-        inquiryDate: data.inquiryDate ? new Date(data.inquiryDate as string | number | Date) : new Date(),
-        eventDate: data.eventDate ? new Date(data.eventDate as string | number | Date) : null,
+        source: (data.source as string) || (isUuid(data.leadSourceId) ? 'CRM' : 'STOREFRONT'),
+        inquiryDate: safeInquiryDate,
+        eventDate: safeEventDate,
         eventType: (data.eventType as string) || 'Wedding',
         preferredContactTime: (data.preferredContactTime as string) || null,
         budgetRange: (data.budgetRange as string) || null,
-        leadSourceId: (data.leadSourceId as string) || null,
-        assignedToId: (data.assignedToId as string) || null,
+        leadSourceId: isUuid(data.leadSourceId) ? data.leadSourceId : null,
+        assignedToId: isUuid(data.assignedToId) ? data.assignedToId : null,
         priority: (data.priority as Priority) || 'MEDIUM',
         notes: (data.notes as string) || null,
         createdById: userId,
