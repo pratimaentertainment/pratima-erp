@@ -189,49 +189,58 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Retrieve Meta Page Access Token
+    // 4. Retrieve Meta Page Access Token (optional when inline `field_data` is supplied)
     const pageAccessToken =
-      metadata.pageAccessToken || process.env.META_PAGE_ACCESS_TOKEN;
-
-    if (!pageAccessToken) {
-      console.error(`[META_WEBHOOK_CONFIG_ERROR] Missing Page Access Token for tenant ${tenantId}`);
-      return NextResponse.json(
-        { error: 'Configuration Error: Page Access Token missing for Meta Graph API calls' },
-        { status: 500 }
-      );
-    }
+      metadata.pageAccessToken || process.env.META_PAGE_ACCESS_TOKEN || null;
 
     // 5. Process Inbound Leadgen Events
     const entries = Array.isArray(body.entry) ? body.entry : [];
     const processedInquiries: string[] = [];
+    const processedCodes: string[] = [];
+    let hasLeadgenMissingToken = false;
 
     for (const entry of entries) {
       const changes = Array.isArray(entry.changes) ? entry.changes : [];
       for (const change of changes) {
-        if (change.field === 'leadgen' && change.value?.leadgen_id) {
-          const leadgenId = change.value.leadgen_id;
+        const hasInlineFieldData =
+          Array.isArray(change.value?.field_data) && change.value.field_data.length > 0;
+
+        if (change.field === 'leadgen' && (change.value?.leadgen_id || hasInlineFieldData)) {
+          const leadgenId = change.value?.leadgen_id || 'inline';
+
+          if (!hasInlineFieldData && !pageAccessToken) {
+            hasLeadgenMissingToken = true;
+            console.error(
+              `[META_WEBHOOK_CONFIG_ERROR] Missing Page Access Token for tenant ${tenantId} (leadgen_id: ${leadgenId})`
+            );
+            continue;
+          }
 
           try {
-            // A. Fetch full user submission from Meta Graph API
-            const leadData = await MetaLeadService.fetchLeadFromGraphApi(
-              leadgenId,
-              pageAccessToken
-            );
-
-            // B. Map & Ingest into Prisma CRM tables
+            // Ingest via inline field_data when provided, or live Graph API v21.0 otherwise
             const inquiry = await MetaLeadService.ingestMetaLead({
               tenantId,
               branchId,
-              leadData,
               rawPayload: change.value,
+              pageAccessToken,
             });
 
             processedInquiries.push(inquiry.id);
+            if (inquiry.inquiryCode) {
+              processedCodes.push(inquiry.inquiryCode);
+            }
           } catch (leadError: any) {
             console.error(`[META_LEAD_INGESTION_ERROR] Leadgen ${leadgenId}:`, leadError);
           }
         }
       }
+    }
+
+    if (processedInquiries.length === 0 && hasLeadgenMissingToken) {
+      return NextResponse.json(
+        { error: 'Configuration Error: Page Access Token missing for Meta Graph API calls' },
+        { status: 500 }
+      );
     }
 
     // 6. Revalidate CRM Pipeline Views
@@ -247,6 +256,7 @@ export async function POST(request: Request) {
         success: true,
         message: `Successfully processed ${processedInquiries.length} Meta ad lead(s)`,
         inquiryIds: processedInquiries,
+        inquiryCodes: processedCodes,
       },
       { status: 200 }
     );

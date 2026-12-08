@@ -175,14 +175,20 @@ export class MetaLeadService {
 
     // 2. Resolve Phone Number & WhatsApp
     let rawPhone = '';
+    let rawWhatsapp = '';
     for (const [key, val] of fieldMap.entries()) {
-      if (key.includes('phone') || key.includes('mobile') || key.includes('contact') || key.includes('whatsapp')) {
-        rawPhone = val;
-        break;
+      if (key.includes('whatsapp')) {
+        if (!rawWhatsapp) rawWhatsapp = val;
+      } else if (key.includes('phone') || key.includes('mobile') || key.includes('contact')) {
+        if (!rawPhone) rawPhone = val;
       }
     }
 
-    const cleanPhone = formatWhatsAppPhone(rawPhone) || rawPhone;
+    const effectivePhoneRaw = rawPhone || rawWhatsapp;
+    const cleanPhone = formatWhatsAppPhone(effectivePhoneRaw) || effectivePhoneRaw;
+    const cleanWhatsapp = rawWhatsapp
+      ? formatWhatsAppPhone(rawWhatsapp) || rawWhatsapp
+      : cleanPhone;
 
     // 3. Resolve Email
     let email: string | null = null;
@@ -268,12 +274,19 @@ export class MetaLeadService {
       'last_name',
       'lastname',
       'full_name',
+      'name',
+      'phone',
       'phone_number',
       'mobile',
       'contact',
       'whatsapp',
+      'whatsapp_number',
       'email',
       'email_address',
+      'event_type',
+      'event_date',
+      'budget',
+      'preferred_contact_time',
     ]);
 
     fieldMap.forEach((val, key) => {
@@ -289,7 +302,7 @@ export class MetaLeadService {
       firstName,
       lastName,
       phone: cleanPhone,
-      whatsapp: cleanPhone,
+      whatsapp: cleanWhatsapp,
       email,
       eventDate,
       eventType,
@@ -304,16 +317,55 @@ export class MetaLeadService {
 
   /**
    * Ingests parsed Meta lead directly into Prisma Inquiry and Customer tables.
+   * Supports inline `field_data` payloads (for zero-cost testing / relay) as well as live Graph API retrieval.
    * Enforces Priority = HIGH and Auto-Maps Lead Source to META_ADS.
    */
   static async ingestMetaLead(params: {
     tenantId: string;
     branchId?: string | null;
-    leadData: MetaGraphLeadData;
+    leadData?: MetaGraphLeadData;
     rawPayload?: any;
+    pageAccessToken?: string | null;
   }) {
-    const { tenantId, branchId, leadData } = params;
-    const parsed = this.parseMetaFieldData(leadData);
+    const { tenantId, branchId, rawPayload, pageAccessToken } = params;
+
+    let resolvedLeadData = params.leadData;
+
+    if (!resolvedLeadData) {
+      const hasInlineFieldData =
+        Array.isArray(rawPayload?.field_data) && rawPayload.field_data.length > 0;
+
+      if (hasInlineFieldData) {
+        resolvedLeadData = {
+          id: rawPayload.leadgen_id || rawPayload.id || `inline_${Date.now()}`,
+          created_time: rawPayload.created_time
+            ? String(rawPayload.created_time)
+            : new Date().toISOString(),
+          ad_id: rawPayload.ad_id,
+          ad_name: rawPayload.ad_name,
+          adset_id: rawPayload.adset_id,
+          adset_name: rawPayload.adset_name,
+          campaign_id: rawPayload.campaign_id,
+          campaign_name: rawPayload.campaign_name,
+          form_id: rawPayload.form_id,
+          page_id: rawPayload.page_id,
+          field_data: rawPayload.field_data,
+        };
+      } else if (rawPayload?.leadgen_id && pageAccessToken) {
+        resolvedLeadData = await this.fetchLeadFromGraphApi(
+          rawPayload.leadgen_id,
+          pageAccessToken
+        );
+      } else if (rawPayload?.leadgen_id) {
+        throw new Error(
+          'Missing Meta Page Access Token and no inline field_data was provided.'
+        );
+      } else {
+        throw new Error('Missing leadData or leadgen payload');
+      }
+    }
+
+    const parsed = this.parseMetaFieldData(resolvedLeadData);
 
     // 1. Resolve or create 'META_ADS' LeadSource for this tenant
     const sourceCode = 'META_ADS';
@@ -337,9 +389,9 @@ export class MetaLeadService {
     // 2. Format detailed audit notes containing campaign metadata & custom Q&As
     const noteLines: string[] = [
       `[Meta Instant Form Lead Ingestion]`,
-      `Campaign: ${parsed.campaignName || 'Meta Campaign'} (ID: ${leadData.campaign_id || 'N/A'})`,
-      `Ad: ${parsed.adName || 'Ad Creative'} (ID: ${leadData.ad_id || 'N/A'})`,
-      `Form ID: ${leadData.form_id || 'N/A'} | Leadgen ID: ${leadData.id}`,
+      `Campaign: ${parsed.campaignName || 'Meta Campaign'} (ID: ${resolvedLeadData.campaign_id || 'N/A'})`,
+      `Ad: ${parsed.adName || 'Ad Creative'} (ID: ${resolvedLeadData.ad_id || 'N/A'})`,
+      `Form ID: ${resolvedLeadData.form_id || 'N/A'} | Leadgen ID: ${resolvedLeadData.id}`,
     ];
 
     if (parsed.unmappedQuestions.length > 0) {
