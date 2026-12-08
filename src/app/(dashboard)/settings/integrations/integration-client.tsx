@@ -37,7 +37,11 @@ import {
   Sliders,
   Lock,
   Key,
+  Link2,
+  MessageCircle,
+  ExternalLink,
 } from 'lucide-react';
+import Link from 'next/link';
 import { IntegrationProvider } from '@prisma/client';
 
 interface IntegrationRecord {
@@ -130,15 +134,21 @@ const PROVIDER_METAS: ProviderCardMeta[] = [
 export function IntegrationClient({
   initialIntegrations,
   appUrl,
+  tenantSlug = '',
+  tenantName = 'Our Studio',
 }: {
   initialIntegrations: IntegrationRecord[];
   appUrl: string;
+  tenantSlug?: string;
+  tenantName?: string;
 }) {
   const [integrations, setIntegrations] = React.useState<IntegrationRecord[]>(initialIntegrations);
   const [loadingProvider, setLoadingProvider] = React.useState<string | null>(null);
   const [revealedKeys, setRevealedKeys] = React.useState<Record<string, boolean>>({});
   const [copiedKeyId, setCopiedKeyId] = React.useState<string | null>(null);
   const [copiedUrlId, setCopiedUrlId] = React.useState<string | null>(null);
+  const [copiedAdChannel, setCopiedAdChannel] = React.useState<string | null>(null);
+  const [copiedAgencyGuide, setCopiedAgencyGuide] = React.useState(false);
 
   // Sample Payload Dialog State
   const [sampleModalIntegration, setSampleModalIntegration] = React.useState<IntegrationRecord | null>(null);
@@ -249,6 +259,98 @@ export function IntegrationClient({
     setMetaPageId(meta.pageId || '');
   };
 
+  const normalizedBaseUrl = appUrl.replace(/\/+$/, '');
+  const adLinks = React.useMemo(() => {
+    if (!tenantSlug) return [];
+    return [
+      {
+        id: 'INSTAGRAM',
+        label: 'Instagram Bio / Ad Link',
+        badge: 'Instagram',
+        url: `${normalizedBaseUrl}/${tenantSlug}?source=INSTAGRAM`,
+      },
+      {
+        id: 'FACEBOOK',
+        label: 'Facebook Ad / Page Link',
+        badge: 'Facebook',
+        url: `${normalizedBaseUrl}/${tenantSlug}?source=FACEBOOK`,
+      },
+      {
+        id: 'GOOGLE_ADS',
+        label: 'Google Search Ad Link',
+        badge: 'Google Ads',
+        url: `${normalizedBaseUrl}/${tenantSlug}?source=GOOGLE_ADS`,
+      },
+    ];
+  }, [normalizedBaseUrl, tenantSlug]);
+
+  const handleCopyAdLink = (id: string, url: string) => {
+    navigator.clipboard.writeText(url);
+    setCopiedAdChannel(id);
+    setTimeout(() => setCopiedAdChannel(null), 2000);
+    toast.success(`${id} tracked link copied!`);
+  };
+
+  const handleCopyAgencyGuide = () => {
+    const metaIntegration = integrationMap.get('FACEBOOK');
+    const googleIntegration = integrationMap.get('GOOGLE');
+    const customIntegration =
+      integrationMap.get('CUSTOM') ||
+      integrationMap.get('ZAPIER') ||
+      integrationMap.get('PABBLY') ||
+      googleIntegration;
+
+    const universalWebhookUrl = customIntegration
+      ? `${normalizedBaseUrl}/api/webhooks/inquiries?key=${customIntegration.apiKey}&source=${
+          customIntegration.provider === 'GOOGLE' ? 'GOOGLE_ADS' : customIntegration.provider
+        }`
+      : `${normalizedBaseUrl}/api/webhooks/inquiries?key=<GENERATE_API_KEY_IN_SETTINGS>&source=GOOGLE_ADS`;
+
+    const universalApiKey = customIntegration?.apiKey || '<GENERATE_API_KEY_IN_SETTINGS>';
+    const googleWebhookUrl = googleIntegration
+      ? `${normalizedBaseUrl}/api/webhooks/inquiries?key=${googleIntegration.apiKey}&source=GOOGLE_ADS`
+      : universalWebhookUrl;
+    const googleKey = googleIntegration?.apiKey || universalApiKey;
+
+    const metaMeta = (metaIntegration?.metadata as Record<string, any>) || {};
+    const metaWebhookUrl = metaIntegration
+      ? `${normalizedBaseUrl}/api/webhooks/meta?key=${metaIntegration.apiKey}`
+      : `${normalizedBaseUrl}/api/webhooks/meta?key=<CONNECT_META_INTEGRATION_IN_SETTINGS>`;
+    const metaVerify = metaMeta.verifyToken || metaIntegration?.apiKey || '<CONNECT_META_INTEGRATION_IN_SETTINGS>';
+
+    const guideLines = [
+      `*FRAMIQ CRM Ad Integration Setup — ${tenantName}*`,
+      ``,
+      `*1. Zero-Setup Tracked Storefront Landing Links (Use in Instagram Bio / Ad CTAs):*`,
+      ...(tenantSlug
+        ? [
+            `• Instagram Ads / Bio: ${normalizedBaseUrl}/${tenantSlug}?source=INSTAGRAM`,
+            `• Facebook Ads / Page: ${normalizedBaseUrl}/${tenantSlug}?source=FACEBOOK`,
+            `• Google Search Ads: ${normalizedBaseUrl}/${tenantSlug}?source=GOOGLE_ADS`,
+          ]
+        : [`• Set a Studio Slug in Settings > Tenant Profile to unlock tracked storefront URLs.`]),
+      ``,
+      `*2. Native Google Ads Lead Form Extension (Direct Webhook):*`,
+      `• Webhook URL: ${googleWebhookUrl}`,
+      `• Google Key (google_key): ${googleKey}`,
+      `• Supports Google native \`user_column_data\` automatically.`,
+      ``,
+      `*3. Meta Lead Ads (Facebook & Instagram Instant Forms):*`,
+      `• Callback URL: ${metaWebhookUrl}`,
+      `• Verify Token: ${metaVerify}`,
+      ``,
+      `*4. Universal Webhook (Zapier / Pabbly / Make / Custom Landing Pages):*`,
+      `• POST URL: ${universalWebhookUrl}`,
+      `• Header: x-api-key: ${universalApiKey}`,
+      `• Accepted JSON Fields: firstName, lastName, phone, whatsapp, email, eventType, eventDate, budgetRange, preferredContactTime, notes`,
+    ];
+
+    navigator.clipboard.writeText(guideLines.join('\n'));
+    setCopiedAgencyGuide(true);
+    setTimeout(() => setCopiedAgencyGuide(false), 2500);
+    toast.success('Ad Agency setup guide copied! Ready to paste in WhatsApp.');
+  };
+
   const handleSaveMetaConfig = async () => {
     if (!metaConfigModalIntegration) return;
     setIsSavingMetaConfig(true);
@@ -311,6 +413,95 @@ export function IntegrationClient({
         </div>
       </div>
 
+      {/* Paid Ads & Social Media Lead Capture (Non-Technical Setup) */}
+      <Card className="border-primary/25 bg-card shadow-xs">
+        <CardHeader className="pb-4 border-b">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Zero-Code Social &amp; Paid Ad Tracking</span>
+              </div>
+              <CardTitle className="text-lg font-bold font-heading">
+                Paid Ads &amp; Social Media Lead Capture
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Use these tracked links in your Instagram bio, Facebook ads, and Google Search campaigns — every submission automatically logs its exact ad channel inside Inquiries.
+              </CardDescription>
+            </div>
+
+            <Button
+              type="button"
+              onClick={handleCopyAgencyGuide}
+              className="gap-2 font-semibold text-xs shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {copiedAgencyGuide ? (
+                <Check className="w-4 h-4" />
+              ) : (
+                <MessageCircle className="w-4 h-4" />
+              )}
+              <span>
+                {copiedAgencyGuide ? 'Copied Guide for WhatsApp!' : 'Copy Setup Guide for Your Ad Agency'}
+              </span>
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="pt-5">
+          {adLinks.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {adLinks.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3.5 rounded-xl border bg-muted/25 space-y-2.5 flex flex-col justify-between"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-foreground">{item.label}</span>
+                    <Badge variant="outline" className="text-[10px] font-semibold">
+                      ?source={item.id}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      readOnly
+                      value={item.url}
+                      className="font-mono text-[11px] h-8 bg-background text-muted-foreground"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCopyAdLink(item.id, item.url)}
+                      className="h-8 px-2.5 text-xs shrink-0 gap-1"
+                    >
+                      {copiedAdChannel === item.id ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedAdChannel === item.id ? 'Copied' : 'Copy'}</span>
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl border border-dashed bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <span className="text-muted-foreground">
+                Configure your Studio URL Slug in Tenant Profile to generate 1-click tracked Instagram, Facebook, and Google Ad storefront links.
+              </span>
+              <Link
+                href="/settings/tenant"
+                className="inline-flex items-center gap-1 font-semibold text-primary hover:underline shrink-0"
+              >
+                <span>Set Studio Slug</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Integrations Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {PROVIDER_METAS.map((meta) => {
@@ -321,7 +512,9 @@ export function IntegrationClient({
           const webhookUrl = integration
             ? isMeta
               ? `${appUrl}/api/webhooks/meta?key=${integration.apiKey}`
-              : `${appUrl}/api/webhooks/inquiries?key=${integration.apiKey}&source=${meta.provider}`
+              : `${appUrl}/api/webhooks/inquiries?key=${integration.apiKey}&source=${
+                  meta.provider === 'GOOGLE' ? 'GOOGLE_ADS' : meta.provider
+                }`
             : '';
 
           const isKeyRevealed = integration ? !!revealedKeys[integration.id] : false;
@@ -786,15 +979,34 @@ export function IntegrationClient({
                     <button
                       type="button"
                       onClick={() => {
-                        const curl = `curl -X POST "${appUrl}/api/webhooks/inquiries?key=${sampleModalIntegration.apiKey}&source=${sampleModalIntegration.provider}" \\
+                        const curl =
+                          sampleModalIntegration.provider === 'GOOGLE'
+                            ? `curl -X POST "${appUrl}/api/webhooks/inquiries?key=${sampleModalIntegration.apiKey}&source=GOOGLE_ADS" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "name": "Ananya Sharma",
+    "google_key": "${sampleModalIntegration.apiKey}",
+    "lead_id": "TeSt-12345",
+    "campaign_id": 99887766,
+    "user_column_data": [
+      { "column_id": "FIRST_NAME", "string_value": "Ananya" },
+      { "column_id": "LAST_NAME", "string_value": "Sharma" },
+      { "column_id": "PHONE_NUMBER", "string_value": "+919876543210" },
+      { "column_id": "EMAIL", "string_value": "ananya@example.com" },
+      { "column_id": "EVENT_DATE", "string_value": "2026-11-20" },
+      { "column_id": "BUDGET", "string_value": "₹1,50,000 - ₹3,00,000" }
+    ]
+  }'`
+                            : `curl -X POST "${appUrl}/api/webhooks/inquiries?key=${sampleModalIntegration.apiKey}&source=${sampleModalIntegration.provider}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "firstName": "Ananya",
+    "lastName": "Sharma",
     "phone": "+91 98765 43210",
+    "whatsapp": "+91 98765 43210",
     "email": "ananya@example.com",
     "eventDate": "2026-11-20",
-    "eventType": "Wedding Photography",
-    "preferredContactTime": "Evening",
+    "eventType": "Wedding",
+    "preferredContactTime": "Evening (5 PM - 8 PM)",
     "budgetRange": "₹1,50,000 - ₹3,00,000",
     "notes": "3-day destination wedding in Udaipur."
   }'`;
@@ -808,15 +1020,33 @@ export function IntegrationClient({
                     </button>
                   </div>
                   <pre className="p-3 bg-slate-900 text-slate-100 rounded-lg overflow-x-auto text-[11px] font-mono leading-relaxed">
-{`curl -X POST "${appUrl}/api/webhooks/inquiries?key=${sampleModalIntegration.apiKey}&source=${sampleModalIntegration.provider}" \\
+{sampleModalIntegration.provider === 'GOOGLE'
+  ? `curl -X POST "${appUrl}/api/webhooks/inquiries?key=${sampleModalIntegration.apiKey}&source=GOOGLE_ADS" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "name": "Ananya Sharma",
+    "google_key": "${sampleModalIntegration.apiKey}",
+    "lead_id": "TeSt-12345",
+    "campaign_id": 99887766,
+    "user_column_data": [
+      { "column_id": "FIRST_NAME", "string_value": "Ananya" },
+      { "column_id": "LAST_NAME", "string_value": "Sharma" },
+      { "column_id": "PHONE_NUMBER", "string_value": "+919876543210" },
+      { "column_id": "EMAIL", "string_value": "ananya@example.com" },
+      { "column_id": "EVENT_DATE", "string_value": "2026-11-20" },
+      { "column_id": "BUDGET", "string_value": "₹1,50,000 - ₹3,00,000" }
+    ]
+  }'`
+  : `curl -X POST "${appUrl}/api/webhooks/inquiries?key=${sampleModalIntegration.apiKey}&source=${sampleModalIntegration.provider}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "firstName": "Ananya",
+    "lastName": "Sharma",
     "phone": "+91 98765 43210",
+    "whatsapp": "+91 98765 43210",
     "email": "ananya@example.com",
     "eventDate": "2026-11-20",
-    "eventType": "Wedding Photography",
-    "preferredContactTime": "Evening",
+    "eventType": "Wedding",
+    "preferredContactTime": "Evening (5 PM - 8 PM)",
     "budgetRange": "₹1,50,000 - ₹3,00,000",
     "notes": "3-day destination wedding in Udaipur."
   }'`}

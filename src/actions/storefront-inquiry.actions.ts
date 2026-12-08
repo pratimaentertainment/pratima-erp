@@ -45,18 +45,41 @@ export async function submitStorefrontInquiryAction(
       };
     }
 
-    // 2. Ensure LeadSource 'STOREFRONT' exists for this Tenant
+    // 2. Resolve & Normalize Traffic Source (?source= or ?utm_source= -> default STOREFRONT)
+    const rawSource = (validated.source || '').trim().toUpperCase().replace(/[\s-]+/g, '_').replace(/[^A-Z0-9_]/g, '');
+    const sourceCode = rawSource || 'STOREFRONT';
+
+    const SOURCE_DISPLAY_NAMES: Record<string, string> = {
+      STOREFRONT: 'Storefront',
+      INSTAGRAM: 'Instagram',
+      FACEBOOK: 'Facebook',
+      META_ADS: 'Meta Lead Ads',
+      GOOGLE_ADS: 'Google Ads',
+      GOOGLE: 'Google Ads',
+      WHATSAPP: 'WhatsApp',
+      YOUTUBE: 'YouTube',
+    };
+
+    const sourceDisplayName =
+      SOURCE_DISPLAY_NAMES[sourceCode] ||
+      sourceCode
+        .toLowerCase()
+        .split('_')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+
     let leadSource = await prisma.leadSource.findFirst({
-      where: { tenantId: tenant.id, code: 'STOREFRONT' },
+      where: { tenantId: tenant.id, code: sourceCode },
     });
 
     if (!leadSource) {
       leadSource = await prisma.leadSource.create({
         data: {
           tenantId: tenant.id,
-          code: 'STOREFRONT',
-          name: 'Storefront',
-          description: 'Inquiries submitted directly through studio public storefront',
+          code: sourceCode,
+          name: sourceDisplayName,
+          description: `Inquiries attributed to ${sourceDisplayName} via studio storefront`,
           isActive: true,
         },
       });
@@ -114,7 +137,7 @@ export async function submitStorefrontInquiryAction(
       budgetRange: validated.budgetRange.trim(),
       preferredContactTime: validated.preferredContactTime.trim(),
       leadSourceId: leadSource.id,
-      source: 'STOREFRONT',
+      source: sourceCode,
       notes: noteSections.length > 0 ? noteSections.join('\n\n') : null,
       priority: 'MEDIUM',
       assignedToId: primaryAdmin?.id || null,

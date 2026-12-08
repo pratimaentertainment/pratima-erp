@@ -4,6 +4,7 @@ export const submitStorefrontInquirySchema = z
   .object({
     tenantId: z.string().uuid().optional().nullable(),
     tenantSlug: z.string().optional().nullable(),
+    source: z.string().optional().nullable(),
     firstName: z.string().min(1, 'Please enter your first name').trim(),
     lastName: z.string().min(1, 'Please enter your last name').trim(),
     name: z.string().optional().nullable(),

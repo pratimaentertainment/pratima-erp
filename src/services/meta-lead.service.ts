@@ -351,12 +351,30 @@ export class MetaLeadService {
 
     const combinedNotes = noteLines.join('\n');
 
-    // 3. Persist through InquiryService with priority HIGH and full field mapping
+    // 3. Resolve Primary Studio Owner / Admin for Automatic Assignment
+    const primaryAdmin = await prisma.user.findFirst({
+      where: {
+        tenantId,
+        isActive: true,
+        deletedAt: null,
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+
+    const fullName = [parsed.firstName, parsed.lastName].filter(Boolean).join(' ').trim() || 'Meta Lead';
+
+    // 4. Persist through InquiryService with priority HIGH, owner assignment, and full field mapping
     const inquiry = await InquiryService.create(tenantId, branchId, {
       firstName: parsed.firstName,
       lastName: parsed.lastName,
+      name: fullName,
+      customerName: fullName,
+      phone: parsed.phone,
       customerPhone: parsed.phone,
+      whatsapp: parsed.whatsapp,
       customerWhatsapp: parsed.whatsapp,
+      email: parsed.email,
       customerEmail: parsed.email,
       inquiryDate: new Date(),
       eventDate: parsed.eventDate,
@@ -364,7 +382,9 @@ export class MetaLeadService {
       preferredContactTime: parsed.preferredContactTime,
       budgetRange: parsed.budgetRange,
       leadSourceId: leadSource.id,
+      source: sourceCode,
       priority: 'HIGH', // Strictly HIGH per founder directives for paid ads
+      assignedToId: primaryAdmin?.id || null,
       notes: combinedNotes,
       createdById: null,
     });

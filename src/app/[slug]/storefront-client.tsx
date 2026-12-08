@@ -95,6 +95,7 @@ export interface StorefrontData {
     reviews: GmbReview[];
     photos: GmbPhoto[];
   } | null;
+  attributionSource?: string;
 }
 
 interface StorefrontClientProps {
@@ -237,9 +238,23 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
     setInquiryError(null);
 
     try {
+      let resolvedSource = data.attributionSource || 'STOREFRONT';
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const urlSource = params.get('source') || params.get('utm_source');
+        if (urlSource && urlSource.trim()) {
+          resolvedSource = urlSource
+            .trim()
+            .toUpperCase()
+            .replace(/[\s-]+/g, '_')
+            .replace(/[^A-Z0-9_]/g, '') || resolvedSource;
+        }
+      }
+
       const res = await submitStorefrontInquiryAction({
         tenantId: tenant.id,
         tenantSlug: tenant.slug,
+        source: resolvedSource,
         firstName: inquiryFirstName.trim(),
         lastName: inquiryLastName.trim(),
         phone: inquiryPhone.trim(),

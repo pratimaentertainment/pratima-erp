@@ -235,8 +235,12 @@ export async function POST(request: Request) {
     }
 
     // 6. Revalidate CRM Pipeline Views
-    revalidatePath('/inquiries');
-    revalidatePath('/(dashboard)/inquiries');
+    try {
+      revalidatePath('/inquiries');
+      revalidatePath('/leads');
+    } catch (revalErr) {
+      console.warn('[META_WEBHOOK_REVALIDATE_WARN]', revalErr);
+    }
 
     return NextResponse.json(
       {

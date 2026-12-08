@@ -98,8 +98,24 @@ export async function generateMetadata({ params }: StorefrontPageProps): Promise
   };
 }
 
-export default async function StorefrontPage({ params }: StorefrontPageProps) {
+function normalizeAttributionSource(raw?: string | string[] | null): string {
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (!val || typeof val !== 'string') return '';
+  const cleaned = val
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_')
+    .replace(/[^A-Z0-9_]/g, '');
+  return cleaned;
+}
+
+export default async function StorefrontPage({ params, searchParams }: StorefrontPageProps) {
   const { slug } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const attributionSource =
+    normalizeAttributionSource(resolvedSearchParams?.source) ||
+    normalizeAttributionSource(resolvedSearchParams?.utm_source) ||
+    'STOREFRONT';
 
   // Strict Reserved Word Guard: Prevent dynamic slug from intercepting internal ERP routes
   if (!slug || RESERVED_SLUGS.has(slug.toLowerCase())) {
@@ -194,6 +210,7 @@ export default async function StorefrontPage({ params }: StorefrontPageProps) {
     portfolioItems,
     videos: configuredVideos,
     gmb: gmbData,
+    attributionSource,
   };
 
   return <StorefrontClient data={storefrontData} />;

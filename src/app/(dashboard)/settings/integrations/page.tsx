@@ -1,6 +1,7 @@
 import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
+import { prisma } from '@/lib/prisma';
 import { getIntegrationsAction } from '@/actions/integration.actions';
 import { IntegrationClient } from './integration-client';
 import { FeatureLockGate } from '@/components/billing/feature-lock-gate';
@@ -28,8 +29,16 @@ export default async function IntegrationsSettingsPage() {
     isUnlocked = entitlements.features.includes('META_LEADS');
   }
 
-  const result = await getIntegrationsAction();
+  const [result, tenant] = await Promise.all([
+    getIntegrationsAction(),
+    prisma.tenant.findUnique({
+      where: { id: user.tenantId },
+      select: { name: true, slug: true, subdomain: true },
+    }),
+  ]);
   const initialIntegrations = result.success && result.data ? (result.data as any[]) : [];
+  const tenantSlug = tenant?.slug || tenant?.subdomain || '';
+  const tenantName = tenant?.name || 'Our Studio';
 
   const headersList = await headers();
   const host = headersList.get('x-forwarded-host') || headersList.get('host') || 'localhost:3000';
@@ -55,7 +64,12 @@ export default async function IntegrationsSettingsPage() {
           </div>
         </div>
 
-        <IntegrationClient initialIntegrations={initialIntegrations} appUrl={appUrl} />
+        <IntegrationClient
+          initialIntegrations={initialIntegrations}
+          appUrl={appUrl}
+          tenantSlug={tenantSlug}
+          tenantName={tenantName}
+        />
       </div>
     </FeatureLockGate>
   );
