@@ -39,6 +39,11 @@ export const quotationDeliverableSchema = z.object({
   basePageLimit: preprocessOptionalNumber(),
 });
 
+export const commitmentTenetSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required').max(120),
+  description: z.string().trim().max(400).default(''),
+});
+
 export const quotationItemSchema = z.object({
   id: z.string().optional(),
   packageId: z.string().optional().nullable(),
@@ -74,6 +79,8 @@ export const quotationFormSchema = z.object({
   discountValue: preprocessNumber(0).refine((n) => n >= 0, 'Discount value cannot be negative'),
   taxRate: preprocessNumber(0).refine((n) => n >= 0 && n <= 100, 'Tax rate must be between 0% and 100%'),
   advanceRequired: preprocessOptionalNumber(),
+  commitmentTenets: z.array(commitmentTenetSchema).max(10).optional().default([]),
+  showCommitmentTenets: z.boolean().optional().default(true),
   termsAndConditions: z.string().optional().nullable(),
   terms: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),

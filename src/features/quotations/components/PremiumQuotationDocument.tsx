@@ -24,6 +24,10 @@ import {
   Heart,
   FileText
 } from 'lucide-react';
+import {
+  resolveCommitmentTenets,
+  type CommitmentTenet,
+} from '@/constants/commitment-tenets.constants';
 
 export interface PremiumQuotationDocumentProps {
   quotation: any;
@@ -196,9 +200,10 @@ export function PremiumQuotationDocument({
   const totalTax = Number(data.totalTax || data.taxAmount || rev?.taxAmount || 0);
   const grandTotal = Number(data.grandTotal || data.totalAmount || rev?.totalAmount || rawLumpSum || 0);
   const finalDisplayAmount = (isLumpSum && rawLumpSum != null) ? rawLumpSum : grandTotal;
-  const advanceRequired = data.advanceRequired ? Number(data.advanceRequired) : Math.round(finalDisplayAmount * 0.5);
+  const rawAdvance = data.advanceRequired ?? (rev as any)?.advanceRequired;
+  const advanceRequired = rawAdvance != null ? Number(rawAdvance) : Math.round(finalDisplayAmount * 0.5);
 
-  // 8. Showcase: Portfolio, Promo Video, Why Choose Us
+  // 8. Showcase: Portfolio, Promo Video, Commitment & Craft Tenets
   const portfolioUrls: string[] = Array.isArray(data.portfolioUrls) && data.portfolioUrls.length > 0
     ? data.portfolioUrls
     : (Array.isArray(tenant?.defaultPortfolioUrls) ? tenant.defaultPortfolioUrls : []);
@@ -206,16 +211,14 @@ export function PremiumQuotationDocument({
   const promoVideoUrl: string | null = data.promoVideoUrl || tenant?.defaultPromoVideoUrl || null;
   const videoPlayer = resolveVideoPlayer(promoVideoUrl);
 
-  const defaultTenets = [
-    'Cinematic Master Craft: Filmed on Sony FX3 & A7IV cinema cameras with prime G-Master optics.',
-    'Fine-Art Retouching: Color-calibrated laboratory printing with lifetime archival binding.',
-    'Express Highlight Reel: 48-hour social teaser delivered to relive the magic instantly.',
-    'Unobtrusive Documentary: Candid storytelling that preserves genuine emotions without interrupting your moments.',
-  ];
-
-  const whyChooseUs: string[] = Array.isArray(data.whyChooseUs) && data.whyChooseUs.length > 0
-    ? data.whyChooseUs
-    : (Array.isArray(tenant?.whyChooseUs) && tenant.whyChooseUs.length > 0 ? tenant.whyChooseUs : defaultTenets);
+  const showCommitmentTenets = data.showCommitmentTenets !== false && (rev as any)?.showCommitmentTenets !== false;
+  const commitmentTenets: CommitmentTenet[] = showCommitmentTenets
+    ? resolveCommitmentTenets({
+        quotationTenets: data.commitmentTenets ?? (rev as any)?.commitmentTenets,
+        tenantTenets: tenant?.commitmentTenets,
+        legacyWhyChooseUs: data.whyChooseUs && data.whyChooseUs.length > 0 ? data.whyChooseUs : tenant?.whyChooseUs,
+      })
+    : [];
 
   // 9. Banking & Terms
   const rawBank = tenant?.bankDetails || settings?.bankDetails;
@@ -540,8 +543,8 @@ export function PremiumQuotationDocument({
           </div>
         )}
 
-        {/* Why Choose Us ("The Mind Game" / Brand Tenets) */}
-        {whyChooseUs.length > 0 && (
+        {/* Commitment & Craft Tenets */}
+        {showCommitmentTenets && commitmentTenets.length > 0 && (
           <div className="my-8 p-6 bg-slate-50/90 rounded-2xl border border-slate-200/80">
             <div className="flex items-center gap-2 mb-4">
               <Award className="w-4 h-4 text-amber-600" />
@@ -550,12 +553,15 @@ export function PremiumQuotationDocument({
               </h3>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {whyChooseUs.map((tenet, idx) => (
+              {commitmentTenets.map((tenet, idx) => (
                 <div key={idx} className="flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed">
                   <div className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   </div>
-                  <span>{tenet}</span>
+                  <span>
+                    <strong className="font-semibold text-slate-900">{tenet.title}</strong>
+                    {tenet.description ? `: ${tenet.description}` : ''}
+                  </span>
                 </div>
               ))}
             </div>

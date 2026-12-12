@@ -98,7 +98,7 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
   const grandTotal = (isLumpSum && (quotation as any)?.lumpSumAmount != null)
     ? Number((quotation as any).lumpSumAmount)
     : Number(quotation.grandTotal ?? quotation.totalAmount ?? 0);
-  const advanceRequired = quotation.advanceRequired
+  const advanceRequired = quotation.advanceRequired != null
     ? Number(quotation.advanceRequired)
     : Math.round(grandTotal * 0.5);
 

@@ -66,6 +66,8 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
   const totalDiscount = Number(data.totalDiscount ?? latestRev?.discountAmount ?? 0);
   const totalTax = Number(data.totalTax ?? latestRev?.taxAmount ?? 0);
   const grandTotal = Number(data.grandTotal ?? latestRev?.grandTotal ?? data.totalAmount ?? 0);
+  const rawAdvance = data.advanceRequired ?? latestRev?.advanceRequired;
+  const advanceRequired = rawAdvance != null ? Number(rawAdvance) : Math.round(grandTotal * 0.5);
 
   const issueDate = data.createdAt ? new Date(data.createdAt) : new Date();
   const validUntil = data.validUntil || data.expiryDate ? new Date(data.validUntil || data.expiryDate) : null;
@@ -94,6 +96,9 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
         revisionComment: rejectionReason,
         pricingMode: (data.pricingMode || latestRev?.pricingMode || 'ITEMIZED') as any,
         lumpSumAmount: data.lumpSumAmount != null ? Number(data.lumpSumAmount) : (latestRev?.lumpSumAmount != null ? Number(latestRev.lumpSumAmount) : undefined),
+        advanceRequired,
+        commitmentTenets: data.commitmentTenets ?? latestRev?.commitmentTenets ?? undefined,
+        showCommitmentTenets: data.showCommitmentTenets ?? latestRev?.showCommitmentTenets ?? true,
         subjects: (data.subjects || []).map((s: any) => ({
           id: s.id,
           role: s.role || 'Bride',
@@ -396,6 +401,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
           <EntitySummary
             items={[
               { id: 'total', title: 'Grand Total', value: formatMoney(grandTotal, 'INR') },
+              { id: 'advance', title: 'Advance Deposit', value: formatMoney(advanceRequired, 'INR') },
               { id: 'valid', title: 'Valid Until', value: validUntil ? formatDate(validUntil, 'dd/MM/yyyy') : 'No Expiry' },
               { id: 'version', title: 'Revision', value: `Rev #${version}` },
               { id: 'customer', title: 'Customer', value: customerName },
@@ -714,6 +720,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
           grandTotal,
           totalAmount: grandTotal,
           subtotal,
+          advanceRequired,
           customerName,
           clientName: customerName,
           customerPhone,

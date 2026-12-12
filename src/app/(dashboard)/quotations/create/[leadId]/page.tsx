@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 import { LeadService } from '@/services/lead.service';
 import { PackageService } from '@/services/package.service';
 import { buildContextAndAuthorize } from '@/lib/application/utils/context';
+import { prisma } from '@/lib/prisma';
+import { resolveCommitmentTenets } from '@/constants/commitment-tenets.constants';
 import { QuotationCreateForm } from './quotation-create-form';
 
 export const dynamic = 'force-dynamic';
@@ -30,6 +32,16 @@ export default async function QuotationCreateByLeadPage(props: { params: Promise
     packages = [];
   }
 
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: ctx.tenantId },
+    select: { commitmentTenets: true, whyChooseUs: true },
+  }).catch(() => null);
+
+  const defaultCommitmentTenets = resolveCommitmentTenets({
+    tenantTenets: tenant?.commitmentTenets,
+    legacyWhyChooseUs: tenant?.whyChooseUs,
+  });
+
   return (
     <div className="container max-w-7xl py-8 px-4 sm:px-6">
       <QuotationCreateForm
@@ -46,6 +58,7 @@ export default async function QuotationCreateByLeadPage(props: { params: Promise
           budgetRange: (lead as any).budgetRange || null,
         }}
         packages={packages}
+        defaultCommitmentTenets={defaultCommitmentTenets}
       />
     </div>
   );

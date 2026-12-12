@@ -41,6 +41,7 @@ export interface ConfirmBookingModalProps {
     grandTotal?: number;
     totalAmount?: number;
     subtotal?: number;
+    advanceRequired?: number | null;
     customerName?: string;
     clientName?: string;
     customerPhone?: string;
@@ -77,6 +78,9 @@ export function ConfirmBookingModal({
   const grandTotal = Number(
     quotation.grandTotal ?? quotation.totalAmount ?? quotation.subtotal ?? 0
   );
+  const advanceRequired = quotation.advanceRequired != null
+    ? Number(quotation.advanceRequired)
+    : Math.round(grandTotal * 0.5);
 
   const functionCount = quotation.functions?.length || 0;
   const functionsLabel =
@@ -180,13 +184,21 @@ export function ConfirmBookingModal({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 pt-0.5">
+                  <div className="grid grid-cols-3 gap-3 pt-0.5">
                     <div>
                       <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
                         Grand Total
                       </p>
                       <p className="text-lg font-bold text-foreground tracking-tight mt-0.5">
                         {formatMoney(grandTotal, 'INR')}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                        Advance Required
+                      </p>
+                      <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 tracking-tight mt-0.5">
+                        {formatMoney(advanceRequired, 'INR')}
                       </p>
                     </div>
                     <div>

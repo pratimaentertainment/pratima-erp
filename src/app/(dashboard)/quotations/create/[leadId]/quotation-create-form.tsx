@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { QuotationForm } from '@/features/quotations/components/QuotationForm';
+import type { CommitmentTenet } from '@/constants/commitment-tenets.constants';
 
 export interface PackageOption {
   id: string;
@@ -27,10 +28,11 @@ export interface LeadSummary {
 export interface QuotationCreateFormProps {
   lead: LeadSummary;
   packages?: PackageOption[];
+  defaultCommitmentTenets?: CommitmentTenet[];
   onSuccess?: (quotation: any) => void;
 }
 
-export function QuotationCreateForm({ lead, packages = [], onSuccess }: QuotationCreateFormProps) {
+export function QuotationCreateForm({ lead, packages = [], defaultCommitmentTenets, onSuccess }: QuotationCreateFormProps) {
   return (
     <QuotationForm
       lead={{
@@ -46,6 +48,7 @@ export function QuotationCreateForm({ lead, packages = [], onSuccess }: Quotatio
         budgetRange: lead.budgetRange,
       }}
       packages={packages}
+      defaultCommitmentTenets={defaultCommitmentTenets}
       onSuccess={onSuccess}
     />
   );

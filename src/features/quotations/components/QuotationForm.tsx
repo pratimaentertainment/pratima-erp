@@ -26,12 +26,18 @@ import {
   Clock,
   PackageCheck,
   CheckCircle2,
-  ShieldCheck
+  ShieldCheck,
+  Award,
+  RotateCcw
 } from 'lucide-react';
 
 import { quotationFormSchema, type QuotationFormValues } from '@/validations/quotation.schema';
 import { createQuotationAction, createRevisionAction, updateRevisionDraftAction } from '@/actions/quotation.actions';
 import { formatMoney } from '@/lib/currency';
+import {
+  DEFAULT_COMMITMENT_TENETS,
+  type CommitmentTenet,
+} from '@/constants/commitment-tenets.constants';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,6 +46,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   Accordion,
@@ -78,6 +85,7 @@ export interface QuotationFormProps {
   }>;
   initialValues?: Partial<QuotationFormValues>;
   packages?: any[];
+  defaultCommitmentTenets?: CommitmentTenet[];
   onSuccess?: (quotation: any) => void;
   quotationId?: string;
   revisionId?: string;
@@ -90,6 +98,7 @@ export function QuotationForm({
   leads = [],
   initialValues,
   packages = [],
+  defaultCommitmentTenets,
   onSuccess,
   quotationId,
   revisionId,
@@ -160,7 +169,13 @@ export function QuotationForm({
       discountType: initialValues?.discountType || 'NONE',
       discountValue: initialValues?.discountValue || 0,
       taxRate: initialValues?.taxRate ?? 18,
-      advanceRequired: initialValues?.advanceRequired ?? 20000,
+      advanceRequired: initialValues?.advanceRequired !== undefined ? initialValues.advanceRequired : 20000,
+      commitmentTenets: initialValues?.commitmentTenets?.length
+        ? initialValues.commitmentTenets
+        : (defaultCommitmentTenets?.length
+          ? defaultCommitmentTenets.map((t) => ({ ...t }))
+          : DEFAULT_COMMITMENT_TENETS.map((t) => ({ ...t }))),
+      showCommitmentTenets: initialValues?.showCommitmentTenets ?? true,
       notes: initialValues?.notes || (lead ? `Prepared specifically for ${lead.customerName} (${lead.leadCode}).` : ''),
       termsAndConditions: initialValues?.termsAndConditions || (initialValues as Record<string, unknown>)?.terms as string || '',
     },
@@ -171,6 +186,9 @@ export function QuotationForm({
       form.reset({
         ...form.getValues(),
         ...initialValues,
+        advanceRequired: initialValues.advanceRequired !== undefined ? initialValues.advanceRequired : form.getValues().advanceRequired,
+        commitmentTenets: initialValues.commitmentTenets?.length ? initialValues.commitmentTenets : form.getValues().commitmentTenets,
+        showCommitmentTenets: initialValues.showCommitmentTenets !== undefined ? initialValues.showCommitmentTenets : form.getValues().showCommitmentTenets,
         notes: initialValues.notes !== undefined ? initialValues.notes : form.getValues().notes,
         termsAndConditions: initialValues.termsAndConditions || (initialValues as Record<string, unknown>)?.terms as string || form.getValues().termsAndConditions,
         subjects: initialValues.subjects?.length ? initialValues.subjects : form.getValues().subjects,
@@ -236,6 +254,18 @@ export function QuotationForm({
     control: form.control,
     name: 'deliverables',
   });
+
+  const {
+    fields: tenetFields,
+    append: appendTenet,
+    remove: removeTenet,
+    replace: replaceTenets,
+  } = useFieldArray({
+    control: form.control,
+    name: 'commitmentTenets',
+  });
+
+  const watchedShowTenets = useWatch({ control: form.control, name: 'showCommitmentTenets' }) ?? true;
 
   // Watch form values for live calculations and mapping
   const watchedItems = useWatch({ control: form.control, name: 'items' }) || [];
@@ -363,6 +393,21 @@ export function QuotationForm({
         ? Number(values.lumpSumAmount)
         : null;
 
+      const cleanAdvanceRequired =
+        values.advanceRequired !== undefined &&
+        values.advanceRequired !== null &&
+        String(values.advanceRequired) !== '' &&
+        !isNaN(Number(values.advanceRequired))
+          ? Number(values.advanceRequired)
+          : null;
+
+      const cleanTenets = (values.commitmentTenets || [])
+        .filter((t) => t.title && t.title.trim().length > 0)
+        .map((t) => ({
+          title: t.title.trim(),
+          description: (t.description || '').trim(),
+        }));
+
       // 1. Handle Edit Draft Revision
       if ((mode === 'edit' || revisionId) && revisionId) {
         const updatePayload = {
@@ -375,6 +420,9 @@ export function QuotationForm({
           validUntil: values.validUntil ? new Date(values.validUntil) : undefined,
           pricingMode: values.pricingMode || 'ITEMIZED',
           lumpSumAmount: lumpSumVal,
+          advanceRequired: cleanAdvanceRequired,
+          commitmentTenets: cleanTenets,
+          showCommitmentTenets: values.showCommitmentTenets ?? true,
           subjects: cleanSubjects,
           functions: cleanFunctions,
           deliverables: cleanDeliverables,
@@ -426,6 +474,9 @@ export function QuotationForm({
           termsAndConditions: values.termsAndConditions || '',
           pricingMode: values.pricingMode || 'ITEMIZED',
           lumpSumAmount: lumpSumVal,
+          advanceRequired: cleanAdvanceRequired,
+          commitmentTenets: cleanTenets,
+          showCommitmentTenets: values.showCommitmentTenets ?? true,
           subjects: cleanSubjects,
           functions: cleanFunctions,
           deliverables: cleanDeliverables,
@@ -486,6 +537,9 @@ export function QuotationForm({
         customerEmail: lead?.customerEmail || values.customerEmail,
         pricingMode: values.pricingMode || 'ITEMIZED',
         lumpSumAmount: lumpSumVal,
+        advanceRequired: cleanAdvanceRequired,
+        commitmentTenets: cleanTenets,
+        showCommitmentTenets: values.showCommitmentTenets ?? true,
         subjects: cleanSubjects,
         functions: cleanFunctions,
         deliverables: cleanDeliverables,
@@ -1616,6 +1670,117 @@ export function QuotationForm({
               />
             </CardContent>
           </Card>
+
+          {/* Commitment & Craft Tenets (Collapsible & Editable per Quotation) */}
+          <Accordion type="single" collapsible className="w-full">
+            <AccordionItem value="commitment-tenets" className="border rounded-xl bg-card px-5 shadow-2xs">
+              <div className="flex items-center justify-between gap-3 py-1">
+                <AccordionTrigger className="hover:no-underline py-3.5 flex-1">
+                  <div className="flex items-center gap-2.5 text-left">
+                    <Award className="w-4 h-4 text-amber-500 shrink-0" />
+                    <div>
+                      <div className="text-sm font-semibold text-foreground flex items-center gap-2">
+                        <span>Commitment &amp; Craft Tenets</span>
+                        <Badge
+                          variant={watchedShowTenets ? 'default' : 'secondary'}
+                          className="text-[10px] font-medium h-5"
+                        >
+                          {watchedShowTenets ? `${tenetFields.length} Shown` : 'Hidden'}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] font-normal text-muted-foreground">
+                        Customize studio promises on this quotation or toggle visibility
+                      </p>
+                    </div>
+                  </div>
+                </AccordionTrigger>
+                <div className="flex items-center gap-2 shrink-0 pl-2 border-l border-border/60">
+                  <span className="text-[11px] text-muted-foreground hidden sm:inline">Show</span>
+                  <Switch
+                    checked={Boolean(watchedShowTenets)}
+                    onCheckedChange={(checked) => form.setValue('showCommitmentTenets', checked, { shouldDirty: true })}
+                    aria-label="Show commitment tenets on proposal"
+                  />
+                </div>
+              </div>
+              <AccordionContent className="pt-2 pb-5 space-y-3">
+                {!watchedShowTenets && (
+                  <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+                    Hidden for this quotation — Commitment &amp; Craft Tenets will not appear on the client proposal.
+                  </p>
+                )}
+
+                <div className="space-y-2.5">
+                  {tenetFields.map((field, index) => (
+                    <div
+                      key={field.id}
+                      className="p-3 rounded-xl border border-border/70 bg-muted/20 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start"
+                    >
+                      <div className="sm:col-span-4 space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Title *</Label>
+                        <Input
+                          {...form.register(`commitmentTenets.${index}.title` as const)}
+                          placeholder="e.g. Cinematic Master Craft"
+                          className="h-8 text-xs bg-background"
+                        />
+                      </div>
+                      <div className="sm:col-span-7 space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Description</Label>
+                        <Input
+                          {...form.register(`commitmentTenets.${index}.description` as const)}
+                          placeholder="e.g. Filmed on Sony FX3 & A7IV..."
+                          className="h-8 text-xs bg-background"
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex sm:justify-end sm:pt-5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeTenet(index)}
+                          className="h-8 px-2 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
+                          title="Remove tenet"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => appendTenet({ title: '', description: '' })}
+                    disabled={tenetFields.length >= 10}
+                    className="h-8 text-xs border-dashed"
+                  >
+                    <Plus className="w-3.5 h-3.5 mr-1" />
+                    Add Tenet
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const fallback = (defaultCommitmentTenets && defaultCommitmentTenets.length > 0
+                        ? defaultCommitmentTenets
+                        : DEFAULT_COMMITMENT_TENETS
+                      ).map((t) => ({ ...t }));
+                      replaceTenets(fallback);
+                      toast.success('Reset tenets to studio defaults');
+                    }}
+                    className="h-8 text-xs text-muted-foreground"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                    Reset to Studio Defaults
+                  </Button>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
         </div>
 
         {/* Right Sidebar: Summary & Commercial Calculation */}
@@ -1673,17 +1838,33 @@ export function QuotationForm({
                   </div>
 
                   {/* Advance Deposit */}
-                  <div className="space-y-2 pt-2 border-t">
+                  <div className="space-y-1.5 pt-2 border-t">
                     <Label htmlFor="advLumpSum" className="text-xs text-muted-foreground">
                       Advance Deposit Required (₹)
                     </Label>
-                    <Input
-                      id="advLumpSum"
-                      type="number"
-                      min="0"
-                      {...form.register('advanceRequired')}
-                      className="h-8 text-xs font-mono"
+                    <Controller
+                      control={form.control}
+                      name="advanceRequired"
+                      render={({ field }) => (
+                        <Input
+                          id="advLumpSum"
+                          type="number"
+                          min="0"
+                          step="100"
+                          placeholder="50% of total if left blank"
+                          value={field.value ?? ''}
+                          onChange={(e) =>
+                            field.onChange(
+                              e.target.value === '' ? null : Number(e.target.value)
+                            )
+                          }
+                          className="h-8 text-xs font-mono"
+                        />
+                      )}
                     />
+                    <p className="text-[10px] text-muted-foreground">
+                      Exact booking deposit shown to client (0 allowed; clear for 50% default).
+                    </p>
                   </div>
 
                   {/* Grand Total */}
@@ -1776,17 +1957,33 @@ export function QuotationForm({
                   </div>
 
                   {/* Advance Deposit */}
-                  <div className="space-y-2 pt-2 border-t">
+                  <div className="space-y-1.5 pt-2 border-t">
                     <Label htmlFor="adv" className="text-xs text-muted-foreground">
                       Advance Deposit Required (₹)
                     </Label>
-                    <Input
-                      id="adv"
-                      type="number"
-                      min="0"
-                      {...form.register('advanceRequired')}
-                      className="h-8 text-xs font-mono"
+                    <Controller
+                      control={form.control}
+                      name="advanceRequired"
+                      render={({ field }) => (
+                        <Input
+                          id="adv"
+                          type="number"
+                          min="0"
+                          step="100"
+                          placeholder="50% of total if left blank"
+                          value={field.value ?? ''}
+                          onChange={(e) =>
+                            field.onChange(
+                              e.target.value === '' ? null : Number(e.target.value)
+                            )
+                          }
+                          className="h-8 text-xs font-mono"
+                        />
+                      )}
                     />
+                    <p className="text-[10px] text-muted-foreground">
+                      Exact booking deposit shown to client (0 allowed; clear for 50% default).
+                    </p>
                   </div>
 
                   {/* Grand Total */}

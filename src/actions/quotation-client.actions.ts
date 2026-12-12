@@ -11,6 +11,7 @@ import type { ActionResponse } from '@/actions/action-response';
 import type { QuotationDetailDto } from '@/services/quotation/quotation.types';
 import { InvoiceService } from '@/services/finance/invoice.service';
 import { QuotationHandoffService } from '@/services/booking/quotation-handoff.service';
+import { normalizeCommitmentTenets } from '@/constants/commitment-tenets.constants';
 
 export interface QuotationAcceptanceInput {
   clientSignature?: string;
@@ -115,6 +116,8 @@ export async function getPublicQuotation(id: string): Promise<ActionResponse<Quo
       clientIpAddress: dto.clientIpAddress,
       acceptanceTerms: dto.acceptanceTerms,
       advanceRequired: dto.advanceRequired,
+      commitmentTenets: dto.commitmentTenets ?? null,
+      showCommitmentTenets: dto.showCommitmentTenets ?? true,
       tenant: tenantRaw ? {
         id: tenantRaw.id,
         name: tenantRaw.name,
@@ -137,6 +140,7 @@ export async function getPublicQuotation(id: string): Promise<ActionResponse<Quo
         defaultPortfolioUrls,
         defaultPromoVideoUrl: defaultPromo || null,
         whyChooseUs,
+        commitmentTenets: tenantRaw.commitmentTenets != null ? normalizeCommitmentTenets(tenantRaw.commitmentTenets) : null,
       } : null,
       branch: branchRaw ? {
         id: branchRaw.id,

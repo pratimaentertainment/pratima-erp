@@ -11,9 +11,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from '@/components/ui/form';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import { Star, Sparkles, Building2, Film, Plus, Trash2, Video, Play } from 'lucide-react';
+import { Star, Sparkles, Building2, Film, Plus, Trash2, Video, Play, Award, RotateCcw } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TenantGmbConnector } from '@/components/forms/tenant-gmb-connector';
+import {
+  CommitmentTenet,
+  DEFAULT_COMMITMENT_TENETS,
+  resolveCommitmentTenets,
+} from '@/constants/commitment-tenets.constants';
 
 export function TenantForm({ initialData }: { initialData: any }) {
   const [loading, setLoading] = useState(false);
@@ -43,6 +48,10 @@ export function TenantForm({ initialData }: { initialData: any }) {
       gmbPlaceId: initialData?.gmbPlaceId || '',
       defaultPromoVideoUrl: initialData?.defaultPromoVideoUrl || '',
       storefrontMedia: initialData?.storefrontMedia || { videos: [], featuredPhotos: [] },
+      commitmentTenets: resolveCommitmentTenets({
+        tenantTenets: initialData?.commitmentTenets,
+        legacyWhyChooseUs: initialData?.whyChooseUs,
+      }),
       isActive: initialData?.isActive ?? true,
     },
   });
@@ -61,6 +70,42 @@ export function TenantForm({ initialData }: { initialData: any }) {
 
   const storefrontMedia = form.watch('storefrontMedia') || { videos: [], featuredPhotos: [] };
   const videos: Array<{ id: string; title: string; url: string; category: string }> = storefrontMedia.videos || [];
+  const commitmentTenets: CommitmentTenet[] = form.watch('commitmentTenets') || [];
+
+  const handleAddTenet = () => {
+    if (commitmentTenets.length >= 10) {
+      toast.error('You can add up to 10 commitment tenets.');
+      return;
+    }
+    form.setValue(
+      'commitmentTenets',
+      [...commitmentTenets, { title: '', description: '' }],
+      { shouldDirty: true }
+    );
+  };
+
+  const handleRemoveTenet = (index: number) => {
+    form.setValue(
+      'commitmentTenets',
+      commitmentTenets.filter((_, idx) => idx !== index),
+      { shouldDirty: true }
+    );
+  };
+
+  const handleUpdateTenet = (index: number, field: keyof CommitmentTenet, value: string) => {
+    const next = [...commitmentTenets];
+    next[index] = { ...next[index], [field]: value };
+    form.setValue('commitmentTenets', next, { shouldDirty: true });
+  };
+
+  const handleResetTenets = () => {
+    form.setValue(
+      'commitmentTenets',
+      DEFAULT_COMMITMENT_TENETS.map((t) => ({ ...t })),
+      { shouldDirty: true }
+    );
+    toast.success('Reset commitment tenets to default studio values (click Save to persist)');
+  };
 
   const handleAddVideo = () => {
     if (videos.length >= 6) {
@@ -481,6 +526,100 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 </p>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-xl font-bold flex items-center gap-2">
+                  <Award className="w-5 h-5 text-amber-500" />
+                  <span>Commitment &amp; Craft Tenets</span>
+                </CardTitle>
+                <CardDescription>
+                  Default studio promises displayed on client quotations &amp; proposals (can also be customized per quotation).
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetTenets}
+                  className="h-8 text-xs gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Defaults</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAddTenet}
+                  disabled={commitmentTenets.length >= 10}
+                  className="h-8 text-xs gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Tenet</span>
+                </Button>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {commitmentTenets.length === 0 ? (
+              <div className="p-6 rounded-xl border border-dashed border-border/80 text-center space-y-2 bg-muted/20">
+                <Award className="w-7 h-7 text-muted-foreground/60 mx-auto" />
+                <p className="text-xs font-medium text-foreground">No default commitment tenets configured</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Click &quot;Add Tenet&quot; or &quot;Reset Defaults&quot; to customize your studio craft pillars.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {commitmentTenets.map((tenet, index) => (
+                  <div
+                    key={`tenet-${index}`}
+                    className="p-3 rounded-xl border border-border/70 bg-card/60 grid grid-cols-1 sm:grid-cols-12 gap-3 items-start"
+                  >
+                    <div className="sm:col-span-4 space-y-1">
+                      <label className="text-[11px] font-medium text-muted-foreground">
+                        Title #{index + 1} *
+                      </label>
+                      <Input
+                        value={tenet.title}
+                        onChange={(e) => handleUpdateTenet(index, 'title', e.target.value)}
+                        placeholder="e.g. Cinematic Master Craft"
+                        className="text-xs h-8"
+                      />
+                    </div>
+                    <div className="sm:col-span-7 space-y-1">
+                      <label className="text-[11px] font-medium text-muted-foreground">
+                        Description
+                      </label>
+                      <Input
+                        value={tenet.description}
+                        onChange={(e) => handleUpdateTenet(index, 'description', e.target.value)}
+                        placeholder="e.g. Filmed on Sony FX3 & A7IV cinema cameras..."
+                        className="text-xs h-8"
+                      />
+                    </div>
+                    <div className="sm:col-span-1 flex sm:justify-end sm:pt-5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemoveTenet(index)}
+                        className="h-8 px-2 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
+                        title="Remove tenet"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
 

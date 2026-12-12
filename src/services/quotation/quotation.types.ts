@@ -1,5 +1,6 @@
 import { Prisma, DiscountType, LineItemType } from '@prisma/client';
 import { ServiceQuotationStatus } from './quotation.constants';
+import type { CommitmentTenet } from '@/constants/commitment-tenets.constants';
 
 type Decimal = Prisma.Decimal;
 
@@ -80,6 +81,9 @@ export interface CreateQuotationDto {
   }>;
   pricingMode?: 'ITEMIZED' | 'LUMP_SUM';
   lumpSumAmount?: number | Decimal | null;
+  advanceRequired?: number | Decimal | null;
+  commitmentTenets?: CommitmentTenet[] | null;
+  showCommitmentTenets?: boolean;
   items: QuotationItemInput[];
   discount?: QuotationDiscountInput;
 }
@@ -92,6 +96,9 @@ export interface CreateRevisionDto {
   termsAndConditions?: string | null;
   pricingMode?: 'ITEMIZED' | 'LUMP_SUM';
   lumpSumAmount?: number | Decimal | null;
+  advanceRequired?: number | Decimal | null;
+  commitmentTenets?: CommitmentTenet[] | null;
+  showCommitmentTenets?: boolean;
   subjects?: Array<{
     id?: string;
     role?: string;
@@ -127,6 +134,9 @@ export interface UpdateRevisionDto {
   validUntil?: Date;
   pricingMode?: 'ITEMIZED' | 'LUMP_SUM';
   lumpSumAmount?: number | Decimal | null;
+  advanceRequired?: number | Decimal | null;
+  commitmentTenets?: CommitmentTenet[] | null;
+  showCommitmentTenets?: boolean;
   subjects?: Array<{
     id?: string;
     role?: string;
@@ -205,6 +215,9 @@ export interface QuotationRevisionDto {
   roundOff: number;
   totalAmount: number;
   grandTotal: number;
+  advanceRequired?: number | null;
+  commitmentTenets?: CommitmentTenet[] | null;
+  showCommitmentTenets?: boolean;
   createdAt: Date;
   items: QuotationRevisionItemDto[];
   clientSignature?: string | null;
@@ -222,6 +235,9 @@ export interface QuotationDto {
   status: ServiceQuotationStatus;
   pricingMode?: 'ITEMIZED' | 'LUMP_SUM';
   lumpSumAmount?: number | null;
+  advanceRequired?: number | null;
+  commitmentTenets?: CommitmentTenet[] | null;
+  showCommitmentTenets?: boolean;
   validUntil?: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -261,6 +277,8 @@ export interface QuotationDetailDto extends QuotationDto {
   portfolioUrls?: string[];
   promoVideoUrl?: string | null;
   whyChooseUs?: string[];
+  commitmentTenets?: CommitmentTenet[] | null;
+  showCommitmentTenets?: boolean;
   tenant?: {
     id: string;
     name: string;
@@ -276,6 +294,7 @@ export interface QuotationDetailDto extends QuotationDto {
     defaultPortfolioUrls?: string[];
     defaultPromoVideoUrl?: string | null;
     whyChooseUs?: string[];
+    commitmentTenets?: CommitmentTenet[] | null;
   } | null;
   branch?: {
     id: string;

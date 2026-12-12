@@ -26,6 +26,19 @@ const normalizeDiscountType = (type?: string | null): DiscountType => {
   return 'NONE';
 };
 
+const resolveAdvanceRequired = (
+  input: unknown,
+  totalAmount: Prisma.Decimal | number
+): Prisma.Decimal => {
+  if (input !== undefined && input !== null && input !== '') {
+    const numeric = Number(input);
+    if (!isNaN(numeric) && numeric >= 0) {
+      return new Prisma.Decimal(numeric);
+    }
+  }
+  return new Prisma.Decimal(Math.round(Number(totalAmount) * 0.5));
+};
+
 export class QuotationService {
   /**
    * Resolves quotation terms from explicit input, DocumentTemplate (type: QUOTATION_TERMS), or studio defaults.
@@ -79,7 +92,7 @@ export class QuotationService {
     data: CreateQuotationDto
   ): Promise<QuotationDetailDto> {
     // 1. Validate Lead
-    let lead = await LeadRepository.findById(ctx.tenantId, data.leadId);
+    const lead = await LeadRepository.findById(ctx.tenantId, data.leadId);
     if (!lead) {
       throw new QuotationNotFoundError(`Lead ${data.leadId} not found`);
     }
@@ -182,12 +195,20 @@ export class QuotationService {
     const validUntilDate = parseValidDate(data.validUntil);
     const finalTerms = await QuotationService.resolveQuotationTerms(ctx.tenantId, data.terms || data.termsAndConditions);
     const specialNotes = (data.notes && data.notes.trim().length > 0) ? data.notes.trim() : null;
+    const resolvedAdvanceRequired = resolveAdvanceRequired(data.advanceRequired, finalGrandTotal);
+    const resolvedTenets = Array.isArray(data.commitmentTenets) && data.commitmentTenets.length > 0
+      ? (data.commitmentTenets as unknown as Prisma.InputJsonValue)
+      : undefined;
+    const resolvedShowTenets = data.showCommitmentTenets ?? true;
 
     const createdQuotationId = await prisma.$transaction(async (tx) => {
       // Create the root quotation
       const quotation = await QuotationRepository.createQuotation(tx, {
         lead: { connect: { id: data.leadId } },
         totalAmount: finalGrandTotal,
+        advanceRequired: resolvedAdvanceRequired,
+        ...(resolvedTenets !== undefined ? { commitmentTenets: resolvedTenets } : {}),
+        showCommitmentTenets: resolvedShowTenets,
         pricingMode: isLumpSum ? 'LUMP_SUM' : 'ITEMIZED',
         lumpSumAmount: lumpSumDecimal,
         status: 'DRAFT',
@@ -285,6 +306,9 @@ export class QuotationService {
         roundOff: pricingResult.roundOff,
         totalAmount: finalGrandTotal,
         grandTotal: finalGrandTotal,
+        advanceRequired: resolvedAdvanceRequired,
+        ...(resolvedTenets !== undefined ? { commitmentTenets: resolvedTenets } : {}),
+        showCommitmentTenets: resolvedShowTenets,
         items: {
           create: data.items.map((item, index) => {
             const pricingItem = pricingResult.items[index];
@@ -618,6 +642,24 @@ export class QuotationService {
       }
 
       // Create new immutable snapshot
+      const existingAdvance = latestRevision?.advanceRequired ?? (quotation as any).advanceRequired;
+      const resolvedRevisionAdvance = data.advanceRequired !== undefined
+        ? resolveAdvanceRequired(data.advanceRequired, finalGrandTotal)
+        : (existingAdvance != null
+          ? new Prisma.Decimal(Number(existingAdvance))
+          : resolveAdvanceRequired(undefined, finalGrandTotal));
+
+      const existingTenets = latestRevision?.commitmentTenets ?? (quotation as any).commitmentTenets ?? null;
+      const resolvedRevisionTenets = data.commitmentTenets !== undefined
+        ? (data.commitmentTenets && data.commitmentTenets.length > 0
+          ? (data.commitmentTenets as unknown as Prisma.InputJsonValue)
+          : Prisma.DbNull)
+        : (existingTenets != null ? (existingTenets as Prisma.InputJsonValue) : undefined);
+
+      const resolvedRevisionShowTenets = data.showCommitmentTenets !== undefined
+        ? data.showCommitmentTenets
+        : (latestRevision?.showCommitmentTenets ?? (quotation as any).showCommitmentTenets ?? true);
+
       const revision = await QuotationRepository.createRevision(tx, {
         tenant: { connect: { id: ctx.tenantId } },
         branch: { connect: { id: ctx.branchId } },
@@ -641,6 +683,9 @@ export class QuotationService {
         roundOff: pricingResult.roundOff,
         totalAmount: finalGrandTotal,
         grandTotal: finalGrandTotal,
+        advanceRequired: resolvedRevisionAdvance,
+        ...(resolvedRevisionTenets !== undefined ? { commitmentTenets: resolvedRevisionTenets } : {}),
+        showCommitmentTenets: resolvedRevisionShowTenets,
         items: {
           create: itemsToProcess.map((item, index) => {
             const pricingItem = pricingResult.items[index];
@@ -690,6 +735,9 @@ export class QuotationService {
 
       await QuotationRepository.updateQuotation(tx, quotation.id, {
         totalAmount: finalGrandTotal,
+        advanceRequired: resolvedRevisionAdvance,
+        ...(resolvedRevisionTenets !== undefined ? { commitmentTenets: resolvedRevisionTenets } : {}),
+        showCommitmentTenets: resolvedRevisionShowTenets,
         pricingMode: isLumpSum ? 'LUMP_SUM' : 'ITEMIZED',
         lumpSumAmount: isLumpSum && lumpSumNum != null ? new Prisma.Decimal(lumpSumNum) : null,
         status: 'DRAFT',
@@ -924,12 +972,25 @@ export class QuotationService {
         }
       }
 
+      const resolvedDraftAdvance = data.advanceRequired !== undefined
+        ? resolveAdvanceRequired(data.advanceRequired, finalGrandTotal)
+        : undefined;
+
+      const resolvedDraftTenets = data.commitmentTenets !== undefined
+        ? (data.commitmentTenets && data.commitmentTenets.length > 0
+          ? (data.commitmentTenets as unknown as Prisma.InputJsonValue)
+          : Prisma.DbNull)
+        : undefined;
+
       let updateData: Prisma.QuotationRevisionUpdateInput = {
         revisionReason: data.revisionReason !== undefined ? data.revisionReason : revision.revisionReason,
         revisionComment: specialNotes !== undefined ? specialNotes : revision.revisionComment,
         acceptanceTerms: finalTerms !== undefined ? finalTerms : revision.acceptanceTerms,
         pricingMode: isLumpSum ? 'LUMP_SUM' : 'ITEMIZED',
         lumpSumAmount: isLumpSum && lumpSumNum != null ? new Prisma.Decimal(lumpSumNum) : null,
+        ...(resolvedDraftAdvance !== undefined ? { advanceRequired: resolvedDraftAdvance } : {}),
+        ...(resolvedDraftTenets !== undefined ? { commitmentTenets: resolvedDraftTenets } : {}),
+        ...(data.showCommitmentTenets !== undefined ? { showCommitmentTenets: data.showCommitmentTenets } : {}),
       };
 
       if (pricingResult && itemsToProcess) {
@@ -997,6 +1058,9 @@ export class QuotationService {
         totalAmount: finalGrandTotal,
         pricingMode: isLumpSum ? 'LUMP_SUM' : 'ITEMIZED',
         lumpSumAmount: isLumpSum && lumpSumNum != null ? new Prisma.Decimal(lumpSumNum) : null,
+        ...(resolvedDraftAdvance !== undefined ? { advanceRequired: resolvedDraftAdvance } : {}),
+        ...(resolvedDraftTenets !== undefined ? { commitmentTenets: resolvedDraftTenets } : {}),
+        ...(data.showCommitmentTenets !== undefined ? { showCommitmentTenets: data.showCommitmentTenets } : {}),
       };
       if (data.validUntil !== undefined) {
         quotationUpdate.validUntil = data.validUntil;

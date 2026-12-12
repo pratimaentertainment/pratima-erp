@@ -12,13 +12,14 @@ export class TenantService {
         if (!oldTenant) throw new Error('Tenant not found');
 
         // Update tenant
-        const { bankDetails, storefrontMedia, ...rest } = data;
+        const { bankDetails, storefrontMedia, commitmentTenets, ...rest } = data;
         const newTenant = await tx.tenant.update({
           where: { id: tenantId },
           data: {
             ...rest,
             bankDetails: bankDetails !== undefined ? (bankDetails as any) : undefined,
             storefrontMedia: storefrontMedia !== undefined ? (storefrontMedia as any) : undefined,
+            commitmentTenets: commitmentTenets !== undefined ? (commitmentTenets as any) : undefined,
           },
         });
 

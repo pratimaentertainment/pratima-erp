@@ -4,6 +4,8 @@ import { QuotationForm } from '@/features/quotations/components/QuotationForm';
 import { LeadService } from '@/services/lead.service';
 import { PackageService } from '@/services/package.service';
 import { buildContextAndAuthorize } from '@/lib/application/utils/context';
+import { prisma } from '@/lib/prisma';
+import { resolveCommitmentTenets } from '@/constants/commitment-tenets.constants';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,10 +19,19 @@ export default async function QuotationCreatePage(props: {
 
   const ctx = await buildContextAndAuthorize();
 
-  const [leadsRaw, rawPackages] = await Promise.all([
+  const [leadsRaw, rawPackages, tenant] = await Promise.all([
     LeadService.findAll(ctx).catch(() => []),
     PackageService.findAll(ctx).catch(() => []),
+    prisma.tenant.findUnique({
+      where: { id: ctx.tenantId },
+      select: { commitmentTenets: true, whyChooseUs: true },
+    }).catch(() => null),
   ]);
+
+  const defaultCommitmentTenets = resolveCommitmentTenets({
+    tenantTenets: tenant?.commitmentTenets,
+    legacyWhyChooseUs: tenant?.whyChooseUs,
+  });
 
   const leads = (Array.isArray(leadsRaw) ? leadsRaw : []).map((l: any) => ({
     id: l.id,
@@ -48,7 +59,11 @@ export default async function QuotationCreatePage(props: {
 
   return (
     <div className="container max-w-7xl py-2 sm:py-4 px-1 sm:px-2">
-      <QuotationForm leads={leads} packages={packages} />
+      <QuotationForm
+        leads={leads}
+        packages={packages}
+        defaultCommitmentTenets={defaultCommitmentTenets}
+      />
     </div>
   );
 }

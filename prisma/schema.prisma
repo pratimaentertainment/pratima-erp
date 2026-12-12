@@ -436,6 +436,7 @@ model Tenant {
   defaultPortfolioUrls       String[]           @default([])
   defaultPromoVideoUrl       String?
   whyChooseUs                String[]           @default([])
+  commitmentTenets           Json?
   gmbPlaceId                 String?
   storefrontMedia            Json?
   isActive                   Boolean            @default(true)
@@ -1211,12 +1212,15 @@ model Quotation {
   leadId String @db.Uuid
   lead   Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
 
-  totalAmount   Decimal         @db.Decimal(10, 2)
-  status        QuotationStatus @default(DRAFT)
-  pricingMode   PricingMode     @default(ITEMIZED)
-  lumpSumAmount Decimal?        @db.Decimal(10, 2)
-  validUntil    DateTime?
-  documentUrl   String?
+  totalAmount          Decimal         @db.Decimal(10, 2)
+  advanceRequired      Decimal?        @db.Decimal(10, 2)
+  commitmentTenets     Json?
+  showCommitmentTenets Boolean         @default(true)
+  status               QuotationStatus @default(DRAFT)
+  pricingMode          PricingMode     @default(ITEMIZED)
+  lumpSumAmount        Decimal?        @db.Decimal(10, 2)
+  validUntil           DateTime?
+  documentUrl          String?
 
   clientSignature String?   @db.Text
   acceptedAt      DateTime?
@@ -1266,8 +1270,11 @@ model QuotationRevision {
   couponCode     String?
   taxAmount      Decimal         @db.Decimal(10, 2)
   roundOff       Decimal         @db.Decimal(10, 2)
-  totalAmount    Decimal         @db.Decimal(10, 2)
-  grandTotal     Decimal         @db.Decimal(10, 2)
+  totalAmount          Decimal         @db.Decimal(10, 2)
+  grandTotal           Decimal         @db.Decimal(10, 2)
+  advanceRequired      Decimal?        @db.Decimal(10, 2)
+  commitmentTenets     Json?
+  showCommitmentTenets Boolean         @default(true)
 
   clientSignature String?   @db.Text
   acceptedAt      DateTime?

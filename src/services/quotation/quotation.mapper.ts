@@ -16,6 +16,7 @@ import {
   Branch,
   ServiceComponent,
 } from '@prisma/client';
+import { normalizeCommitmentTenets } from '@/constants/commitment-tenets.constants';
 import {
   QuotationDto,
   QuotationDetailDto,
@@ -80,12 +81,16 @@ export class QuotationMapper {
    * Maps a base Quotation entity to QuotationDto
    */
   public static toQuotationDto(entity: Quotation): QuotationDto {
+    const rawTenets = (entity as any).commitmentTenets;
     return serializePrisma({
       id: entity.id,
       totalAmount: toNum(entity.totalAmount),
       status: entity.status as ServiceQuotationStatus,
       pricingMode: entity.pricingMode || 'ITEMIZED',
       lumpSumAmount: toNullableNum(entity.lumpSumAmount),
+      advanceRequired: toNullableNum((entity as any).advanceRequired),
+      commitmentTenets: rawTenets != null ? normalizeCommitmentTenets(rawTenets) : null,
+      showCommitmentTenets: (entity as any).showCommitmentTenets ?? true,
       validUntil: entity.validUntil,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
@@ -214,7 +219,11 @@ export class QuotationMapper {
     const clientIpAddress = entity.clientIpAddress || latestRevision?.clientIpAddress || null;
     const acceptanceTerms = entity.acceptanceTerms || latestRevision?.acceptanceTerms || null;
     const terms = acceptanceTerms;
-    const advanceRequired = Math.round(grandTotal * 0.5);
+    const rawAdvance = (rawLatestRev as any)?.advanceRequired ?? (entity as any).advanceRequired;
+    const advanceRequired = rawAdvance != null ? toNum(rawAdvance) : Math.round(grandTotal * 0.5);
+    const rawTenets = (rawLatestRev as any)?.commitmentTenets ?? (entity as any).commitmentTenets ?? null;
+    const commitmentTenets = rawTenets != null ? normalizeCommitmentTenets(rawTenets) : null;
+    const showCommitmentTenets = (rawLatestRev as any)?.showCommitmentTenets ?? (entity as any).showCommitmentTenets ?? true;
     const notes = latestRevision?.revisionComment || entity.lead?.notes || inquiry?.notes || null;
     
     return serializePrisma({
@@ -244,6 +253,8 @@ export class QuotationMapper {
       terms,
       termsAndConditions: terms,
       advanceRequired,
+      commitmentTenets,
+      showCommitmentTenets,
       subjects: entity.subjects || [],
       functions: entity.functions || [],
       deliverables: entity.deliverables || [],
@@ -254,7 +265,16 @@ export class QuotationMapper {
         : (entity.lead?.tenant?.defaultPortfolioUrls || []),
       promoVideoUrl: entity.customPromoVideoUrl || entity.lead?.tenant?.defaultPromoVideoUrl || null,
       whyChooseUs: entity.lead?.tenant?.whyChooseUs || [],
-      tenant: entity.lead?.tenant || rawLatestRev?.tenant || null,
+      tenant: (() => {
+        const rawTenant = entity.lead?.tenant || rawLatestRev?.tenant || null;
+        if (!rawTenant) return null;
+        return {
+          ...rawTenant,
+          commitmentTenets: (rawTenant as any).commitmentTenets != null
+            ? normalizeCommitmentTenets((rawTenant as any).commitmentTenets)
+            : null,
+        };
+      })(),
       branch: entity.lead?.branch || rawLatestRev?.branch || null,
       notes,
       lead: {
@@ -287,6 +307,7 @@ export class QuotationMapper {
    */
   public static toQuotationRevisionDto(entity: PrismaQuotationRevision): QuotationRevisionDto {
     const acceptanceTerms = entity.acceptanceTerms || null;
+    const rawTenets = (entity as any).commitmentTenets;
     return serializePrisma({
       id: entity.id,
       quotationId: entity.quotationId,
@@ -301,6 +322,9 @@ export class QuotationMapper {
       status: entity.status as ServiceQuotationStatus,
       pricingMode: entity.pricingMode || 'ITEMIZED',
       lumpSumAmount: toNullableNum(entity.lumpSumAmount),
+      advanceRequired: toNullableNum((entity as any).advanceRequired),
+      commitmentTenets: rawTenets != null ? normalizeCommitmentTenets(rawTenets) : null,
+      showCommitmentTenets: (entity as any).showCommitmentTenets ?? true,
       subtotal: toNum(entity.subtotal),
       discountType: entity.discountType,
       discountValue: toNullableNum(entity.discountValue),

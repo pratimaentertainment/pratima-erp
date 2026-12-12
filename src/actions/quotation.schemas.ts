@@ -46,6 +46,11 @@ export const QuotationDiscountSchema = z.object({
   couponCode: z.string().optional(),
 });
 
+export const CommitmentTenetSchema = z.object({
+  title: z.string().trim().min(1, 'Tenet title is required').max(120),
+  description: z.string().trim().max(400).default(''),
+});
+
 export const GetQuotationSchema = z.object({
   id: z.string().min(1, 'Invalid quotation ID'),
 });
@@ -76,6 +81,8 @@ export const CreateQuotationSchema = z.object({
   discountValue: z.number().min(0).optional(),
   taxRate: z.number().min(0).optional(),
   advanceRequired: z.number().min(0).optional().nullable(),
+  commitmentTenets: z.array(CommitmentTenetSchema).max(10).optional().nullable(),
+  showCommitmentTenets: z.boolean().optional().default(true),
   termsAndConditions: z.string().optional().nullable(),
   terms: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
@@ -94,6 +101,9 @@ export const UpdateRevisionDraftSchema = z.object({
   validUntil: z.coerce.date().optional(),
   pricingMode: z.enum(['ITEMIZED', 'LUMP_SUM']).optional(),
   lumpSumAmount: z.number().optional().nullable(),
+  advanceRequired: z.number().min(0).optional().nullable(),
+  commitmentTenets: z.array(CommitmentTenetSchema).max(10).optional().nullable(),
+  showCommitmentTenets: z.boolean().optional(),
   subjects: z.array(QuotationSubjectSchema).optional(),
   functions: z.array(QuotationFunctionSchema).optional(),
   deliverables: z.array(QuotationDeliverableSchema).optional(),
@@ -111,6 +121,9 @@ export const CreateRevisionSchema = z.object({
   termsAndConditions: z.string().optional().nullable(),
   pricingMode: z.enum(['ITEMIZED', 'LUMP_SUM']).optional(),
   lumpSumAmount: z.number().optional().nullable(),
+  advanceRequired: z.number().min(0).optional().nullable(),
+  commitmentTenets: z.array(CommitmentTenetSchema).max(10).optional().nullable(),
+  showCommitmentTenets: z.boolean().optional(),
   subjects: z.array(QuotationSubjectSchema).optional(),
   functions: z.array(QuotationFunctionSchema).optional(),
   deliverables: z.array(QuotationDeliverableSchema).optional(),

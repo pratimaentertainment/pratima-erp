@@ -4,6 +4,7 @@ import { QuotationForm } from '@/features/quotations/components/QuotationForm';
 import { getQuotationByIdAction } from '@/actions/quotation.actions';
 import { PackageService } from '@/services/package.service';
 import { buildContextAndAuthorize } from '@/lib/application/utils/context';
+import { resolveCommitmentTenets } from '@/constants/commitment-tenets.constants';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -40,6 +41,15 @@ export default async function QuotationEditPage(props: {
   const isDraft = latestRev?.status === 'DRAFT' || quotation.status === 'DRAFT';
   const mode = isDraft ? 'edit' : 'revise';
   const currentRevisionNumber = latestRev?.revisionNumber || quotation.version || 1;
+  const defaultCommitmentTenets = resolveCommitmentTenets({
+    tenantTenets: quotation.tenant?.commitmentTenets,
+    legacyWhyChooseUs: quotation.tenant?.whyChooseUs,
+  });
+  const initialTenets = resolveCommitmentTenets({
+    quotationTenets: latestRev?.commitmentTenets ?? quotation.commitmentTenets,
+    tenantTenets: quotation.tenant?.commitmentTenets,
+    legacyWhyChooseUs: quotation.tenant?.whyChooseUs,
+  });
 
   // Map existing quotation and revision items to form initial values
   const initialValues: any = {
@@ -94,6 +104,8 @@ export default async function QuotationEditPage(props: {
       ? Math.round((Number(latestRev.taxAmount) / Number(latestRev.subtotal)) * 100)
       : 18,
     advanceRequired: quotation.advanceRequired != null ? Number(quotation.advanceRequired) : undefined,
+    commitmentTenets: initialTenets,
+    showCommitmentTenets: latestRev?.showCommitmentTenets ?? quotation.showCommitmentTenets ?? true,
     notes: quotation.notes || latestRev?.revisionComment || '',
     termsAndConditions: quotation.terms || quotation.termsAndConditions || quotation.acceptanceTerms || '',
     updatedAt: latestRev?.updatedAt || quotation.updatedAt,
@@ -117,6 +129,7 @@ export default async function QuotationEditPage(props: {
         }}
         initialValues={initialValues}
         packages={packages}
+        defaultCommitmentTenets={defaultCommitmentTenets}
         quotationId={quotation.id}
         revisionId={isDraft ? latestRev?.id : undefined}
         revisionNumber={currentRevisionNumber}

@@ -29,6 +29,11 @@ export const storefrontMediaSchema = z.object({
   featuredPhotos: z.array(storefrontFeaturedPhotoItemSchema).max(12).default([]),
 }).optional().nullable();
 
+export const commitmentTenetSchema = z.object({
+  title: z.string().trim().min(1, 'Tenet title is required').max(120),
+  description: z.string().trim().max(400).default(''),
+});
+
 export const tenantUpdateSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100),
   companyLegalName: z.string().max(100).optional().nullable(),
@@ -52,6 +57,7 @@ export const tenantUpdateSchema = z.object({
   gmbPlaceId: z.string().max(1000).optional().nullable().or(z.literal('')),
   defaultPromoVideoUrl: z.string().url('Invalid video URL').optional().nullable().or(z.literal('')),
   storefrontMedia: storefrontMediaSchema,
+  commitmentTenets: z.array(commitmentTenetSchema).max(10).optional().nullable(),
   bankDetails: bankDetailsSchema,
   isActive: z.boolean().default(true),
 });
