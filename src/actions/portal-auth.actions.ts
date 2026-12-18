@@ -97,11 +97,23 @@ export async function loginClientPortalAction(input: z.infer<typeof clientLoginS
     if (customers.length === 0) {
       return {
         success: false,
-        error: 'No active client booking found with this registered mobile number.',
+        code: 'NO_CONFIRMED_BOOKING' as const,
+        error:
+          "This mobile number isn't linked to a confirmed booking yet. Looking to check availability or get a quote? Submit an inquiry instead.",
       };
     }
 
     const customer = customers[0];
+
+    // Guard: Do not leak existence of unconfirmed inquiries or unbooked prospects
+    if (!customer.isConfirmed && (!customer.portalPin || customer.portalPin.trim() === '')) {
+      return {
+        success: false,
+        code: 'NO_CONFIRMED_BOOKING' as const,
+        error:
+          "This mobile number isn't linked to a confirmed booking yet. Looking to check availability or get a quote? Submit an inquiry instead.",
+      };
+    }
 
     // 1. Check Brute-Force Account Lockout
     if (customer.lockedUntil && new Date(customer.lockedUntil) > new Date()) {

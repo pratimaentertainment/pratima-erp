@@ -40,11 +40,14 @@ export function ClientLoginForm({ tenant }: ClientLoginFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get('callbackUrl') || '/portal/dashboard';
+  const studioSlug = tenant.slug || searchParams.get('studio') || '';
+  const inquiryUrl = studioSlug ? `/${studioSlug}#contact` : '/#contact';
 
   const [mobile, setMobile] = useState('');
   const [pin, setPin] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isUnregisteredBookingError, setIsUnregisteredBookingError] = useState(false);
 
   // Clear splash seen flag on landing at client login
   React.useEffect(() => {
@@ -66,6 +69,7 @@ export function ClientLoginForm({ tenant }: ClientLoginFormProps) {
     e.preventDefault();
     setIsSubmitting(true);
     setErrorMsg(null);
+    setIsUnregisteredBookingError(false);
 
     const cleanMobile = mobile.replace(/\D/g, '');
     if (cleanMobile.length < 10) {
@@ -88,6 +92,10 @@ export function ClientLoginForm({ tenant }: ClientLoginFormProps) {
       });
 
       if (!res.success) {
+        const notConfirmed =
+          (res as { code?: string }).code === 'NO_CONFIRMED_BOOKING' ||
+          /not linked to a confirmed booking|not registered|no active client booking/i.test(res.error || '');
+        setIsUnregisteredBookingError(notConfirmed);
         setErrorMsg(res.error || 'Authentication failed. Please verify your mobile and PIN.');
         setIsSubmitting(false);
         return;
@@ -152,9 +160,27 @@ export function ClientLoginForm({ tenant }: ClientLoginFormProps) {
 
         <CardContent className="p-6 sm:p-8 space-y-5">
           {errorMsg && (
-            <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-start gap-2.5">
+            <div
+              className={cn(
+                'p-3.5 rounded-xl border text-xs flex items-start gap-2.5',
+                isUnregisteredBookingError
+                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
+                  : 'bg-destructive/10 border-destructive/20 text-destructive'
+              )}
+            >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <div className="leading-tight">{errorMsg}</div>
+              <div className="space-y-2.5 leading-relaxed">
+                <p>{errorMsg}</p>
+                {isUnregisteredBookingError && (
+                  <Link
+                    href={inquiryUrl}
+                    className="inline-flex items-center gap-1.5 font-bold px-3 py-1.5 rounded-full bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors text-[11px] shadow-2xs"
+                  >
+                    <span>Submit an Inquiry</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+              </div>
             </div>
           )}
 

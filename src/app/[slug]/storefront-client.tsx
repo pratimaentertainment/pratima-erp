@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   Camera,
@@ -26,6 +26,10 @@ import {
   Check,
   Loader2,
   AlertCircle,
+  Menu,
+  X,
+  Lock,
+  Images,
 } from 'lucide-react';
 import { submitStorefrontInquiryAction } from '@/actions/storefront-inquiry.actions';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -162,6 +166,39 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
   const [inquiryError, setInquiryError] = useState<string | null>(null);
   const [inquirySuccessMsg, setInquirySuccessMsg] = useState<string | null>(null);
   const [inquirySubmitted, setInquirySubmitted] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isContactInView, setIsContactInView] = useState(false);
+
+  const firstNameInputRef = useRef<HTMLInputElement | null>(null);
+  const contactSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const target = contactSectionRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsContactInView(entry.isIntersecting);
+      },
+      { threshold: 0.08 }
+    );
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
+  const scrollToSection = (sectionId: string, focusFirstName = false) => {
+    setMobileMenuOpen(false);
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (focusFirstName) {
+      window.setTimeout(() => {
+        firstNameInputRef.current?.focus({ preventScroll: true });
+      }, 450);
+    }
+  };
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -282,96 +319,163 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
     }
   };
 
-  const loginUrl = `/${tenant.slug || 'studio'}/login`;
+  const loginUrl = `/${tenant.slug || 'studio'}/login${tenant.slug ? `?studio=${encodeURIComponent(tenant.slug)}` : ''}`;
+  const hasGmbPhotos = Boolean(gmb?.photos && gmb.photos.length > 0);
+  const secondaryGalleryId = portfolioList.length > 0 ? 'portfolio' : hasGmbPhotos ? 'google-gallery' : 'reviews';
+
+  const navItems = [
+    { id: 'about', label: 'About', show: true },
+    { id: 'portfolio', label: 'Portfolio', show: portfolioList.length > 0 },
+    { id: 'films', label: 'Films & Reels', show: validVideos.length > 0 },
+    { id: 'google-gallery', label: 'Moments', show: hasGmbPhotos },
+    { id: 'services', label: 'Services', show: packages.length > 0 },
+    { id: 'reviews', label: 'Reviews', show: true },
+    { id: 'contact', label: 'Contact', show: true },
+  ].filter((item) => item.show);
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary">
+    <div className="min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary pb-24 md:pb-0">
       {/* 1. Global Navigation Bar */}
-      <nav className="sticky top-0 z-50 w-full border-b border-border/70 bg-background/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+      <nav className="sticky top-0 z-50 w-full border-b border-border/70 bg-background/95 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-3">
           {/* Studio Brand */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             {tenant.logoUrl ? (
               <img
                 src={tenant.logoUrl}
                 alt={tenant.name}
-                className="w-10 h-10 rounded-xl object-cover border border-border shadow-2xs"
+                className="w-9 h-9 md:w-10 md:h-10 rounded-xl object-cover border border-border shadow-2xs shrink-0"
               />
             ) : (
-              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-lg shadow-2xs">
-                <Camera className="w-5 h-5" />
+              <div className="w-9 h-9 md:w-10 md:h-10 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-lg shadow-2xs shrink-0">
+                <Camera className="w-4 h-4 md:w-5 md:h-5" />
               </div>
             )}
-            <div className="flex flex-col">
-              <span className="font-extrabold text-base sm:text-lg tracking-tight text-foreground line-clamp-1">
+            <div className="flex flex-col min-w-0">
+              <span className="font-extrabold text-sm sm:text-base md:text-lg tracking-tight text-foreground truncate">
                 {tenant.name}
               </span>
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-widest">
-                Photography & Cinema
+              <span className="text-[10px] md:text-[11px] font-semibold text-muted-foreground uppercase tracking-widest truncate">
+                Photography &amp; Cinema
               </span>
             </div>
           </div>
 
           {/* Nav Links (Desktop) */}
-          <div className="hidden md:flex items-center gap-8 text-sm font-medium text-muted-foreground">
-            <a href="#about" className="hover:text-foreground transition-colors">
-              About
-            </a>
-            {portfolioList.length > 0 && (
-              <a href="#portfolio" className="hover:text-foreground transition-colors">
-                Portfolio
+          <div className="hidden md:flex items-center gap-6 lg:gap-8 text-sm font-medium text-muted-foreground">
+            {navItems.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  scrollToSection(item.id, item.id === 'contact');
+                }}
+                className="hover:text-foreground transition-colors whitespace-nowrap"
+              >
+                {item.label}
               </a>
-            )}
-            {validVideos.length > 0 && (
-              <a href="#films" className="hover:text-foreground transition-colors">
-                Films &amp; Reels
-              </a>
-            )}
-            <a href="#google-gallery" className="hover:text-foreground transition-colors">
-              Moments
-            </a>
-            {packages.length > 0 && (
-              <a href="#services" className="hover:text-foreground transition-colors">
-                Services & Investment
-              </a>
-            )}
-            <a href="#reviews" className="hover:text-foreground transition-colors">
-              Reviews
-            </a>
-            <a href="#contact" className="hover:text-foreground transition-colors">
-              Contact
-            </a>
+            ))}
           </div>
 
-          {/* Action CTAs: Client Portal Login & Inquiry */}
-          <div className="flex items-center gap-3">
+          {/* Desktop Action CTAs */}
+          <div className="hidden md:flex items-center gap-3 shrink-0">
             <Link
               href={loginUrl}
-              className={cn(
-                buttonVariants({ variant: 'outline', size: 'sm' }),
-                'gap-2 text-xs font-semibold rounded-full px-4 border-primary/40 hover:bg-primary/5 hover:text-primary shadow-2xs'
-              )}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-full hover:bg-muted/70 transition-colors"
+              title="Only for clients with an existing confirmed booking"
             >
-              <User className="w-3.5 h-3.5 text-primary" />
-              <span>Client Portal</span>
+              <Lock className="w-3.5 h-3.5" />
+              <span>Existing Client? Portal</span>
             </Link>
 
-            <a
-              href="#contact"
+            <button
+              type="button"
+              onClick={() => scrollToSection('contact', true)}
               className={cn(
                 buttonVariants({ variant: 'default', size: 'sm' }),
-                'hidden sm:inline-flex gap-2 text-xs font-semibold rounded-full px-5 shadow-xs'
+                'inline-flex gap-2 text-xs font-semibold rounded-full px-5 shadow-xs cursor-pointer'
               )}
             >
               <span>Book Shoot</span>
               <ArrowRight className="w-3.5 h-3.5" />
-            </a>
+            </button>
+          </div>
+
+          {/* Mobile Compact Book CTA + Hamburger Button */}
+          <div className="flex md:hidden items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => scrollToSection('contact', true)}
+              className={cn(
+                buttonVariants({ variant: 'default', size: 'sm' }),
+                'h-9 px-3.5 rounded-full text-xs font-bold gap-1.5 shadow-xs'
+              )}
+            >
+              <span>Book</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-border bg-card text-foreground hover:bg-muted transition-colors"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Dropdown Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-border/80 bg-background/98 backdrop-blur-lg shadow-xl animate-in fade-in-0 slide-in-from-top-2 duration-200">
+            <div className="max-w-7xl mx-auto px-4 py-4 space-y-2">
+              <div className="grid grid-cols-1 gap-1">
+                {navItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => scrollToSection(item.id, item.id === 'contact')}
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-foreground hover:bg-muted transition-colors text-left"
+                  >
+                    <span>{item.label}</span>
+                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                  </button>
+                ))}
+              </div>
+
+              <div className="border-t border-border/70 my-3 pt-3">
+                <p className="px-3.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                  Already Booked Your Shoot?
+                </p>
+                <Link
+                  href={loginUrl}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border border-border/80 bg-muted/40 hover:bg-muted transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-background border border-border flex items-center justify-center shrink-0 text-muted-foreground">
+                      <Lock className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-foreground">Client Portal Login</div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        View photos, galleries &amp; invoices
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
       </nav>
 
       {/* 2. Hero Section with Cinematic Visuals */}
-      <header className="relative min-h-[85vh] flex items-center justify-center overflow-hidden bg-slate-950 text-white">
+      <header className="relative min-h-[82vh] md:min-h-[85vh] flex items-center justify-center overflow-hidden bg-slate-950 text-white">
         {/* Background Overlay */}
         <div
           className="absolute inset-0 bg-cover bg-center opacity-40 scale-105 transition-transform duration-1000 ease-out"
@@ -382,56 +486,51 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-slate-950/40" />
 
         {/* Hero Content */}
-        <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6 py-20">
+        <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6 py-16 md:py-20">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-medium text-white/90">
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             <span>Award-Winning Wedding & Portrait Visuals</span>
           </div>
 
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight leading-[1.08] text-white">
+          <h1 className="text-3xl sm:text-6xl md:text-7xl font-extrabold tracking-tight leading-[1.08] text-white">
             Capturing Timeless Moments With {tenant.name}
           </h1>
 
-          <p className="text-base sm:text-xl text-slate-300 max-w-2xl mx-auto font-light leading-relaxed">
+          <p className="text-base sm:text-xl text-slate-200 max-w-2xl mx-auto font-light leading-relaxed">
             {tenant.bio ||
               'Handcrafted wedding cinematography, candid imagery, and heirloom photo albums curated for modern couples.'}
           </p>
 
-          <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link
-              href={loginUrl}
-              className={cn(
-                buttonVariants({ variant: 'default', size: 'lg' }),
-                'w-full sm:w-auto text-sm font-bold rounded-full px-8 py-6 shadow-xl bg-white text-slate-950 hover:bg-slate-100 gap-2.5'
-              )}
+          <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3.5 sm:gap-4">
+            <button
+              type="button"
+              onClick={() => scrollToSection('contact', true)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 text-sm font-bold rounded-full px-8 py-4 shadow-xl shadow-amber-500/20 bg-amber-400 text-slate-950 hover:bg-amber-300 transition-colors cursor-pointer"
             >
-              <User className="w-4 h-4 text-primary" />
-              <span>Access Client Portal</span>
+              <Calendar className="w-4 h-4" />
+              <span>Book Your Shoot / Get a Quote</span>
               <ArrowRight className="w-4 h-4" />
-            </Link>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection(secondaryGalleryId)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm font-semibold rounded-full px-8 py-4 bg-white/95 text-neutral-900 border border-neutral-300 shadow-sm hover:bg-neutral-100 transition-colors cursor-pointer"
+            >
+              <Images className="w-4 h-4 text-neutral-700" />
+              <span>{portfolioList.length > 0 ? 'View Portfolio' : 'Moments on Google'}</span>
+            </button>
 
             {validVideos.length > 0 && (
-              <a
-                href="#films"
-                className={cn(
-                  buttonVariants({ variant: 'outline', size: 'lg' }),
-                  'w-full sm:w-auto text-sm font-semibold rounded-full px-8 py-6 border-white/30 text-white hover:bg-white/10 backdrop-blur-sm gap-2'
-                )}
+              <button
+                type="button"
+                onClick={() => scrollToSection('films')}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm font-semibold rounded-full px-8 py-4 bg-slate-900/80 text-white border border-white/30 hover:bg-slate-800/90 backdrop-blur-md shadow-sm transition-colors cursor-pointer"
               >
-                <Film className="w-4 h-4 text-purple-400" />
+                <Film className="w-4 h-4 text-purple-300" />
                 <span>Watch Wedding Films</span>
-              </a>
+              </button>
             )}
-
-            <a
-              href={portfolioList.length > 0 ? '#portfolio' : '#google-gallery'}
-              className={cn(
-                buttonVariants({ variant: 'outline', size: 'lg' }),
-                'w-full sm:w-auto text-sm font-semibold rounded-full px-8 py-6 border-white/30 text-white hover:bg-white/10 backdrop-blur-sm'
-              )}
-            >
-              <span>{portfolioList.length > 0 ? 'View Portfolio' : 'Moments on Google'}</span>
-            </a>
           </div>
 
           {/* Quick Metrics Banner */}
@@ -783,19 +882,22 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                     </CardContent>
 
                     <CardFooter className="pt-2">
-                      <a
-                        href="#contact"
-                        onClick={() => setSelectedPackage(pkg.name)}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedPackage(pkg.name);
+                          scrollToSection('contact', true);
+                        }}
                         className={cn(
                           buttonVariants({
                             variant: isPopular ? 'default' : 'outline',
                           }),
-                          'w-full font-semibold text-xs gap-2'
+                          'w-full font-semibold text-xs gap-2 cursor-pointer'
                         )}
                       >
                         <span>Select Collection</span>
                         <ArrowRight className="w-3.5 h-3.5" />
-                      </a>
+                      </button>
                     </CardFooter>
                   </Card>
                 );
@@ -815,7 +917,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
       />
 
       {/* 6. Contact & Inquiry Section */}
-      <section id="contact" className="py-24">
+      <section ref={contactSectionRef} id="contact" className="py-24">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
             {/* Left Contact Info */}
@@ -963,8 +1065,12 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                     {/* Name: First & Last */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="font-medium text-foreground block mb-1">First Name *</label>
+                        <label htmlFor="inquiry-first-name" className="font-medium text-foreground block mb-1">
+                          First Name *
+                        </label>
                         <input
+                          ref={firstNameInputRef}
+                          id="inquiry-first-name"
                           type="text"
                           required
                           placeholder="e.g. Ananya"
@@ -1164,6 +1270,34 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
         </div>
       </section>
 
+      {/* 6.5 Existing Booked Client Subtle Callout */}
+      <section aria-label="Existing Client Portal" className="border-t border-border/60 bg-muted/30">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-background border border-border flex items-center justify-center shrink-0 text-muted-foreground">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Already a Booked Client?
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Access your galleries, selections &amp; payment status anytime.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href={loginUrl}
+            className="inline-flex items-center gap-2 text-xs font-semibold px-4 py-2 rounded-full border border-border bg-background text-foreground hover:bg-muted transition-colors shadow-2xs shrink-0"
+          >
+            <Lock className="w-3.5 h-3.5 text-muted-foreground" />
+            <span>Client Portal</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </section>
+
       {/* 7. Footer */}
       <footer className="border-t border-border/80 bg-card py-12 text-xs text-muted-foreground">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -1174,8 +1308,8 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
           </div>
 
           <div className="flex items-center gap-6">
-            <Link href={loginUrl} className="hover:text-foreground font-semibold flex items-center gap-1">
-              <User className="w-3.5 h-3.5 text-primary" />
+            <Link href={loginUrl} className="hover:text-foreground font-semibold flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-muted-foreground" />
               Client Portal Login
             </Link>
             <span>•</span>
@@ -1183,6 +1317,48 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
           </div>
         </div>
       </footer>
+
+      {/* 8. Mobile Sticky Bottom Action Bar (auto-hides when #contact is in view) */}
+      <div
+        aria-hidden={isContactInView || mobileMenuOpen}
+        className={cn(
+          'fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-border/80 bg-background/95 backdrop-blur-lg px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(0,0,0,0.12)] transition-all duration-300',
+          isContactInView || mobileMenuOpen
+            ? 'translate-y-full opacity-0 pointer-events-none'
+            : 'translate-y-0 opacity-100'
+        )}
+      >
+        <div className="max-w-lg mx-auto flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => scrollToSection('contact', true)}
+            className="flex-1 h-11 rounded-full bg-slate-950 text-white dark:bg-amber-400 dark:text-slate-950 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-transform"
+          >
+            <Calendar className="w-4 h-4 shrink-0" />
+            <span>Book / Get Quote</span>
+          </button>
+
+          {whatsAppUrl ? (
+            <a
+              href={whatsAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-11 px-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md shrink-0 active:scale-[0.98] transition-transform"
+            >
+              <MessageSquare className="w-4 h-4 shrink-0" />
+              <span>WhatsApp</span>
+            </a>
+          ) : tenant.phone ? (
+            <a
+              href={`tel:${tenant.phone}`}
+              className="h-11 px-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md shrink-0 active:scale-[0.98] transition-transform"
+            >
+              <Phone className="w-4 h-4 shrink-0" />
+              <span>Call Studio</span>
+            </a>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
