@@ -439,6 +439,7 @@ model Tenant {
   commitmentTenets           Json?
   gmbPlaceId                 String?
   storefrontMedia            Json?
+  storefrontConfig           Json?
   isActive                   Boolean            @default(true)
 
   subscriptions     Subscription[]

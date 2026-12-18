@@ -40,6 +40,19 @@ import { cn } from '@/lib/utils';
 import { GmbPhoto, GmbReview } from '@/services/marketing/gmb.service';
 import { StorefrontGmbGallery } from '@/components/storefront/storefront-gmb-gallery';
 import { StorefrontGmbReviews } from '@/components/storefront/storefront-gmb-reviews';
+import {
+  resolveStorefrontConfig,
+  type StorefrontConfig,
+} from '@/lib/validations/storefront-config.schema';
+import {
+  STOREFRONT_THEME_CONFIG,
+  STOREFRONT_ACCENT_CONFIG,
+  getStorefrontThemeStyle,
+} from '@/constants/storefront-themes.constants';
+import {
+  resolveCommitmentTenets,
+  type CommitmentTenet,
+} from '@/constants/commitment-tenets.constants';
 
 export interface StorefrontPackageItem {
   id: string;
@@ -100,6 +113,8 @@ export interface StorefrontData {
     photos: GmbPhoto[];
   } | null;
   attributionSource?: string;
+  storefrontConfig?: StorefrontConfig;
+  commitmentTenets?: CommitmentTenet[];
 }
 
 interface StorefrontClientProps {
@@ -169,10 +184,44 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
   const [inquirySubmitted, setInquirySubmitted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isContactInView, setIsContactInView] = useState(false);
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+
+  const config = React.useMemo(
+    () => resolveStorefrontConfig(data.storefrontConfig),
+    [data.storefrontConfig]
+  );
+  const themeMeta =
+    STOREFRONT_THEME_CONFIG[config.theme] || STOREFRONT_THEME_CONFIG.royal_dark;
+  const accentMeta =
+    STOREFRONT_ACCENT_CONFIG[config.accentColor] || STOREFRONT_ACCENT_CONFIG.amber;
+  const themeStyle = React.useMemo(
+    () => getStorefrontThemeStyle(config.theme, config.accentColor),
+    [config.theme, config.accentColor]
+  );
+  const heroImages = config.heroImages || [];
+  const tenetsList = React.useMemo(
+    () =>
+      data.commitmentTenets && data.commitmentTenets.length > 0
+        ? data.commitmentTenets
+        : resolveCommitmentTenets({}),
+    [data.commitmentTenets]
+  );
 
   const firstNameInputRef = useRef<HTMLInputElement | null>(null);
   const otherEventTypeInputRef = useRef<HTMLInputElement | null>(null);
   const contactSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (heroImages.length <= 1 || typeof window === 'undefined') return;
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
+    const timer = window.setInterval(() => {
+      setActiveSlideIndex((prev) => (prev + 1) % heroImages.length);
+    }, 5500);
+
+    return () => window.clearInterval(timer);
+  }, [heroImages.length]);
 
   useEffect(() => {
     const target = contactSectionRef.current;
@@ -364,7 +413,13 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
   ].filter((item) => item.show);
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary pb-24 md:pb-0">
+    <div
+      style={themeStyle}
+      className={cn(
+        'min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary pb-24 md:pb-0',
+        themeMeta.isDark && 'dark'
+      )}
+    >
       {/* 1. Global Navigation Bar */}
       <nav className="sticky top-0 z-50 w-full border-b border-border/70 bg-background/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-3">
@@ -504,30 +559,47 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
         )}
       </nav>
 
-      {/* 2. Hero Section with Cinematic Visuals */}
+      {/* 2. Hero Section with Cinematic Visuals / Cross-Fade Slider */}
       <header className="relative min-h-[82vh] md:min-h-[85vh] flex items-center justify-center overflow-hidden bg-slate-950 text-white">
-        {/* Background Overlay */}
-        <div
-          className="absolute inset-0 bg-cover bg-center opacity-40 scale-105 transition-transform duration-1000 ease-out"
-          style={{
-            backgroundImage: `url('https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=2000&q=85')`,
-          }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-slate-950/40" />
+        {/* Background Slides / Fallback Backdrop */}
+        {heroImages.length > 0 ? (
+          heroImages.map((slide, idx) => (
+            <img
+              key={`${slide.url}-${idx}`}
+              src={slide.url}
+              alt={slide.alt || `${tenant.name} showcase slide ${idx + 1}`}
+              className={cn(
+                'absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ease-out motion-reduce:transition-none',
+                idx === activeSlideIndex ? 'opacity-65' : 'opacity-0 pointer-events-none'
+              )}
+            />
+          ))
+        ) : (
+          <div
+            className="absolute inset-0 bg-cover bg-center opacity-40 scale-105 transition-transform duration-1000 ease-out"
+            style={{
+              backgroundImage: `url('https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=2000&q=85')`,
+            }}
+          />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/65 to-slate-950/45" />
 
         {/* Hero Content */}
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6 py-16 md:py-20">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-medium text-white/90">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>Award-Winning Wedding & Portrait Visuals</span>
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-medium text-white/95">
+            <Sparkles className={cn('w-3.5 h-3.5', accentMeta.accentTextDarkBgClass)} />
+            <span>
+              {config.heroEyebrow.trim() || 'Award-Winning Wedding & Portrait Visuals'}
+            </span>
           </div>
 
           <h1 className="text-3xl sm:text-6xl md:text-7xl font-extrabold tracking-tight leading-[1.08] text-white">
-            Capturing Timeless Moments With {tenant.name}
+            {config.heroTitle.trim() || `Capturing Timeless Moments With ${tenant.name}`}
           </h1>
 
           <p className="text-base sm:text-xl text-slate-200 max-w-2xl mx-auto font-light leading-relaxed">
-            {tenant.bio ||
+            {config.heroSubtitle.trim() ||
+              tenant.bio ||
               'Handcrafted wedding cinematography, candid imagery, and heirloom photo albums curated for modern couples.'}
           </p>
 
@@ -535,7 +607,10 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
             <button
               type="button"
               onClick={() => scrollToSection('contact', true)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 text-sm font-bold rounded-full px-8 py-4 shadow-xl shadow-amber-500/20 bg-amber-400 text-slate-950 hover:bg-amber-300 transition-colors cursor-pointer"
+              className={cn(
+                'w-full sm:w-auto inline-flex items-center justify-center gap-2.5 text-sm font-bold rounded-full px-8 py-4 shadow-xl transition-colors cursor-pointer',
+                accentMeta.heroPrimaryBtnClass
+              )}
             >
               <Calendar className="w-4 h-4" />
               <span>Book Your Shoot / Get a Quote</span>
@@ -562,6 +637,23 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
               </button>
             )}
           </div>
+
+          {heroImages.length > 1 && (
+            <div className="pt-2 flex items-center justify-center gap-2" aria-label="Hero slider navigation">
+              {heroImages.map((_, idx) => (
+                <button
+                  key={`hero-dot-${idx}`}
+                  type="button"
+                  onClick={() => setActiveSlideIndex(idx)}
+                  aria-label={`Show slide ${idx + 1}`}
+                  className={cn(
+                    'h-2 rounded-full transition-all cursor-pointer',
+                    idx === activeSlideIndex ? 'w-7 bg-white' : 'w-2 bg-white/40 hover:bg-white/70'
+                  )}
+                />
+              ))}
+            </div>
+          )}
 
           {/* Quick Metrics Banner */}
           <div className="pt-12 grid grid-cols-2 md:grid-cols-4 gap-6 border-t border-white/15 max-w-3xl mx-auto text-left">
@@ -669,6 +761,51 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
           </div>
         </div>
       </section>
+
+      {/* 3.5 Why Choose Us / Commitment & Craft Tenets */}
+      {config.showWhyChooseUs && tenetsList.length > 0 && (
+        <section id="why-choose-us" className="py-20 border-b border-border/60 bg-background">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+            <div className="text-center space-y-2.5 max-w-2xl mx-auto">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
+                <Award className="w-3.5 h-3.5" />
+                <span>Our Craft &amp; Promise</span>
+              </div>
+              <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-foreground">
+                Why Choose {tenant.name}
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                Every celebration is documented with dedicated cinema craft, reliable cloud delivery, and heirloom care.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {tenetsList.map((tenet, idx) => (
+                <Card
+                  key={`storefront-tenet-${idx}`}
+                  className="border-border/80 bg-card text-card-foreground rounded-2xl shadow-2xs hover:border-primary/40 transition-colors"
+                >
+                  <CardContent className="p-5 space-y-3">
+                    <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h3 className="text-sm font-bold text-foreground leading-snug">
+                        {tenet.title}
+                      </h3>
+                      {tenet.description && (
+                        <p className="text-xs text-muted-foreground leading-relaxed">
+                          {tenet.description}
+                        </p>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 4. Portfolio Grid Section (Rendered only when custom portfolio photos are configured) */}
       {portfolioList.length > 0 && (
@@ -836,6 +973,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
         placeId={tenant.gmbPlaceId}
         photos={gmb?.photos}
         studioName={tenant.name}
+        isDarkTheme={themeMeta.isDark}
       />
 
       {/* 5. Services & Investment Packages (if available) */}
@@ -944,6 +1082,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
         rating={gmb?.rating}
         userRatingCount={gmb?.userRatingCount}
         studioName={tenant.name}
+        isDarkTheme={themeMeta.isDark}
       />
 
       {/* 6. Contact & Inquiry Section */}
@@ -1400,7 +1539,10 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
           <button
             type="button"
             onClick={() => scrollToSection('contact', true)}
-            className="flex-1 h-11 rounded-full bg-slate-950 text-white dark:bg-amber-400 dark:text-slate-950 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-transform"
+            className={cn(
+              'flex-1 h-11 rounded-full font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-transform',
+              accentMeta.heroPrimaryBtnClass
+            )}
           >
             <Calendar className="w-4 h-4 shrink-0" />
             <span>Book / Get Quote</span>

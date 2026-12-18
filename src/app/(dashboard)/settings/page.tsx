@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Building2, Network, Users, FileText, Cloud, Share2, CreditCard, ShieldCheck } from 'lucide-react';
+import { Building2, Network, Users, FileText, Cloud, Share2, CreditCard, ShieldCheck, Sparkles } from 'lucide-react';
 import { buildContextAndAuthorize } from '@/lib/application/utils/context';
 
 export default async function SettingsPage() {
@@ -9,7 +9,7 @@ export default async function SettingsPage() {
     <div className="p-6 max-w-6xl mx-auto">
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground mt-2">Manage your organization's core configuration and security.</p>
+        <p className="text-muted-foreground mt-2">Manage your organization&apos;s core configuration and security.</p>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -55,6 +55,22 @@ export default async function SettingsPage() {
           <div>
             <h2 className="text-xl font-semibold">Tenant Profile</h2>
             <p className="text-sm text-muted-foreground mt-1">Manage global organization details and defaults.</p>
+          </div>
+        </Link>
+
+        <Link 
+          href="/settings/storefront" 
+          className="flex flex-col gap-3 p-6 border rounded-xl hover:border-primary hover:shadow-sm transition-all bg-card text-card-foreground group border-amber-500/30 ring-1 ring-amber-500/10"
+        >
+          <div className="p-3 bg-amber-500/10 w-fit rounded-lg group-hover:bg-amber-500/20 transition-colors">
+            <Sparkles className="w-6 h-6 text-amber-500" />
+          </div>
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-semibold">Storefront Manager</h2>
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded">Themes &amp; OG</span>
+            </div>
+            <p className="text-sm text-muted-foreground mt-1">Customize storefront theme, accent color, hero slider, brand pillars &amp; WhatsApp preview.</p>
           </div>
         </Link>
 

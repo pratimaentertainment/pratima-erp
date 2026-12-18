@@ -4,6 +4,8 @@ import { notFound, redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { StorefrontClient, StorefrontData } from './storefront-client';
 import { GmbService } from '@/services/marketing/gmb.service';
+import { resolveStorefrontConfig } from '@/lib/validations/storefront-config.schema';
+import { resolveCommitmentTenets } from '@/constants/commitment-tenets.constants';
 
 /**
  * Strict set of reserved route segments that MUST NOT be resolved as tenant storefront slugs.
@@ -69,10 +71,12 @@ export async function generateMetadata({ params }: StorefrontPageProps): Promise
     },
     select: {
       name: true,
+      slug: true,
       bio: true,
       logoUrl: true,
       city: true,
       state: true,
+      storefrontConfig: true,
     },
   });
 
@@ -83,17 +87,57 @@ export async function generateMetadata({ params }: StorefrontPageProps): Promise
     };
   }
 
+  const baseUrl = (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXTAUTH_URL ||
+    'https://pratima-erp.vercel.app'
+  ).replace(/\/$/, '');
+
+  const config = resolveStorefrontConfig(tenant.storefrontConfig);
   const locationStr = [tenant.city, tenant.state].filter(Boolean).join(', ');
 
+  const resolvedTitle =
+    config.ogTitle.trim() ||
+    `${tenant.name} | Photography & Cinema Studio${locationStr ? ` - ${locationStr}` : ''}`;
+
+  const resolvedDescription =
+    config.ogDescription.trim() ||
+    tenant.bio?.trim() ||
+    `Welcome to the official portfolio and client portal for ${tenant.name}. Explore wedding galleries, cinema films, and book your event coverage.`;
+
+  const rawOgImage =
+    config.ogImageUrl.trim() ||
+    config.heroImages[0]?.url ||
+    tenant.logoUrl ||
+    '';
+
+  const resolvedOgImage = rawOgImage
+    ? rawOgImage.startsWith('/')
+      ? `${baseUrl}${rawOgImage}`
+      : rawOgImage
+    : '';
+
+  const pageUrl = `${baseUrl}/${tenant.slug || slug}`;
+
   return {
-    title: `${tenant.name} | Photography & Cinema Studio${locationStr ? ` - ${locationStr}` : ''}`,
-    description:
-      tenant.bio ||
-      `Welcome to the official portfolio and client portal for ${tenant.name}. Explore wedding galleries, cinema films, and book your event coverage.`,
+    metadataBase: new URL(baseUrl),
+    title: resolvedTitle,
+    description: resolvedDescription,
     openGraph: {
-      title: `${tenant.name} | Photography & Cinema Studio`,
-      description: tenant.bio || `Official studio storefront and client gallery portal for ${tenant.name}.`,
-      images: tenant.logoUrl ? [{ url: tenant.logoUrl }] : [],
+      type: 'website',
+      url: pageUrl,
+      title: resolvedTitle,
+      description: resolvedDescription,
+      siteName: tenant.name,
+      images: resolvedOgImage
+        ? [{ url: resolvedOgImage, width: 1200, height: 630, alt: resolvedTitle }]
+        : [],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: resolvedTitle,
+      description: resolvedDescription,
+      images: resolvedOgImage ? [resolvedOgImage] : [],
     },
   };
 }
@@ -188,6 +232,11 @@ export default async function StorefrontPage({ params, searchParams }: Storefron
 
   // Fetch GMB data (Reviews & Photos) with 3600s cache
   const gmbData = tenant.gmbPlaceId ? await GmbService.getPlaceData(tenant.gmbPlaceId) : null;
+  const storefrontConfig = resolveStorefrontConfig(tenant.storefrontConfig);
+  const commitmentTenets = resolveCommitmentTenets({
+    tenantTenets: tenant.commitmentTenets,
+    legacyWhyChooseUs: tenant.whyChooseUs,
+  });
 
   const storefrontData: StorefrontData = {
     tenant: {
@@ -211,6 +260,8 @@ export default async function StorefrontPage({ params, searchParams }: Storefron
     videos: configuredVideos,
     gmb: gmbData,
     attributionSource,
+    storefrontConfig,
+    commitmentTenets,
   };
 
   return <StorefrontClient data={storefrontData} />;

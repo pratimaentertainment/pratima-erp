@@ -238,6 +238,7 @@ const navGroups: NavGroup[] = [
       allRoles.includes('STUDIO_OWNER'),
     items: [
       { name: 'Master Data', href: '/masters', icon: Settings },
+      { name: 'Storefront', href: '/settings/storefront', icon: Sparkles },
       {
         name: 'Cloud Storage (BYOS)',
         href: '/settings/storage',

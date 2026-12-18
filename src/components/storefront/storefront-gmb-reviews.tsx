@@ -11,6 +11,7 @@ export interface StorefrontGmbReviewsProps {
   rating?: number;
   userRatingCount?: number;
   studioName?: string;
+  isDarkTheme?: boolean;
   className?: string;
 }
 
@@ -20,6 +21,7 @@ export function StorefrontGmbReviews({
   rating = 5.0,
   userRatingCount,
   studioName = 'Studio',
+  isDarkTheme = false,
   className,
 }: StorefrontGmbReviewsProps) {
   const isUrl = placeId?.startsWith('http://') || placeId?.startsWith('https://');
@@ -48,7 +50,14 @@ export function StorefrontGmbReviews({
         {/* Section Header with Google Rating Badge & Write Review CTA */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-2">
           <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-semibold">
+            <div
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold',
+                isDarkTheme
+                  ? 'bg-amber-500/15 text-amber-300 border border-amber-400/25'
+                  : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+              )}
+            >
               <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
               <span>Verified Google Reviews</span>
             </div>
@@ -151,7 +160,12 @@ export function StorefrontGmbReviews({
                 {/* Timestamp Footer */}
                 <div className="pt-4 border-t border-border/50 text-[11px] text-muted-foreground flex items-center justify-between">
                   <span>{rev.relativeTime}</span>
-                  <span className="text-[10px] uppercase font-semibold tracking-wider text-blue-600 dark:text-blue-400">
+                  <span
+                    className={cn(
+                      'text-[10px] uppercase font-semibold tracking-wider',
+                      isDarkTheme ? 'text-blue-300' : 'text-blue-600 dark:text-blue-400'
+                    )}
+                  >
                     Google Maps
                   </span>
                 </div>

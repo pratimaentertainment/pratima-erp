@@ -20,6 +20,7 @@ export interface StorefrontGmbGalleryProps {
   placeId?: string | null;
   photos?: GmbPhoto[];
   studioName?: string;
+  isDarkTheme?: boolean;
   className?: string;
 }
 
@@ -27,6 +28,7 @@ export function StorefrontGmbGallery({
   placeId,
   photos,
   studioName = 'Studio',
+  isDarkTheme = false,
   className,
 }: StorefrontGmbGalleryProps) {
   const [activePhotoIndex, setActivePhotoIndex] = useState<number | null>(null);
@@ -87,7 +89,14 @@ export function StorefrontGmbGallery({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         {/* Section Header */}
         <div className="text-center space-y-3 max-w-2xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-semibold border border-blue-500/20">
+          <div
+            className={cn(
+              'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border',
+              isDarkTheme
+                ? 'bg-blue-500/15 text-blue-300 border-blue-400/30'
+                : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+            )}
+          >
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
