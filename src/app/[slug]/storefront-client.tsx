@@ -164,12 +164,14 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
   const [selectedPackage, setSelectedPackage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inquiryError, setInquiryError] = useState<string | null>(null);
+  const [otherEventTypeError, setOtherEventTypeError] = useState<string | null>(null);
   const [inquirySuccessMsg, setInquirySuccessMsg] = useState<string | null>(null);
   const [inquirySubmitted, setInquirySubmitted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isContactInView, setIsContactInView] = useState(false);
 
   const firstNameInputRef = useRef<HTMLInputElement | null>(null);
+  const otherEventTypeInputRef = useRef<HTMLInputElement | null>(null);
   const contactSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -215,6 +217,24 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
     }
   };
 
+  const handleEventTypeChange = (nextType: string) => {
+    setInquiryEventType(nextType);
+    setOtherEventTypeError(null);
+    if (nextType === 'Other') {
+      window.requestAnimationFrame(() => {
+        window.setTimeout(() => {
+          const input = otherEventTypeInputRef.current;
+          if (input) {
+            input.focus({ preventScroll: true });
+            input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 40);
+      });
+    } else {
+      setInquiryOtherEventType('');
+    }
+  };
+
   // Clean phone for WhatsApp click-to-chat
   const cleanPhone = (tenant.phone || '').replace(/[^0-9]/g, '');
   const whatsAppUrl = cleanPhone
@@ -233,6 +253,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
 
   const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setOtherEventTypeError(null);
     if (!inquiryFirstName.trim()) {
       setInquiryError('Please provide your first name.');
       return;
@@ -255,7 +276,16 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
       return;
     }
     if (inquiryEventType === 'Other' && !inquiryOtherEventType.trim()) {
-      setInquiryError('Please specify your custom event type.');
+      const msg = 'Please specify your custom event type.';
+      setOtherEventTypeError(msg);
+      setInquiryError(msg);
+      window.requestAnimationFrame(() => {
+        const input = otherEventTypeInputRef.current;
+        if (input) {
+          input.focus({ preventScroll: true });
+          input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
       return;
     }
     if (!inquiryDate.trim()) {
@@ -1029,6 +1059,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                         setInquiryNotes('');
                         setSelectedPackage(null);
                         setInquiryError(null);
+                        setOtherEventTypeError(null);
                       }}
                       className="text-xs mt-2"
                     >
@@ -1152,30 +1183,79 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                       />
                     </div>
 
-                    {/* Event Type & Date */}
+                    {/* Event Type, Conditional Other, Date, Budget & Preferred Time */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="font-medium text-foreground block mb-1">Event Type *</label>
-                        <select
-                          required
-                          value={inquiryEventType}
-                          onChange={(e) => setInquiryEventType(e.target.value)}
-                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
-                          disabled={isSubmitting}
-                        >
-                          <option value="Wedding">Wedding</option>
-                          <option value="Pre-Wedding">Pre-Wedding</option>
-                          <option value="Engagement">Engagement</option>
-                          <option value="Maternity & Newborn">Maternity & Newborn</option>
-                          <option value="Birthday & Family">Birthday & Family</option>
-                          <option value="Corporate Event">Corporate Event</option>
-                          <option value="Fashion / Commercial Shoot">Fashion / Commercial Shoot</option>
-                          <option value="Other">Other</option>
-                        </select>
+                      <div
+                        className={cn(
+                          inquiryEventType === 'Other' &&
+                            'sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-amber-300/80 bg-amber-50/60 dark:bg-amber-950/25 dark:border-amber-700/60 p-3 transition-all'
+                        )}
+                      >
+                        <div>
+                          <label htmlFor="inquiry-event-type" className="font-medium text-foreground block mb-1">
+                            Event Type *
+                          </label>
+                          <select
+                            id="inquiry-event-type"
+                            required
+                            value={inquiryEventType}
+                            onChange={(e) => handleEventTypeChange(e.target.value)}
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
+                            disabled={isSubmitting}
+                          >
+                            <option value="Wedding">Wedding</option>
+                            <option value="Pre-Wedding">Pre-Wedding</option>
+                            <option value="Engagement">Engagement</option>
+                            <option value="Maternity & Newborn">Maternity & Newborn</option>
+                            <option value="Birthday & Family">Birthday & Family</option>
+                            <option value="Corporate Event">Corporate Event</option>
+                            <option value="Fashion / Commercial Shoot">Fashion / Commercial Shoot</option>
+                            <option value="Other">Other</option>
+                          </select>
+                        </div>
+
+                        {inquiryEventType === 'Other' && (
+                          <div>
+                            <label htmlFor="inquiry-other-event-type" className="font-medium text-foreground block mb-1">
+                              Specify Your Event Type *
+                            </label>
+                            <input
+                              ref={otherEventTypeInputRef}
+                              id="inquiry-other-event-type"
+                              type="text"
+                              required
+                              placeholder="e.g., Baby Shower, Naming Ceremony, Housewarming"
+                              value={inquiryOtherEventType}
+                              onChange={(e) => {
+                                setInquiryOtherEventType(e.target.value);
+                                if (otherEventTypeError && e.target.value.trim()) {
+                                  setOtherEventTypeError(null);
+                                }
+                              }}
+                              aria-invalid={Boolean(otherEventTypeError)}
+                              className={cn(
+                                'w-full rounded-lg border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2',
+                                otherEventTypeError
+                                  ? 'border-rose-500 focus:ring-rose-500'
+                                  : 'border-amber-400/80 focus:ring-amber-500'
+                              )}
+                              disabled={isSubmitting}
+                            />
+                            {otherEventTypeError && (
+                              <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                {otherEventTypeError}
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </div>
+
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Tentative Event Date *</label>
+                        <label htmlFor="inquiry-event-date" className="font-medium text-foreground block mb-1">
+                          Tentative Event Date *
+                        </label>
                         <input
+                          id="inquiry-event-date"
                           type="date"
                           required
                           min={new Date().toISOString().split('T')[0]}
@@ -1185,29 +1265,13 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                           disabled={isSubmitting}
                         />
                       </div>
-                    </div>
 
-                    {/* Other Custom Event Type */}
-                    {inquiryEventType === 'Other' && (
                       <div>
-                        <label className="font-medium text-foreground block mb-1">Specify Event Type *</label>
+                        <label htmlFor="inquiry-budget" className="font-medium text-foreground block mb-1">
+                          Estimated Budget (₹) *
+                        </label>
                         <input
-                          type="text"
-                          required
-                          placeholder="e.g. Silver Jubilee Celebration"
-                          value={inquiryOtherEventType}
-                          onChange={(e) => setInquiryOtherEventType(e.target.value)}
-                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
-                          disabled={isSubmitting}
-                        />
-                      </div>
-                    )}
-
-                    {/* Estimated Budget (Custom Text) & Preferred Time */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="font-medium text-foreground block mb-1">Estimated Budget (₹) *</label>
-                        <input
+                          id="inquiry-budget"
                           type="text"
                           required
                           placeholder="e.g., ₹85,000 or ₹1,00,000 - ₹1,20,000"
@@ -1217,9 +1281,13 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                           disabled={isSubmitting}
                         />
                       </div>
-                      <div>
-                        <label className="font-medium text-foreground block mb-1">Preferred Contact Time *</label>
+
+                      <div className={cn(inquiryEventType === 'Other' && 'sm:col-span-2')}>
+                        <label htmlFor="inquiry-preferred-time" className="font-medium text-foreground block mb-1">
+                          Preferred Contact Time *
+                        </label>
                         <select
+                          id="inquiry-preferred-time"
                           required
                           value={inquiryPreferredTime}
                           onChange={(e) => setInquiryPreferredTime(e.target.value)}
