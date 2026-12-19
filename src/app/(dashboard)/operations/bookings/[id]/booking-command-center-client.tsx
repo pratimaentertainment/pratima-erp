@@ -51,6 +51,13 @@ import {
   FolderUp,
   Settings,
   Cloud,
+  LayoutDashboard,
+  KeyRound,
+  ListChecks,
+  AlertTriangle,
+  BookOpen,
+  Link2,
+  ArrowRight,
 } from 'lucide-react';
 import { RecordBookingPaymentModal } from '@/features/operations/components/RecordBookingPaymentModal';
 import { Button } from '@/components/ui/button';
@@ -65,6 +72,9 @@ import {
   removeGearFromSubEvent,
   markSubEventShootCompletedAction,
   updateBookingMilestoneAction,
+  resetBookingCustomerPortalPinAction,
+  updateBookingWorkflowTaskAction,
+  initializeBookingWorkflowTasksAction,
 } from '@/actions/dispatch.actions';
 import {
   assignCrewToSubEventAction,
@@ -137,9 +147,14 @@ export interface BookingCommandCenterClientProps {
   initialData: {
     booking: any;
     availableCrew: AvailableCrewMember[];
+    availableEditors?: AvailableCrewMember[];
     availableFreelancers?: AvailableFreelancerItem[];
     availableGear: AvailableEquipmentItem[];
     availableVehicles?: AvailableVehicleItem[];
+    payments?: any[];
+    workflowTasks?: any[];
+    albumProject?: any | null;
+    tenantSlug?: string | null;
     byosConfig?: {
       isConfigured: boolean;
       provider: string | null;
@@ -168,20 +183,36 @@ const CREW_ROLES = [
   { value: 'CREW_LEAD', label: 'On-Site Crew Director' },
 ];
 
+const WORKFLOW_TASK_STATUSES = [
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'TODO', label: 'To Do' },
+  { value: 'IN_PROGRESS', label: 'In Progress' },
+  { value: 'REVIEW', label: 'Internal Review' },
+  { value: 'CLIENT_REVIEW', label: 'Client Review' },
+  { value: 'CHANGES_REQUESTED', label: 'Changes Requested' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'COMPLETED', label: 'Completed' },
+];
+
 export function BookingCommandCenterClient({ initialData }: BookingCommandCenterClientProps) {
   const router = useRouter();
   const {
     booking,
     availableCrew,
+    availableEditors = availableCrew,
     availableFreelancers = [],
     availableGear,
     availableVehicles = [],
+    payments = [],
+    workflowTasks = [],
+    albumProject = null,
+    tenantSlug = null,
     byosConfig = { isConfigured: false, provider: null },
     financialSummary,
   } = initialData;
 
   const subEvents = booking.subEvents || [];
-  const [activeTab, setActiveTab] = React.useState<string>('crew');
+  const [activeTab, setActiveTab] = React.useState<string>('overview');
   const [selectedSubEventId, setSelectedSubEventId] = React.useState<string>(
     subEvents.length > 0 ? subEvents[0].id : ''
   );
@@ -204,6 +235,19 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   const [handoverMedium, setHandoverMedium] = React.useState<string>('Master Pen Drive (64GB) + Cloud Drive');
   const [handoverNotes, setHandoverNotes] = React.useState<string>(booking.deliverableNotes || '');
   const [isCreatingBoard, setIsCreatingBoard] = React.useState<boolean>(false);
+
+  // Portal PIN Reset + Editing Task Controls + Delivery Confirmation Modal State
+  const [isResettingPin, setIsResettingPin] = React.useState<boolean>(false);
+  const [generatedPortalCreds, setGeneratedPortalCreds] = React.useState<{
+    plainPin: string;
+    portalAccessCode: string;
+    tenantSlug: string | null;
+    phone: string | null;
+    whatsapp: string | null;
+  } | null>(null);
+  const [updatingTaskId, setUpdatingTaskId] = React.useState<string | null>(null);
+  const [isInitializingTasks, setIsInitializingTasks] = React.useState<boolean>(false);
+  const [showDeliveryBalanceConfirm, setShowDeliveryBalanceConfirm] = React.useState<boolean>(false);
 
   // Active SubEvent for workbench
   const activeSubEvent = subEvents.find((s: any) => s.id === selectedSubEventId) || subEvents[0] || null;
@@ -304,6 +348,81 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     (acc: number, se: any) => acc + (se.shootGearAllocations?.length || 0),
     0
   );
+
+  // Portal PIN Reset + Workflow Task Handlers
+  const handleResetPortalPin = async () => {
+    setIsResettingPin(true);
+    try {
+      const res = await resetBookingCustomerPortalPinAction(booking.id);
+      if (res.success && res.data) {
+        setGeneratedPortalCreds(res.data);
+        toast.success('Fresh 6-digit Client Portal PIN generated & saved securely!');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to reset portal PIN.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Error resetting portal PIN.');
+    } finally {
+      setIsResettingPin(false);
+    }
+  };
+
+  const handleUpdateWorkflowTask = async (
+    taskId: string,
+    payload: {
+      status?: string;
+      assignedEditorId?: string | null;
+      dueDate?: string | null;
+      generateMagicLink?: boolean;
+    }
+  ) => {
+    setUpdatingTaskId(taskId);
+    try {
+      const res = await updateBookingWorkflowTaskAction({
+        bookingId: booking.id,
+        taskId,
+        ...(payload.status !== undefined ? { status: payload.status as any } : {}),
+        ...(payload.assignedEditorId !== undefined
+          ? { assignedEditorId: payload.assignedEditorId }
+          : {}),
+        ...(payload.dueDate !== undefined ? { dueDate: payload.dueDate } : {}),
+        ...(payload.generateMagicLink ? { generateMagicLink: true } : {}),
+      });
+
+      if (res.success) {
+        toast.success(
+          payload.generateMagicLink
+            ? 'Editor Magic Link ready!'
+            : 'Editing task updated!'
+        );
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to update editing task.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Error updating editing task.');
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  };
+
+  const handleInitializeTasks = async () => {
+    setIsInitializingTasks(true);
+    try {
+      const res = await initializeBookingWorkflowTasksAction(booking.id);
+      if (res.success) {
+        toast.success(res.message || 'Default editing tasks initialized!');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to initialize tasks.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Error initializing tasks.');
+    } finally {
+      setIsInitializingTasks(false);
+    }
+  };
 
   // Milestone Handlers
   const handleMarkShootCompleted = async (subEventId: string) => {
@@ -1018,10 +1137,104 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
           </Card>
         )}
 
-        {/* Dynamic Command Center 7-Stage Tabs */}
+        {/* 7-Stage Visual Project Progress Stepper */}
+        {(() => {
+          const hasCrewAllSubEvents =
+            subEvents.length > 0 && subEvents.every((se: any) => (se.staffAssignments?.length || 0) > 0);
+          const hasCallSheetSaved = (booking.callSheets?.length || 0) > 0;
+          const isCrewStageDone = hasCrewAllSubEvents && hasCallSheetSaved;
+          const isRawDone =
+            booking.rawDataStatus === 'BACKED_UP' || booking.rawDataStatus === 'VERIFIED';
+          const selectionsList = booking.clientSelections || [];
+          const hasSelectionPhotos = selectionsList.some((s: any) => (s._count?.items || 0) > 0);
+          const isSelectionDone =
+            selectionsList.some((s: any) => s.status === 'COMPLETED' || s.status === 'LOCKED') ||
+            booking.journeyStatus === 'EDITING_IN_PROGRESS' ||
+            booking.journeyStatus === 'ALBUM_PRINTING' ||
+            booking.journeyStatus === 'DELIVERED';
+          const isEditingDone =
+            (workflowTasks.length > 0 &&
+              workflowTasks.every((t: any) => t.status === 'COMPLETED' || t.status === 'APPROVED')) ||
+            booking.postProductionJob?.status === 'REVIEW' ||
+            booking.postProductionJob?.status === 'DELIVERED';
+          const isApprovalDone =
+            Boolean(booking.albumClientApproved && booking.videoClientApproved) ||
+            booking.deliverableStatus === 'DELIVERED';
+          const isDeliveredDone =
+            booking.deliverableStatus === 'DELIVERED' || booking.status === 'COMPLETED';
+
+          const steps = [
+            { id: 'overview', num: 1, label: 'Booked', done: booking.status !== 'CANCELLED' },
+            { id: 'crew', num: 2, label: 'Crew & Gear', done: isCrewStageDone },
+            { id: 'shoot-raw', num: 3, label: 'Raw Backup', done: isRawDone },
+            { id: 'selection', num: 4, label: 'Selection', done: isSelectionDone },
+            { id: 'post-prod', num: 5, label: 'Editing', done: isEditingDone },
+            { id: 'approval', num: 6, label: 'Approvals', done: isApprovalDone },
+            { id: 'handover', num: 7, label: 'Delivered', done: isDeliveredDone },
+          ];
+          const firstIncompleteIdx = steps.findIndex((st) => !st.done);
+
+          return (
+            <Card className="p-3 sm:p-4 shadow-2xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {steps.map((step, idx) => {
+                  const isCurrent = idx === firstIncompleteIdx;
+                  return (
+                    <button
+                      key={step.label}
+                      type="button"
+                      onClick={() => setActiveTab(step.id)}
+                      className={`flex items-center gap-2 p-2 rounded-lg border text-left transition-colors ${
+                        step.done
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                          : isCurrent
+                          ? 'bg-primary/10 border-primary/40 text-primary ring-1 ring-primary/20'
+                          : 'bg-muted/30 border-border text-muted-foreground hover:bg-muted/60'
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                          step.done
+                            ? 'bg-emerald-600 text-white'
+                            : isCurrent
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-muted-foreground/20 text-muted-foreground'
+                        }`}
+                      >
+                        {step.done ? <Check className="w-3 h-3" /> : step.num}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold truncate">{step.label}</div>
+                        <div className="text-[9px] opacity-80 truncate">
+                          {step.done
+                            ? 'Done'
+                            : step.id === 'selection' && hasSelectionPhotos
+                            ? 'Shared'
+                            : isCurrent
+                            ? 'Next Step'
+                            : 'Pending'}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </Card>
+          );
+        })()}
+
+        {/* Dynamic Command Center Overview + 7-Stage Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <div className="border-b pb-2">
             <TabsList className="bg-muted/70 p-1.5 rounded-xl h-auto flex flex-wrap gap-1">
+              <TabsTrigger
+                value="overview"
+                className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-semibold flex items-center gap-1.5"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5 text-primary" />
+                <span>Overview &amp; Checklist</span>
+              </TabsTrigger>
+
               <TabsTrigger
                 value="crew"
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
@@ -1096,6 +1309,420 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               </TabsTrigger>
             </TabsList>
           </div>
+
+          {/* TAB 0: OVERVIEW & CHECKLIST (DEFAULT) */}
+          <TabsContent value="overview" className="space-y-6 focus-visible:outline-none">
+            {(() => {
+              const missingCrewSubEvents = subEvents.filter(
+                (se: any) => (se.staffAssignments?.length || 0) === 0
+              );
+              const missingCrew = subEvents.length === 0 || missingCrewSubEvents.length > 0;
+              const missingCallSheet = (booking.callSheets?.length || 0) === 0;
+              const rawNotBackedUp =
+                booking.rawDataStatus === 'PENDING' ||
+                (booking.dataIngestionJobs || []).every((j: any) => j.status !== 'VERIFIED');
+              const selectionsList = booking.clientSelections || [];
+              const selectionNotReady =
+                selectionsList.length === 0 ||
+                selectionsList.every(
+                  (s: any) => s.status === 'DRAFT' || (s._count?.items || 0) === 0
+                );
+              const hasEditingAttention =
+                workflowTasks.length === 0 ||
+                workflowTasks.some(
+                  (t: any) =>
+                    !t.assignedTo ||
+                    (t.status !== 'COMPLETED' && t.status !== 'APPROVED')
+                );
+              const hasBalanceDue = balanceDue > 0;
+              const pendingHandover = booking.deliverableStatus !== 'DELIVERED';
+
+              const checklistItems = [
+                {
+                  key: 'crew',
+                  title:
+                    subEvents.length === 0
+                      ? 'Add function dates & assign shoot crew'
+                      : missingCrew
+                      ? `Assign crew to ${missingCrewSubEvents.length} remaining function(s)`
+                      : `Crew assigned across all ${subEvents.length} function(s)`,
+                  subtitle: 'Photographers, cinematographers, and project freelancers',
+                  done: !missingCrew,
+                  actionLabel: missingCrew ? 'Assign Crew' : 'Review',
+                  onAction: () => setActiveTab('crew'),
+                },
+                {
+                  key: 'callsheet',
+                  title: missingCallSheet
+                    ? 'Save & WhatsApp shoot Call Sheet to crew'
+                    : `${booking.callSheets.length} Call Sheet(s) saved & dispatched`,
+                  subtitle: 'Reporting time, venue pin, dress code & crew passes',
+                  done: !missingCallSheet,
+                  actionLabel: missingCallSheet ? 'Send Call Sheet' : 'View',
+                  onAction: () => setActiveTab('crew'),
+                },
+                {
+                  key: 'raw',
+                  title: rawNotBackedUp
+                    ? 'Verify raw media backup & unlock crew payouts'
+                    : 'Raw data verified & crew payouts unlocked',
+                  subtitle: 'Logs SSD/NAS dump & posts accrual vouchers to Finance',
+                  done: !rawNotBackedUp,
+                  actionLabel: rawNotBackedUp ? 'Verify Backup' : 'View',
+                  onAction: () => setActiveTab('shoot-raw'),
+                },
+                {
+                  key: 'selection',
+                  title: selectionNotReady
+                    ? 'Upload BYOS proofing photos & share selection board'
+                    : 'Photo selection board uploaded & shared with client',
+                  subtitle: 'Direct to studio Google Drive / S3 / R2 with PIN protection',
+                  done: !selectionNotReady,
+                  actionLabel: selectionNotReady ? 'Upload Photos' : 'Open',
+                  onAction: () => setActiveTab('selection'),
+                },
+                {
+                  key: 'editing',
+                  title:
+                    workflowTasks.length === 0
+                      ? 'Initialize photo & video editing workflow tasks'
+                      : hasEditingAttention
+                      ? 'Assign editors / complete pending editing deliverables'
+                      : 'All photo & video editing tasks completed',
+                  subtitle: 'Track task status, editor assignments & Magic Links',
+                  done: !hasEditingAttention,
+                  actionLabel: hasEditingAttention ? 'Manage Editing' : 'View',
+                  onAction: () => setActiveTab('post-prod'),
+                },
+                {
+                  key: 'payment',
+                  title: hasBalanceDue
+                    ? `Collect remaining ₹${balanceDue.toLocaleString('en-IN')} balance`
+                    : 'Full booking payment settled',
+                  subtitle: `Paid ₹${advanceAmount.toLocaleString('en-IN')} of ₹${totalAmount.toLocaleString('en-IN')}`,
+                  done: !hasBalanceDue,
+                  actionLabel: hasBalanceDue ? 'Record Payment' : 'View Ledger',
+                  onAction: () => setIsPaymentModalOpen(true),
+                },
+                {
+                  key: 'handover',
+                  title: pendingHandover
+                    ? 'Complete final deliverable handover to client'
+                    : 'Final deliverables handed over & booking completed',
+                  subtitle: 'Marks Deliverables DELIVERED and Project COMPLETED',
+                  done: !pendingHandover,
+                  actionLabel: pendingHandover ? 'Finalize Handover' : 'View',
+                  onAction: () => setActiveTab('handover'),
+                },
+              ];
+
+              const completedCount = checklistItems.filter((i) => i.done).length;
+              const portalPath = tenantSlug ? `/${tenantSlug}/login` : '/login';
+              const fullPortalUrl = baseUrl ? `${baseUrl}${portalPath}` : portalPath;
+              const effectivePhone =
+                generatedPortalCreds?.whatsapp ||
+                generatedPortalCreds?.phone ||
+                customer.whatsapp ||
+                customer.phone ||
+                '';
+              let cleanPortalPhone = effectivePhone.replace(/\D/g, '');
+              if (cleanPortalPhone.length === 10) cleanPortalPhone = `91${cleanPortalPhone}`;
+
+              const credsWaMessage = generatedPortalCreds
+                ? encodeURIComponent(
+                    `Hello ${customerName},\n\nYour Client Portal credentials for *${booking.title}* (#${booking.bookingNumber}) are ready:\n🔗 Portal Link: ${fullPortalUrl}\n📱 Registered Mobile: ${effectivePhone || 'Your registered phone'}\n🔐 Security PIN: *${generatedPortalCreds.plainPin}*\n🆔 Access Code: ${generatedPortalCreds.portalAccessCode}\n\nTrack your shoot schedule, approve album/video cuts, and shortlist photos here.`
+                  )
+                : '';
+
+              return (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Left: Smart Next Actions Checklist */}
+                  <Card className="lg:col-span-7 shadow-2xs">
+                    <CardHeader className="pb-3 border-b">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <ListChecks className="w-4 h-4 text-primary" />
+                          <CardTitle className="text-sm font-bold">Smart &ldquo;Next Actions&rdquo; Checklist</CardTitle>
+                        </div>
+                        <Badge variant="outline" className="text-[11px] font-semibold">
+                          {completedCount} / {checklistItems.length} Done
+                        </Badge>
+                      </div>
+                      <CardDescription className="text-xs">
+                        Click any action below to jump straight to that step — zero guesswork across modules.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-4 space-y-2.5">
+                      {checklistItems.map((item) => (
+                        <div
+                          key={item.key}
+                          className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors ${
+                            item.done
+                              ? 'bg-emerald-500/5 border-emerald-500/20'
+                              : 'bg-background border-border hover:border-primary/40'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span
+                              className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                                item.done
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                              }`}
+                            >
+                              {item.done ? (
+                                <Check className="w-3 h-3" />
+                              ) : (
+                                <ArrowRight className="w-3 h-3" />
+                              )}
+                            </span>
+                            <div className="min-w-0">
+                              <p
+                                className={`text-xs font-semibold ${
+                                  item.done ? 'text-muted-foreground line-through' : 'text-foreground'
+                                }`}
+                              >
+                                {item.title}
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">{item.subtitle}</p>
+                            </div>
+                          </div>
+
+                          <Button
+                            size="sm"
+                            variant={item.done ? 'ghost' : 'default'}
+                            onClick={item.onAction}
+                            className="h-7 text-[11px] px-2.5 shrink-0 gap-1"
+                          >
+                            <span>{item.actionLabel}</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </Button>
+                        </div>
+                      ))}
+                    </CardContent>
+                  </Card>
+
+                  {/* Right Column: Client Portal PIN Card + Payment Installments Ledger */}
+                  <div className="lg:col-span-5 space-y-6">
+                    {/* Customer & Client Portal Access Card */}
+                    <Card className="shadow-2xs">
+                      <CardHeader className="pb-3 border-b">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <KeyRound className="w-4 h-4 text-primary" />
+                            <CardTitle className="text-sm font-bold">Customer &amp; Client Portal Access</CardTitle>
+                          </div>
+                          <Badge
+                            variant="outline"
+                            className={
+                              customer.hasPortalPin || generatedPortalCreds
+                                ? 'text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                : 'text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                            }
+                          >
+                            {customer.hasPortalPin || generatedPortalCreds ? 'PIN Active' : 'PIN Not Set'}
+                          </Badge>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="p-4 space-y-3">
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div className="p-2.5 rounded-lg bg-muted/30 border">
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">Client</span>
+                            <span className="font-semibold text-foreground truncate block">{customerName}</span>
+                            <span className="text-[11px] text-muted-foreground block">
+                              {customer.phone || customer.whatsapp || 'No phone'}
+                            </span>
+                          </div>
+                          <div className="p-2.5 rounded-lg bg-muted/30 border">
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                              Portal Code
+                            </span>
+                            <span className="font-mono font-bold text-foreground truncate block">
+                              {generatedPortalCreds?.portalAccessCode ||
+                                customer.portalAccessCode ||
+                                `PORTAL-${customer.customerCode || 'CLIENT'}`}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground truncate block">{portalPath}</span>
+                          </div>
+                        </div>
+
+                        {generatedPortalCreds && (
+                          <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                                New 6-Digit PIN (Shown Once):
+                              </span>
+                              <span className="font-mono text-base font-black tracking-widest text-emerald-700 dark:text-emerald-200">
+                                {generatedPortalCreds.plainPin}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                    navigator.clipboard.writeText(
+                                      `Portal: ${fullPortalUrl} | Mobile: ${effectivePhone} | PIN: ${generatedPortalCreds.plainPin}`
+                                    );
+                                    toast.success('Portal login credentials copied!');
+                                  }
+                                }}
+                                className="h-7 text-[11px] gap-1"
+                              >
+                                <Copy className="w-3 h-3" />
+                                <span>Copy Credentials</span>
+                              </Button>
+
+                              <a
+                                href={
+                                  cleanPortalPhone
+                                    ? `https://wa.me/${cleanPortalPhone}?text=${credsWaMessage}`
+                                    : `https://wa.me/?text=${credsWaMessage}`
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold"
+                              >
+                                <MessageCircle className="w-3 h-3" />
+                                <span>Send via WhatsApp</span>
+                              </a>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            size="sm"
+                            disabled={isResettingPin}
+                            onClick={handleResetPortalPin}
+                            className="flex-1 text-xs h-8 font-semibold gap-1.5"
+                          >
+                            {isResettingPin ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <KeyRound className="w-3.5 h-3.5" />
+                            )}
+                            <span>{isResettingPin ? 'Generating...' : 'Reset & Share Portal PIN'}</span>
+                          </Button>
+
+                          {customer.id && (
+                            <Link href={`/customers/${customer.id}`}>
+                              <Button size="sm" variant="outline" className="h-8 text-xs gap-1">
+                                <ExternalLink className="w-3 h-3" />
+                                <span>Customer 360</span>
+                              </Button>
+                            </Link>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    {/* Payment Installments Summary Card */}
+                    <Card className="shadow-2xs">
+                      <CardHeader className="pb-3 border-b">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Coins className="w-4 h-4 text-primary" />
+                            <CardTitle className="text-sm font-bold">Payment Installments Ledger</CardTitle>
+                          </div>
+                          <Link
+                            href="/finance/invoices"
+                            className="text-[11px] text-primary hover:underline flex items-center gap-1"
+                          >
+                            <span>Invoices</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="p-4 space-y-3">
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                          <div className="p-2 rounded-lg bg-muted/30 border">
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">Agreed</span>
+                            <span className="text-xs font-bold text-foreground">
+                              ₹{totalAmount.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                            <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300 block">
+                              Paid
+                            </span>
+                            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                              ₹{advanceAmount.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div
+                            className={`p-2 rounded-lg border ${
+                              balanceDue > 0
+                                ? 'bg-amber-500/10 border-amber-500/20'
+                                : 'bg-emerald-500/10 border-emerald-500/20'
+                            }`}
+                          >
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">Due</span>
+                            <span
+                              className={`text-xs font-bold ${
+                                balanceDue > 0
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-emerald-700 dark:text-emerald-300'
+                              }`}
+                            >
+                              ₹{balanceDue.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                        </div>
+
+                        {payments.length === 0 ? (
+                          <div className="p-3 rounded-lg border border-dashed text-center text-[11px] text-muted-foreground">
+                            No installment payments recorded yet.
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                            {payments.map((p: any) => (
+                              <div
+                                key={p.id}
+                                className="p-2.5 rounded-lg border bg-muted/20 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-bold text-foreground">
+                                      ₹{Number(p.amount || 0).toLocaleString('en-IN')}
+                                    </span>
+                                    <Badge variant="outline" className="text-[9px] px-1.5 py-0">
+                                      {(p.paymentMethod || 'PAYMENT').replace(/_/g, ' ')}
+                                    </Badge>
+                                  </div>
+                                  <div className="text-[10px] text-muted-foreground truncate">
+                                    {p.receiptNumber ? `${p.receiptNumber} • ` : ''}
+                                    {p.paymentDate ? formatDate(p.paymentDate, 'dd MMM yyyy') : ''}
+                                    {p.transactionRef ? ` • Ref: ${p.transactionRef}` : ''}
+                                  </div>
+                                </div>
+                                <Badge
+                                  variant="secondary"
+                                  className="text-[9px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 shrink-0"
+                                >
+                                  {p.status || 'SUCCESS'}
+                                </Badge>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <Button
+                          size="sm"
+                          onClick={() => setIsPaymentModalOpen(true)}
+                          className="w-full text-xs h-8 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" />
+                          <span>Record Balance Payment</span>
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  </div>
+                </div>
+              );
+            })()}
+          </TabsContent>
 
           {/* New SubEvent Form Collapse */}
           {showAddSubEvent && (
@@ -2111,7 +2738,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Wand2 className="w-4 h-4 text-primary" />
-                      <CardTitle className="text-sm font-bold">Photo Retouching & Album Design</CardTitle>
+                      <CardTitle className="text-sm font-bold">Photo Retouching &amp; Album Design</CardTitle>
                     </div>
                     <Badge variant="outline" className="text-xs">
                       {booking.photoPostProdStatus || 'NOT_STARTED'}
@@ -2152,7 +2779,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Film className="w-4 h-4 text-primary" />
-                      <CardTitle className="text-sm font-bold">Cinematic Video & Teaser Editing</CardTitle>
+                      <CardTitle className="text-sm font-bold">Cinematic Video &amp; Teaser Editing</CardTitle>
                     </div>
                     <Badge variant="outline" className="text-xs">
                       {booking.videoPostProdStatus || 'NOT_STARTED'}
@@ -2187,6 +2814,251 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 </CardContent>
               </Card>
             </div>
+
+            {/* Linked AlbumProject Summary (if exists) */}
+            {albumProject && (
+              <Card className="shadow-2xs border-primary/20 bg-primary/5">
+                <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
+                      <BookOpen className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-foreground truncate">
+                          Album Project: {albumProject.title}
+                        </span>
+                        <Badge variant="outline" className="text-[10px]">
+                          {albumProject.status}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        {albumProject._count?.pages ?? albumProject.totalSheets ?? 0} spread(s)/page(s)
+                        {albumProject.editor?.name ? ` • Designer: ${albumProject.editor.name}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {customer.portalAccessCode && (
+                      <Link href={`/portal/${customer.portalAccessCode}/album/${albumProject.id}`}>
+                        <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5">
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Open Album Proof</span>
+                        </Button>
+                      </Link>
+                    )}
+                    <Link href="/operations/post-production">
+                      <Button size="sm" variant="ghost" className="h-8 text-xs gap-1">
+                        <span>Post-Prod Studio</span>
+                      </Button>
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Inline WorkflowTasks & External Editor Magic Links */}
+            <Card className="shadow-xs">
+              <CardHeader className="pb-3 border-b">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ListChecks className="w-4 h-4 text-primary" />
+                    <CardTitle className="text-sm font-bold">
+                      Editing Workflow Tasks &amp; Editor Magic Links
+                    </CardTitle>
+                    <Badge variant="secondary" className="text-[10px]">
+                      {workflowTasks.length} Task{workflowTasks.length === 1 ? '' : 's'}
+                    </Badge>
+                    {booking.postProductionJob?.status && (
+                      <Badge variant="outline" className="text-[10px]">
+                        Pipeline: {booking.postProductionJob.status}
+                      </Badge>
+                    )}
+                  </div>
+
+                  <Link
+                    href="/operations/post-production"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-md border"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Kanban Board (All Projects)</span>
+                  </Link>
+                </div>
+                <CardDescription className="text-xs">
+                  Assign in-house or external editors, update task progress, and share zero-login `/portal/editor/[token]` Magic Links.
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent className="pt-4 space-y-3">
+                {workflowTasks.length === 0 ? (
+                  <div className="p-6 text-center border border-dashed rounded-xl space-y-3">
+                    <p className="text-xs text-muted-foreground">
+                      No editing tasks initialized for this booking yet.
+                    </p>
+                    <Button
+                      size="sm"
+                      disabled={isInitializingTasks}
+                      onClick={handleInitializeTasks}
+                      className="text-xs h-8 gap-1.5"
+                    >
+                      {isInitializingTasks ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isInitializingTasks ? 'Initializing...' : 'Initialize Default Tasks'}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {workflowTasks.map((task: any) => {
+                      const isTaskUpdating = updatingTaskId === task.id;
+                      const editorMagicUrl = task.editorToken
+                        ? `${baseUrl}/portal/editor/${task.editorToken}`
+                        : null;
+                      const editorWaText = editorMagicUrl
+                        ? encodeURIComponent(
+                            `Hi ${task.user?.name || 'Editor'}, here is your editing portal link for *${booking.title}* (${task.taskType || task.type}): ${editorMagicUrl}`
+                          )
+                        : '';
+                      const cleanEditorPhone = (task.user?.phone || '').replace(/\D/g, '');
+                      const normalizedEditorPhone =
+                        cleanEditorPhone.length === 10 ? `91${cleanEditorPhone}` : cleanEditorPhone;
+
+                      return (
+                        <div
+                          key={task.id}
+                          className="p-3 rounded-xl border bg-muted/20 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant="outline" className="text-[10px] font-bold border-primary/30 text-primary">
+                                {(task.type || 'PHOTO_EDITING').replace(/_/g, ' ')}
+                              </Badge>
+                              <span className="text-xs font-bold text-foreground">
+                                {task.taskType || task.type.replace(/_/g, ' ')}
+                              </span>
+                              {task.revisionsCount > 0 && (
+                                <Badge variant="secondary" className="text-[9px] bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                  Rev #{task.revisionsCount}
+                                </Badge>
+                              )}
+                            </div>
+                            {task.notes && (
+                              <p className="text-[11px] text-muted-foreground line-clamp-1">{task.notes}</p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <select
+                              disabled={isTaskUpdating}
+                              value={task.status}
+                              onChange={(e) =>
+                                handleUpdateWorkflowTask(task.id, { status: e.target.value })
+                              }
+                              aria-label="Task Status"
+                              className="h-8 text-[11px] px-2 rounded-md border bg-background text-foreground font-medium"
+                            >
+                              {WORKFLOW_TASK_STATUSES.map((st) => (
+                                <option key={st.value} value={st.value}>
+                                  {st.label}
+                                </option>
+                              ))}
+                            </select>
+
+                            <select
+                              disabled={isTaskUpdating}
+                              value={task.assignedTo || ''}
+                              onChange={(e) =>
+                                handleUpdateWorkflowTask(task.id, {
+                                  assignedEditorId: e.target.value || null,
+                                })
+                              }
+                              aria-label="Assign Editor"
+                              className="h-8 text-[11px] px-2 rounded-md border bg-background text-foreground max-w-[165px]"
+                            >
+                              <option value="">Unassigned Editor</option>
+                              {availableEditors.map((ed) => (
+                                <option key={ed.id} value={ed.id}>
+                                  {ed.name} {ed.designation ? `(${ed.designation})` : ''}
+                                </option>
+                              ))}
+                            </select>
+
+                            <input
+                              type="date"
+                              disabled={isTaskUpdating}
+                              value={
+                                task.dueDate
+                                  ? new Date(task.dueDate).toISOString().slice(0, 10)
+                                  : ''
+                              }
+                              onChange={(e) =>
+                                handleUpdateWorkflowTask(task.id, {
+                                  dueDate: e.target.value || null,
+                                })
+                              }
+                              aria-label="Task Due Date"
+                              className="h-8 text-[11px] px-2 rounded-md border bg-background text-foreground"
+                            />
+
+                            {editorMagicUrl ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                      navigator.clipboard.writeText(editorMagicUrl);
+                                      toast.success('Editor Magic Link copied to clipboard!');
+                                    }
+                                  }}
+                                  className="h-8 text-[11px] px-2.5 gap-1"
+                                  title="Copy /portal/editor/[token] link"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                  <span>Magic Link</span>
+                                </Button>
+
+                                <a
+                                  href={
+                                    normalizedEditorPhone
+                                      ? `https://wa.me/${normalizedEditorPhone}?text=${editorWaText}`
+                                      : `https://wa.me/?text=${editorWaText}`
+                                  }
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-[11px] font-medium"
+                                  title="Share Editor Magic Link on WhatsApp"
+                                >
+                                  <MessageCircle className="w-3 h-3" />
+                                  <span>WhatsApp</span>
+                                </a>
+                              </>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={isTaskUpdating}
+                                onClick={() =>
+                                  handleUpdateWorkflowTask(task.id, { generateMagicLink: true })
+                                }
+                                className="h-8 text-[11px] px-2.5 gap-1"
+                              >
+                                <Link2 className="w-3 h-3" />
+                                <span>Magic Link</span>
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </TabsContent>
 
           {/* TAB 6: CLIENT APPROVALS */}
@@ -2293,14 +3165,43 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   </div>
                 )}
 
+                {balanceDue > 0 && booking.deliverableStatus !== 'DELIVERED' && (
+                  <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>
+                        Unpaid balance of <strong>₹{balanceDue.toLocaleString('en-IN')}</strong> remaining before final handover.
+                      </span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setIsPaymentModalOpen(true)}
+                      className="h-7 text-[11px] border-amber-500/40 shrink-0"
+                    >
+                      Collect Balance First
+                    </Button>
+                  </div>
+                )}
+
                 <Button
                   size="sm"
                   disabled={isUpdatingMilestone}
-                  onClick={() => handleUpdateMilestone('DELIVER_FINAL', handoverNotes.trim() || undefined, handoverMedium.trim() || undefined)}
+                  onClick={() => {
+                    if (balanceDue > 0 && booking.deliverableStatus !== 'DELIVERED') {
+                      setShowDeliveryBalanceConfirm(true);
+                    } else {
+                      handleUpdateMilestone(
+                        'DELIVER_FINAL',
+                        handoverNotes.trim() || undefined,
+                        handoverMedium.trim() || undefined
+                      );
+                    }
+                  }}
                   className="text-xs h-9 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                 >
                   <PackageCheck className="w-3.5 h-3.5" />
-                  Mark Final Deliverable Handed Over (Journey: DELIVERED)
+                  Mark Final Deliverable Handed Over (Marks Booking COMPLETED)
                 </Button>
               </CardContent>
             </Card>
@@ -2450,6 +3351,64 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Unpaid Balance Warning Confirmation on Final Handover */}
+      <Dialog open={showDeliveryBalanceConfirm} onOpenChange={setShowDeliveryBalanceConfirm}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-amber-600 dark:text-amber-400">
+              <AlertTriangle className="w-4 h-4" />
+              <span>Unpaid Balance Remaining</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              This booking still has an unpaid balance of{' '}
+              <strong>₹{balanceDue.toLocaleString('en-IN')}</strong>. Would you like to record the payment first, or finalize delivery on credit (marks Booking COMPLETED)?
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowDeliveryBalanceConfirm(false)}
+              className="text-xs h-8"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setShowDeliveryBalanceConfirm(false);
+                setIsPaymentModalOpen(true);
+              }}
+              className="text-xs h-8 gap-1.5"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Record Payment</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isUpdatingMilestone}
+              onClick={async () => {
+                setShowDeliveryBalanceConfirm(false);
+                await handleUpdateMilestone(
+                  'DELIVER_FINAL',
+                  handoverNotes.trim() || undefined,
+                  handoverMedium.trim() || undefined
+                );
+              }}
+              className="text-xs h-8 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+            >
+              <PackageCheck className="w-3.5 h-3.5" />
+              <span>Deliver on Credit &amp; Complete</span>
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

@@ -8,6 +8,8 @@ import {
   WorkflowType,
   JourneyStatus,
   SelectionStatus,
+  DeliverableStatus,
+  EventBookingStatus,
   Prisma,
 } from '@prisma/client';
 import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
@@ -315,147 +317,230 @@ export class PostProductionService {
   }
 
   /**
-   * Updates an individual deliverable task status (PENDING, IN_PROGRESS, REVIEW, COMPLETED).
+   * Synchronizes a PostProductionJob status & EventBooking.journeyStatus from its WorkflowTask states.
+   * - If any task is IN_PROGRESS while job is PENDING/DATA_DUMPED -> moves job to EDITING.
+   * - If all active tasks are COMPLETED or APPROVED while job is pre-REVIEW -> moves job to REVIEW.
+   * Never marks DELIVERED prematurely before Final Handover.
+   */
+  public static async syncJobRollupFromTasks(
+    tx: Prisma.TransactionClient,
+    jobId: string
+  ): Promise<void> {
+    const job = await tx.postProductionJob.findFirst({
+      where: { id: jobId, deletedAt: null },
+      include: {
+        booking: true,
+        workflowTasks: {
+          where: { deletedAt: null },
+          select: { id: true, status: true },
+        },
+      },
+    });
+
+    if (
+      !job ||
+      job.status === PostProductionStatus.DELIVERED ||
+      job.status === PostProductionStatus.CANCELLED
+    ) {
+      return;
+    }
+
+    const tasks = job.workflowTasks || [];
+    if (tasks.length === 0) return;
+
+    const allDone = tasks.every(
+      (t) => t.status === TaskStatus.COMPLETED || t.status === TaskStatus.APPROVED
+    );
+
+    const preReviewStatuses: PostProductionStatus[] = [
+      PostProductionStatus.PENDING,
+      PostProductionStatus.DATA_DUMPED,
+      PostProductionStatus.CLIENT_SELECTION,
+      PostProductionStatus.EDITING,
+    ];
+
+    if (allDone && preReviewStatuses.includes(job.status)) {
+      await tx.postProductionJob.update({
+        where: { id: job.id },
+        data: { status: PostProductionStatus.REVIEW },
+      });
+      await tx.eventBooking.update({
+        where: { id: job.bookingId },
+        data: { journeyStatus: JourneyStatus.ALBUM_PRINTING },
+      });
+      return;
+    }
+
+    const anyInProgress = tasks.some(
+      (t) =>
+        t.status === TaskStatus.IN_PROGRESS ||
+        t.status === TaskStatus.REVIEW ||
+        t.status === TaskStatus.IN_REVIEW ||
+        t.status === TaskStatus.CLIENT_REVIEW
+    );
+
+    if (
+      anyInProgress &&
+      (job.status === PostProductionStatus.PENDING ||
+        job.status === PostProductionStatus.DATA_DUMPED ||
+        job.status === PostProductionStatus.CLIENT_SELECTION)
+    ) {
+      await tx.postProductionJob.update({
+        where: { id: job.id },
+        data: { status: PostProductionStatus.EDITING },
+      });
+      await tx.eventBooking.update({
+        where: { id: job.bookingId },
+        data: { journeyStatus: JourneyStatus.EDITING_IN_PROGRESS },
+      });
+    }
+  }
+
+  /**
+   * Updates an individual deliverable task status (PENDING, IN_PROGRESS, REVIEW, COMPLETED, etc.)
+   * and atomically rolls up PostProductionJob & EventBooking journey status.
    */
   static async updateTaskStatus(params: UpdateDeliverableTaskParams) {
     const { tenantId } = await this.resolveSession({ tenantId: params.tenantId });
 
     if (!params.taskId) throw new Error('Task ID is required');
 
-    const task = await prisma.workflowTask.findFirst({
-      where: {
-        id: params.taskId,
-        tenantId,
-      },
-      include: {
-        postProductionJob: {
-          include: {
-            booking: true,
-            workflowTasks: true,
-          },
+    const updatedTask = await prisma.$transaction(async (tx) => {
+      const task = await tx.workflowTask.findFirst({
+        where: {
+          id: params.taskId,
+          tenantId,
         },
-        user: true,
-      },
-    });
-
-    if (!task) {
-      throw new Error('Deliverable task not found or unauthorized');
-    }
-
-    const updatedTask = await prisma.workflowTask.update({
-      where: { id: task.id },
-      data: {
-        status: params.status,
-        notes: params.notes !== undefined ? params.notes?.trim() || null : task.notes,
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            designation: true,
-          },
+        include: {
+          postProductionJob: true,
         },
-      },
-    });
-
-    // If task was marked IN_PROGRESS and job is still PENDING/DATA_DUMPED, advance job to EDITING
-    if (
-      params.status === TaskStatus.IN_PROGRESS &&
-      task.postProductionJob &&
-      (task.postProductionJob.status === PostProductionStatus.PENDING ||
-        task.postProductionJob.status === PostProductionStatus.DATA_DUMPED)
-    ) {
-      await this.updateJobStatus({
-        jobId: task.postProductionJob.id,
-        status: PostProductionStatus.EDITING,
-        tenantId,
       });
-    }
+
+      if (!task) {
+        throw new Error('Deliverable task not found or unauthorized');
+      }
+
+      const nextTask = await tx.workflowTask.update({
+        where: { id: task.id },
+        data: {
+          status: params.status,
+          notes: params.notes !== undefined ? params.notes?.trim() || null : task.notes,
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              designation: true,
+            },
+          },
+        },
+      });
+
+      if (task.postProductionJob?.id) {
+        await this.syncJobRollupFromTasks(tx, task.postProductionJob.id);
+      }
+
+      return nextTask;
+    });
 
     return serializePrisma(updatedTask);
   }
 
   /**
    * Updates post-production job status and cloud storage links,
-   * synchronizing with EventBooking.journeyStatus.
+   * synchronizing atomically with EventBooking.journeyStatus and DELIVERED <-> COMPLETED status.
    */
   static async updateJobStatus(params: UpdateJobStatusParams) {
     const { tenantId, userId: actorUserId } = await this.resolveSession({ tenantId: params.tenantId });
 
     if (!params.jobId) throw new Error('Job ID is required');
 
-    const job = await prisma.postProductionJob.findFirst({
-      where: { id: params.jobId, tenantId, deletedAt: null },
-      include: {
-        booking: true,
-      },
-    });
-
-    if (!job) {
-      throw new Error('Post-production job not found or unauthorized');
-    }
-
-    const updatedJob = await prisma.postProductionJob.update({
-      where: { id: job.id },
-      data: {
-        status: params.status,
-        cloudFolderLink:
-          params.cloudFolderLink !== undefined
-            ? params.cloudFolderLink?.trim() || null
-            : job.cloudFolderLink,
-        notes: params.notes !== undefined ? params.notes?.trim() || null : job.notes,
-      },
-      include: {
-        booking: {
-          include: {
-            customer: true,
-          },
+    const updatedJob = await prisma.$transaction(async (tx) => {
+      const job = await tx.postProductionJob.findFirst({
+        where: { id: params.jobId, tenantId, deletedAt: null },
+        include: {
+          booking: true,
         },
-        workflowTasks: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                phone: true,
-                designation: true,
-              },
+      });
+
+      if (!job) {
+        throw new Error('Post-production job not found or unauthorized');
+      }
+
+      const savedJob = await tx.postProductionJob.update({
+        where: { id: job.id },
+        data: {
+          status: params.status,
+          cloudFolderLink:
+            params.cloudFolderLink !== undefined
+              ? params.cloudFolderLink?.trim() || null
+              : job.cloudFolderLink,
+          notes: params.notes !== undefined ? params.notes?.trim() || null : job.notes,
+        },
+        include: {
+          booking: {
+            include: {
+              customer: true,
             },
           },
-          orderBy: { createdAt: 'asc' },
+          workflowTasks: {
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  phone: true,
+                  designation: true,
+                },
+              },
+            },
+            orderBy: { createdAt: 'asc' },
+          },
+          clientSelection: true,
         },
-        clientSelection: true,
-      },
-    });
+      });
 
-    // Synchronize booking journey status
-    const targetJourneyStatus = this.mapPostProdToJourneyStatus(params.status);
-    await prisma.eventBooking.update({
-      where: { id: job.bookingId },
-      data: {
+      // Synchronize booking journey status + atomic DELIVERED <-> COMPLETED sync
+      const targetJourneyStatus = this.mapPostProdToJourneyStatus(params.status);
+      const bookingUpdateData: Prisma.EventBookingUpdateInput = {
         journeyStatus: targetJourneyStatus,
-      },
-    });
+      };
 
-    // Record activity
-    await prisma.activityTimeline.create({
-      data: {
-        tenantId,
-        entityType: 'LEAD',
-        entityId: job.booking.leadId || job.bookingId,
-        action: 'POST_PRODUCTION_STATUS_CHANGED',
-        notes: `Post-production status updated to "${params.status}". Client journey status synced to "${targetJourneyStatus}".${params.cloudFolderLink ? ` Delivery Link: ${params.cloudFolderLink}` : ''}`,
-        metadata: {
-          jobId: job.id,
-          status: params.status,
-          cloudFolderLink: params.cloudFolderLink,
+      if (params.status === PostProductionStatus.DELIVERED) {
+        bookingUpdateData.deliverableStatus = DeliverableStatus.DELIVERED;
+        bookingUpdateData.deliveredAt = job.booking.deliveredAt || new Date();
+        if (job.booking.status !== EventBookingStatus.CANCELLED) {
+          bookingUpdateData.status = EventBookingStatus.COMPLETED;
+        }
+      }
+
+      await tx.eventBooking.update({
+        where: { id: job.bookingId },
+        data: bookingUpdateData,
+      });
+
+      // Record activity
+      await tx.activityTimeline.create({
+        data: {
+          tenantId,
+          entityType: 'LEAD',
+          entityId: job.booking.leadId || job.bookingId,
+          action: 'POST_PRODUCTION_STATUS_CHANGED',
+          notes: `Post-production status updated to "${params.status}". Client journey status synced to "${targetJourneyStatus}".${params.cloudFolderLink ? ` Delivery Link: ${params.cloudFolderLink}` : ''}`,
+          metadata: {
+            jobId: job.id,
+            status: params.status,
+            cloudFolderLink: params.cloudFolderLink,
+          },
+          createdById: actorUserId !== 'system' ? actorUserId : null,
         },
-        createdById: actorUserId !== 'system' ? actorUserId : null,
-      },
+      });
+
+      return savedJob;
     });
 
     return serializePrisma(updatedJob);

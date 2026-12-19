@@ -1,12 +1,27 @@
 'use server';
 
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { serializePrisma } from '@/lib/serialize';
 import { DispatchService } from '@/services/dispatch.service';
-import { EquipmentCategory, AssetStatus, GearAllocationStatus, StaffAssignmentStatus, Prisma } from '@prisma/client';
+import { RoleService } from '@/services/role.service';
+import { PostProductionService } from '@/services/post-production.service';
+import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
+import {
+  EquipmentCategory,
+  AssetStatus,
+  GearAllocationStatus,
+  StaffAssignmentStatus,
+  TaskStatus,
+  PostProductionStatus,
+  EventBookingStatus,
+  DeliverableStatus,
+  JourneyStatus,
+  Prisma,
+} from '@prisma/client';
 import { z } from 'zod';
 
 async function validateSession() {
@@ -1092,7 +1107,7 @@ export async function getBookingCommandCenterData(bookingId: string) {
           invoice: {
             include: {
               payments: {
-                where: { status: 'SUCCESS' },
+                where: { deletedAt: null },
                 orderBy: { paymentDate: 'desc' },
               },
             },
@@ -1166,7 +1181,34 @@ export async function getBookingCommandCenterData(bookingId: string) {
           postProductionJob: {
             include: {
               workflowTasks: {
+                where: { deletedAt: null },
                 orderBy: { createdAt: 'asc' },
+                include: {
+                  user: {
+                    select: {
+                      id: true,
+                      name: true,
+                      email: true,
+                      phone: true,
+                      designation: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          workflowTasks: {
+            where: { deletedAt: null },
+            orderBy: { createdAt: 'asc' },
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  phone: true,
+                  designation: true,
+                },
               },
             },
           },
@@ -1190,8 +1232,13 @@ export async function getBookingCommandCenterData(bookingId: string) {
             },
           },
           albumProjects: {
+            where: { deletedAt: null },
             orderBy: { createdAt: 'desc' },
             take: 10,
+            include: {
+              editor: { select: { id: true, name: true } },
+              _count: { select: { pages: true } },
+            },
           },
         },
       }),
@@ -1331,10 +1378,10 @@ export async function getBookingCommandCenterData(bookingId: string) {
 
     // Compute Project Financial Reconciliation
     const billedRevenue = Number(booking.invoice?.grandTotal || 0);
-    const collectedRevenue = (booking.invoice?.payments || []).reduce(
-      (sum: number, p: any) => sum + Number(p.amount || 0),
-      0
-    );
+    const payments = booking.invoice?.payments || [];
+    const collectedRevenue = payments
+      .filter((p: any) => p.status === 'SUCCESS')
+      .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
 
     let crewLiability = 0;
     for (const se of booking.subEvents) {
@@ -1366,15 +1413,44 @@ export async function getBookingCommandCenterData(bookingId: string) {
       vouchers: projectVouchers,
     };
 
+    // Strip Customer.portalPin hash before returning to client components
+    const { portalPin: rawPortalPinHash, ...safeCustomer } = booking.customer || {};
+    const safeBooking = {
+      ...booking,
+      customer: {
+        ...safeCustomer,
+        hasPortalPin: Boolean(rawPortalPinHash && rawPortalPinHash.trim() !== ''),
+      },
+    };
+
+    // Merge & deduplicate workflow tasks linked via jobId or eventBookingId
+    const taskMap = new Map<string, any>();
+    for (const t of booking.postProductionJob?.workflowTasks || []) {
+      taskMap.set(t.id, t);
+    }
+    for (const t of booking.workflowTasks || []) {
+      if (!taskMap.has(t.id)) {
+        taskMap.set(t.id, t);
+      }
+    }
+    const mergedWorkflowTasks = Array.from(taskMap.values()).sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+
     return {
       success: true,
       data: serializePrisma({
-        booking,
+        booking: safeBooking,
         availableCrew,
+        availableEditors: availableCrew,
         availableFreelancers,
         availableGear,
         availableVehicles,
         financialSummary,
+        payments,
+        workflowTasks: mergedWorkflowTasks,
+        albumProject: booking.albumProjects?.[0] || null,
+        tenantSlug: booking.tenant?.slug || null,
         byosConfig: {
           isConfigured: Boolean(activeStorageIntegration),
           provider: activeStorageIntegration?.provider || null,
@@ -1491,103 +1567,120 @@ export async function updateBookingMilestoneAction(params: {
     const updateData: Prisma.EventBookingUpdateInput = {};
     let timelineNote = '';
 
-    switch (params.milestone) {
-      case 'CONFIRM_RAW_BACKUP':
-        updateData.rawDataStatus = 'BACKED_UP';
-        updateData.rawDataBackedUpAt = now;
-        updateData.rawDataNotes = params.notes || null;
-        if (booking.journeyStatus === 'SHOOT_COMPLETED' || booking.journeyStatus === 'BOOKED') {
+    await prisma.$transaction(async (tx) => {
+      switch (params.milestone) {
+        case 'CONFIRM_RAW_BACKUP':
+          updateData.rawDataStatus = 'BACKED_UP';
+          updateData.rawDataBackedUpAt = now;
+          updateData.rawDataNotes = params.notes || null;
+          if (booking.journeyStatus === 'SHOOT_COMPLETED' || booking.journeyStatus === 'BOOKED') {
+            updateData.journeyStatus = 'SELECTION_PENDING';
+          }
+          timelineNote = `Raw footage backed up & verified.${params.notes ? ' Location: ' + params.notes : ''}`;
+          break;
+
+        case 'ADVANCE_SELECTION':
           updateData.journeyStatus = 'SELECTION_PENDING';
-        }
-        timelineNote = `Raw footage backed up & verified.${params.notes ? ' Location: ' + params.notes : ''}`;
-        break;
+          if (booking.clientSelections.length > 0) {
+            await tx.clientSelection.updateMany({
+              where: { eventBookingId: booking.id },
+              data: { status: 'SHARED' },
+            });
+          }
+          timelineNote = 'Photo selection gallery shared with client.';
+          break;
 
-      case 'ADVANCE_SELECTION':
-        updateData.journeyStatus = 'SELECTION_PENDING';
-        if (booking.clientSelections.length > 0) {
-          await prisma.clientSelection.updateMany({
-            where: { eventBookingId: booking.id },
-            data: { status: 'SHARED' },
-          });
-        }
-        timelineNote = 'Photo selection gallery shared with client.';
-        break;
+        case 'COMPLETE_SELECTION':
+          updateData.journeyStatus = 'EDITING_IN_PROGRESS';
+          if (booking.clientSelections.length > 0) {
+            await tx.clientSelection.updateMany({
+              where: { eventBookingId: booking.id },
+              data: { status: 'COMPLETED' },
+            });
+          }
+          timelineNote = 'Client photo selection marked completed; moving to master post-production.';
+          break;
 
-      case 'COMPLETE_SELECTION':
-        updateData.journeyStatus = 'EDITING_IN_PROGRESS';
-        if (booking.clientSelections.length > 0) {
-          await prisma.clientSelection.updateMany({
-            where: { eventBookingId: booking.id },
-            data: { status: 'COMPLETED' },
-          });
-        }
-        timelineNote = 'Client photo selection marked completed; moving to master post-production.';
-        break;
+        case 'START_PHOTO_POST_PROD':
+          updateData.photoPostProdStatus = 'IN_PROGRESS';
+          updateData.journeyStatus = 'EDITING_IN_PROGRESS';
+          timelineNote = 'Photo color grading and album retouching started.';
+          break;
 
-      case 'START_PHOTO_POST_PROD':
-        updateData.photoPostProdStatus = 'IN_PROGRESS';
-        updateData.journeyStatus = 'EDITING_IN_PROGRESS';
-        timelineNote = 'Photo color grading and album retouching started.';
-        break;
+        case 'START_VIDEO_POST_PROD':
+          updateData.videoPostProdStatus = 'IN_PROGRESS';
+          updateData.journeyStatus = 'EDITING_IN_PROGRESS';
+          timelineNote = 'Cinematic video editing and audio sync started.';
+          break;
 
-      case 'START_VIDEO_POST_PROD':
-        updateData.videoPostProdStatus = 'IN_PROGRESS';
-        updateData.journeyStatus = 'EDITING_IN_PROGRESS';
-        timelineNote = 'Cinematic video editing and audio sync started.';
-        break;
+        case 'READY_PHOTO_REVIEW':
+          updateData.photoPostProdStatus = 'READY_FOR_REVIEW';
+          timelineNote = 'Photo album draft ready for client review.';
+          break;
 
-      case 'READY_PHOTO_REVIEW':
-        updateData.photoPostProdStatus = 'READY_FOR_REVIEW';
-        timelineNote = 'Photo album draft ready for client review.';
-        break;
+        case 'READY_VIDEO_REVIEW':
+          updateData.videoPostProdStatus = 'READY_FOR_REVIEW';
+          timelineNote = 'Cinematic video draft ready for client review.';
+          break;
 
-      case 'READY_VIDEO_REVIEW':
-        updateData.videoPostProdStatus = 'READY_FOR_REVIEW';
-        timelineNote = 'Cinematic video draft ready for client review.';
-        break;
+        case 'APPROVE_ALBUM':
+          updateData.albumClientApproved = true;
+          updateData.clientApprovedAt = now;
+          updateData.approvalNotes = params.notes || null;
+          updateData.journeyStatus = 'ALBUM_PRINTING';
+          timelineNote = `Client approved album design; queued for master printing.${params.notes ? ' Feedback: ' + params.notes : ''}`;
+          break;
 
-      case 'APPROVE_ALBUM':
-        updateData.albumClientApproved = true;
-        updateData.clientApprovedAt = now;
-        updateData.approvalNotes = params.notes || null;
-        updateData.journeyStatus = 'ALBUM_PRINTING';
-        timelineNote = `Client approved album design; queued for master printing.${params.notes ? ' Feedback: ' + params.notes : ''}`;
-        break;
+        case 'APPROVE_VIDEO':
+          updateData.videoClientApproved = true;
+          updateData.clientApprovedAt = now;
+          updateData.approvalNotes = params.notes || null;
+          timelineNote = `Client approved cinematic film cut.${params.notes ? ' Feedback: ' + params.notes : ''}`;
+          break;
 
-      case 'APPROVE_VIDEO':
-        updateData.videoClientApproved = true;
-        updateData.clientApprovedAt = now;
-        updateData.approvalNotes = params.notes || null;
-        timelineNote = `Client approved cinematic film cut.${params.notes ? ' Feedback: ' + params.notes : ''}`;
-        break;
+        case 'DELIVER_FINAL':
+          updateData.deliverableStatus = DeliverableStatus.DELIVERED;
+          updateData.deliveredAt = now;
+          updateData.deliverableNotes = (params.medium ? `[${params.medium}] ` : '') + (params.notes || '');
+          updateData.journeyStatus = JourneyStatus.DELIVERED;
+          if (booking.status !== EventBookingStatus.CANCELLED) {
+            updateData.status = EventBookingStatus.COMPLETED;
+          }
+          if (
+            booking.postProductionJob &&
+            booking.postProductionJob.status !== PostProductionStatus.DELIVERED
+          ) {
+            await tx.postProductionJob.update({
+              where: { id: booking.postProductionJob.id },
+              data: { status: PostProductionStatus.DELIVERED },
+            });
+          }
+          timelineNote = `Final deliverables officially handed over via ${params.medium || 'Cloud & Physical Handover'}.${params.notes ? ' ' + params.notes : ''}`;
+          break;
+      }
 
-      case 'DELIVER_FINAL':
-        updateData.deliverableStatus = 'DELIVERED';
-        updateData.deliveredAt = now;
-        updateData.deliverableNotes = (params.medium ? `[${params.medium}] ` : '') + (params.notes || '');
-        updateData.journeyStatus = 'DELIVERED';
-        timelineNote = `Final deliverables officially handed over via ${params.medium || 'Cloud & Physical Handover'}.${params.notes ? ' ' + params.notes : ''}`;
-        break;
-    }
+      await tx.eventBooking.update({
+        where: { id: params.bookingId },
+        data: updateData,
+      });
 
-    await prisma.eventBooking.update({
-      where: { id: params.bookingId },
-      data: updateData,
-    });
-
-    await prisma.activityTimeline.create({
-      data: {
-        tenantId,
-        entityType: 'BOOKING',
-        entityId: params.bookingId,
-        action: `MILESTONE_${params.milestone}`,
-        notes: timelineNote,
-        createdById: userId,
-      },
+      await tx.activityTimeline.create({
+        data: {
+          tenantId,
+          entityType: 'BOOKING',
+          entityId: params.bookingId,
+          action: `MILESTONE_${params.milestone}`,
+          notes: timelineNote,
+          createdById: userId,
+        },
+      });
     });
 
     revalidatePath(`/operations/bookings/${params.bookingId}`);
     revalidatePath('/operations/bookings');
+    revalidatePath('/operations/post-production');
+    revalidatePath('/operations/tasks');
+    revalidatePath('/customers');
     revalidatePath('/portal');
     revalidatePath('/dashboard');
 
@@ -1595,5 +1688,339 @@ export async function updateBookingMilestoneAction(params: {
   } catch (error: any) {
     console.error('[UPDATE_BOOKING_MILESTONE_ERROR]', error);
     return { success: false, error: error?.message || 'Failed to update milestone.' };
+  }
+}
+
+/**
+ * Generates a fresh 6-digit Client Portal PIN, hashes it with bcryptjs before storing,
+ * and returns the plain PIN ONCE for immediate 1-click Copy / WhatsApp share.
+ */
+export async function resetBookingCustomerPortalPinAction(bookingId: string) {
+  try {
+    const { tenantId, userId, branchId } = await validateSession();
+    const cleanBookingId = z.string().uuid('Invalid booking ID').parse(bookingId);
+
+    const hasPerm = await RoleService.hasAnyPermission(
+      userId,
+      [
+        { module: 'CUSTOMER', action: 'UPDATE' },
+        { module: 'CUSTOMER', action: 'MANAGE' },
+        { module: 'CUSTOMERS', action: 'UPDATE' },
+        { module: 'CUSTOMERS', action: 'MANAGE' },
+        { module: 'PROJECT', action: 'UPDATE' },
+        { module: 'PROJECT', action: 'MANAGE' },
+        { module: 'PROJECTS', action: 'UPDATE' },
+        { module: 'PROJECTS', action: 'MANAGE' },
+      ],
+      branchId || undefined
+    );
+
+    if (!hasPerm) {
+      return {
+        success: false,
+        error: 'Unauthorized: You do not have permission to reset client portal credentials.',
+      };
+    }
+
+    const booking = await prisma.eventBooking.findFirst({
+      where: { id: cleanBookingId, tenantId, deletedAt: null },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            customerCode: true,
+            firstName: true,
+            lastName: true,
+            phone: true,
+            whatsapp: true,
+            portalAccessCode: true,
+          },
+        },
+        tenant: {
+          select: {
+            slug: true,
+            tradeName: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    if (!booking || !booking.customer) {
+      return { success: false, error: 'Booking or linked customer not found.' };
+    }
+
+    const plainPin = crypto.randomInt(100000, 999999).toString();
+    const hashedPin = await bcrypt.hash(plainPin, 10);
+    const portalAccessCode =
+      booking.customer.portalAccessCode || `PORTAL-${booking.customer.customerCode}`;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.customer.update({
+        where: { id: booking.customer.id },
+        data: {
+          portalPin: hashedPin,
+          portalAccessGranted: true,
+          portalAccessCode,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          updatedById: userId,
+        },
+      });
+
+      await tx.activityTimeline.create({
+        data: {
+          tenantId,
+          entityType: 'BOOKING',
+          entityId: booking.id,
+          action: 'CUSTOMER_PORTAL_PIN_RESET',
+          notes: `Client portal access PIN regenerated for ${booking.customer.firstName} ${booking.customer.lastName} (${portalAccessCode}).`,
+          createdById: userId,
+        },
+      });
+    });
+
+    revalidatePath(`/operations/bookings/${booking.id}`);
+    revalidatePath('/customers');
+    revalidatePath(`/customers/${booking.customer.id}`);
+
+    return {
+      success: true,
+      data: {
+        plainPin,
+        portalAccessCode,
+        tenantSlug: booking.tenant?.slug || null,
+        phone: booking.customer.phone || null,
+        whatsapp: booking.customer.whatsapp || null,
+      },
+    };
+  } catch (error: any) {
+    console.error('[RESET_CUSTOMER_PORTAL_PIN_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to reset customer portal PIN.',
+    };
+  }
+}
+
+const updateBookingWorkflowTaskSchema = z.object({
+  bookingId: z.string().uuid('Invalid booking ID'),
+  taskId: z.string().uuid('Invalid task ID'),
+  status: z.nativeEnum(TaskStatus).optional(),
+  assignedEditorId: z.string().uuid('Invalid editor ID').nullable().optional(),
+  dueDate: z.string().nullable().optional(),
+  generateMagicLink: z.boolean().optional(),
+});
+
+/**
+ * Inline Booking Editing Tab action: updates a WorkflowTask's status, assigned editor,
+ * due date, or generates/preserves its external Editor Magic Link (/portal/editor/[editorToken]),
+ * and rolls up PostProductionJob status atomically.
+ */
+export async function updateBookingWorkflowTaskAction(
+  input: z.infer<typeof updateBookingWorkflowTaskSchema>
+) {
+  try {
+    const { tenantId, userId } = await validateSession();
+    const validated = updateBookingWorkflowTaskSchema.parse(input);
+
+    const updatedTask = await prisma.$transaction(async (tx) => {
+      const task = await tx.workflowTask.findFirst({
+        where: {
+          id: validated.taskId,
+          tenantId,
+          deletedAt: null,
+        },
+        include: {
+          postProductionJob: {
+            select: { id: true, bookingId: true },
+          },
+        },
+      });
+
+      if (
+        !task ||
+        (task.eventBookingId !== validated.bookingId &&
+          task.postProductionJob?.bookingId !== validated.bookingId)
+      ) {
+        throw new Error('Workflow task not found for this booking.');
+      }
+
+      if (validated.assignedEditorId) {
+        const editorExists = await tx.user.findFirst({
+          where: { id: validated.assignedEditorId, tenantId, deletedAt: null, isActive: true },
+          select: { id: true },
+        });
+        if (!editorExists) {
+          throw new Error('Selected editor not found in this studio.');
+        }
+      }
+
+      let parsedDueDate = task.dueDate;
+      if (validated.dueDate !== undefined) {
+        if (!validated.dueDate) {
+          parsedDueDate = null;
+        } else {
+          const d = new Date(validated.dueDate);
+          if (isNaN(d.getTime())) {
+            throw new Error('Invalid due date supplied.');
+          }
+          parsedDueDate = d;
+        }
+      }
+
+      const shouldEnsureToken =
+        Boolean(validated.generateMagicLink) ||
+        Boolean(validated.assignedEditorId && !task.editorToken);
+      const nextEditorToken = shouldEnsureToken
+        ? task.editorToken || crypto.randomUUID()
+        : task.editorToken;
+
+      const saved = await tx.workflowTask.update({
+        where: { id: task.id },
+        data: {
+          ...(validated.status !== undefined ? { status: validated.status } : {}),
+          ...(validated.assignedEditorId !== undefined
+            ? { assignedTo: validated.assignedEditorId }
+            : {}),
+          ...(validated.dueDate !== undefined ? { dueDate: parsedDueDate } : {}),
+          ...(nextEditorToken !== task.editorToken ? { editorToken: nextEditorToken } : {}),
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              designation: true,
+            },
+          },
+        },
+      });
+
+      if (saved.jobId) {
+        await PostProductionService.syncJobRollupFromTasks(tx, saved.jobId);
+      }
+
+      if (validated.status !== undefined) {
+        await tx.activityTimeline.create({
+          data: {
+            tenantId,
+            entityType: 'BOOKING',
+            entityId: validated.bookingId,
+            action: 'WORKFLOW_TASK_UPDATED',
+            notes: `Editing task "${saved.taskType || saved.type}" updated to ${saved.status}.`,
+            createdById: userId,
+          },
+        });
+      }
+
+      return saved;
+    });
+
+    revalidatePath(`/operations/bookings/${validated.bookingId}`);
+    revalidatePath('/operations/bookings');
+    revalidatePath('/operations/post-production');
+    revalidatePath('/operations/tasks');
+    revalidatePath('/portal');
+    revalidatePath('/dashboard');
+
+    return {
+      success: true,
+      data: serializePrisma(updatedTask),
+    };
+  } catch (error: any) {
+    console.error('[UPDATE_BOOKING_WORKFLOW_TASK_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to update editing task.',
+    };
+  }
+}
+
+/**
+ * Seeds default PostProductionJob + 5 standard WorkflowTasks (idempotently) for legacy bookings.
+ */
+export async function initializeBookingWorkflowTasksAction(bookingId: string) {
+  try {
+    const { tenantId, userId } = await validateSession();
+    const cleanBookingId = z.string().uuid('Invalid booking ID').parse(bookingId);
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      const booking = await tx.eventBooking.findFirst({
+        where: { id: cleanBookingId, tenantId, deletedAt: null },
+        include: { postProductionJob: true },
+      });
+
+      if (!booking) {
+        throw new Error('Booking not found or access denied.');
+      }
+
+      let job = booking.postProductionJob;
+      if (!job) {
+        job = await tx.postProductionJob.create({
+          data: {
+            tenantId,
+            bookingId: booking.id,
+            status: PostProductionStatus.PENDING,
+            notes: `Post-production initialized for booking ${booking.bookingNumber} (${booking.title}).`,
+          },
+        });
+      }
+
+      const existingCount = await tx.workflowTask.count({
+        where: {
+          tenantId,
+          deletedAt: null,
+          OR: [{ jobId: job.id }, { eventBookingId: booking.id }],
+        },
+      });
+
+      if (existingCount > 0) {
+        return { createdCount: 0, alreadyInitialized: true };
+      }
+
+      const specs = buildDefaultWorkflowTasks({
+        tenantId,
+        jobId: job.id,
+        eventBookingId: booking.id,
+      });
+
+      await tx.workflowTask.createMany({ data: specs });
+
+      await tx.activityTimeline.create({
+        data: {
+          tenantId,
+          entityType: 'BOOKING',
+          entityId: booking.id,
+          action: 'WORKFLOW_TASKS_INITIALIZED',
+          notes: `Initialized ${specs.length} default photo & video editing tasks.`,
+          createdById: userId,
+        },
+      });
+
+      return { createdCount: specs.length, alreadyInitialized: false };
+    });
+
+    revalidatePath(`/operations/bookings/${cleanBookingId}`);
+    revalidatePath('/operations/bookings');
+    revalidatePath('/operations/post-production');
+    revalidatePath('/operations/tasks');
+    revalidatePath('/dashboard');
+
+    return {
+      success: true,
+      message: outcome.alreadyInitialized
+        ? 'Editing tasks already exist for this booking.'
+        : `Initialized ${outcome.createdCount} default editing tasks!`,
+      data: outcome,
+    };
+  } catch (error: any) {
+    console.error('[INITIALIZE_BOOKING_WORKFLOW_TASKS_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to initialize editing tasks.',
+    };
   }
 }

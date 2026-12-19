@@ -108,7 +108,13 @@ export async function updateTaskStatusAction(input: z.infer<typeof updateTaskSta
     });
 
     revalidatePath('/operations/post-production');
+    revalidatePath('/operations/bookings');
+    if (updated?.eventBookingId) {
+      revalidatePath(`/operations/bookings/${updated.eventBookingId}`);
+    }
+    revalidatePath('/operations/tasks');
     revalidatePath('/portal/dashboard');
+    revalidatePath('/dashboard');
 
     return { success: true, data: updated };
   } catch (error: any) {
@@ -134,8 +140,15 @@ export async function updateJobStatusAction(input: z.infer<typeof updateJobStatu
     });
 
     revalidatePath('/operations/post-production');
+    revalidatePath('/operations/bookings');
+    if (updated?.bookingId) {
+      revalidatePath(`/operations/bookings/${updated.bookingId}`);
+    }
+    revalidatePath('/operations/tasks');
     revalidatePath('/operations');
+    revalidatePath('/customers');
     revalidatePath('/portal/dashboard');
+    revalidatePath('/dashboard');
 
     return { success: true, data: updated };
   } catch (error: any) {
