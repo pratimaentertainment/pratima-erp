@@ -96,12 +96,11 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
       select: { isTdsEnabled: true },
     });
 
-    // 2. Fetch Pending StaffAssignments
-    const staffAssignments = await prisma.staffAssignment.findMany({
+    // 2. Fetch StaffAssignments (all active with payout > 0 to build deduplication key set, then filter pending)
+    const allStaffAssignments = await prisma.staffAssignment.findMany({
       where: {
         tenantId,
         deletedAt: null,
-        payoutStatus: { not: PayoutStatus.PAID },
         payoutAmount: { not: null, gt: 0 },
       },
       include: {
@@ -136,6 +135,7 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
                 bookingNumber: true,
                 title: true,
                 startDate: true,
+                deletedAt: true,
               },
             },
           },
@@ -144,8 +144,24 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
       orderBy: { createdAt: 'desc' },
     });
 
+    const normalizeRole = (r: string | null | undefined) => (r || '').trim().toUpperCase();
+    const staffPayoutKeys = new Set<string>();
+    const staffAssignments = [];
+
+    for (const sa of allStaffAssignments) {
+      if (sa.subEvent?.eventBooking?.deletedAt) continue;
+      const bookingId = sa.subEvent.eventBooking.id;
+      const personKey = sa.freelancerId ? `F:${sa.freelancerId}` : sa.userId ? `U:${sa.userId}` : null;
+      if (personKey) {
+        staffPayoutKeys.add(`${bookingId}:${personKey}:${normalizeRole(sa.role)}`);
+      }
+      if (sa.payoutStatus !== PayoutStatus.PAID) {
+        staffAssignments.push(sa);
+      }
+    }
+
     // 3. Fetch Pending EventAssignments
-    const eventAssignments = await prisma.eventAssignment.findMany({
+    const rawEventAssignments = await prisma.eventAssignment.findMany({
       where: {
         eventBooking: { tenantId, deletedAt: null },
         payoutStatus: { not: PayoutStatus.PAID },
@@ -185,6 +201,13 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
         },
       },
       orderBy: { createdAt: 'desc' },
+    });
+
+    // Exclude mirrored EventAssignment rows already tracked by a StaffAssignment on the same booking/person/role
+    const eventAssignments = rawEventAssignments.filter((ea) => {
+      const personKey = ea.freelancerId ? `F:${ea.freelancerId}` : ea.userId ? `U:${ea.userId}` : null;
+      if (!personKey) return true;
+      return !staffPayoutKeys.has(`${ea.eventBookingId}:${personKey}:${normalizeRole(ea.role)}`);
     });
 
     // 4. Fetch available Cash & Bank source accounts
@@ -469,10 +492,50 @@ export async function disburseFreelancerPayoutAction(
       };
 
       if (validated.assignmentType === 'STAFF') {
-        await tx.staffAssignment.update({
+        const updatedStaff = await tx.staffAssignment.update({
           where: { id: validated.assignmentId },
           data: updateData,
+          include: {
+            subEvent: { select: { eventBookingId: true } },
+          },
         });
+
+        // Sync mirrored EventAssignment status once no remaining unpaid StaffAssignments exist for this booking/crew/role
+        const personFilter = updatedStaff.freelancerId
+          ? { freelancerId: updatedStaff.freelancerId }
+          : updatedStaff.userId
+          ? { userId: updatedStaff.userId }
+          : null;
+
+        if (personFilter && updatedStaff.subEvent?.eventBookingId) {
+          const remainingUnpaid = await tx.staffAssignment.count({
+            where: {
+              tenantId,
+              deletedAt: null,
+              role: updatedStaff.role,
+              payoutStatus: { not: PayoutStatus.PAID },
+              payoutAmount: { not: null, gt: 0 },
+              subEvent: { eventBookingId: updatedStaff.subEvent.eventBookingId },
+              ...personFilter,
+            },
+          });
+
+          if (remainingUnpaid === 0) {
+            await tx.eventAssignment.updateMany({
+              where: {
+                eventBookingId: updatedStaff.subEvent.eventBookingId,
+                role: updatedStaff.role,
+                payoutStatus: { not: PayoutStatus.PAID },
+                ...personFilter,
+              },
+              data: {
+                payoutStatus: PayoutStatus.PAID,
+                disbursedAt: updateData.disbursedAt,
+                disbursementReference: updateData.disbursementReference,
+              },
+            });
+          }
+        }
       } else {
         await tx.eventAssignment.update({
           where: { id: validated.assignmentId },

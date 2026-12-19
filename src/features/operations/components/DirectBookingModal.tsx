@@ -105,27 +105,43 @@ export function DirectBookingModal({
 
   // Load active master packages
   React.useEffect(() => {
-    if (isOpen) {
-      setIsLoadingPackages(true);
-      getActivePackagesWithItemsAction()
-        .then((res: any) => {
-          if (Array.isArray(res)) {
-            setPackages(res);
-          } else if (res?.data && Array.isArray(res.data)) {
-            setPackages(res.data);
-          }
-        })
-        .catch((err) => console.error('[LOAD_PACKAGES_ERROR]', err))
-        .finally(() => setIsLoadingPackages(false));
-    }
+    if (!isOpen) return;
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => {
+        if (!cancelled) setIsLoadingPackages(true);
+        return getActivePackagesWithItemsAction();
+      })
+      .then((res: any) => {
+        if (cancelled) return;
+        if (Array.isArray(res)) {
+          setPackages(res);
+        } else if (res?.data && Array.isArray(res.data)) {
+          setPackages(res.data);
+        }
+      })
+      .catch((err) => console.error('[LOAD_PACKAGES_ERROR]', err))
+      .finally(() => {
+        if (!cancelled) setIsLoadingPackages(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
-  // Auto-generate title
-  React.useEffect(() => {
-    if (clientName.trim()) {
-      setTitle(`${clientName.trim()}'s ${category}`);
+  const handleClientNameChange = (nextName: string) => {
+    setClientName(nextName);
+    if (nextName.trim()) {
+      setTitle(`${nextName.trim()}'s ${category}`);
     }
-  }, [clientName, category]);
+  };
+
+  const handleCategoryChange = (nextCategory: string) => {
+    setCategory(nextCategory);
+    if (clientName.trim()) {
+      setTitle(`${clientName.trim()}'s ${nextCategory}`);
+    }
+  };
 
   // Handle Package Selection
   const handleSelectPackage = (pkg: any) => {
@@ -222,7 +238,17 @@ export function DirectBookingModal({
       const res = await createDirectBookingAction(payload);
 
       if (res.success && res.data?.bookingId) {
-        toast.success(`Booking ${res.data.bookingNumber} confirmed & project initialized!`);
+        if (res.data.initialPortalPin) {
+          toast.success(
+            `Booking ${res.data.bookingNumber} confirmed! Client Portal PIN: ${res.data.initialPortalPin}`,
+            {
+              description: 'Save or share this initial PIN with the client via Customer 360 WhatsApp.',
+              duration: 9000,
+            }
+          );
+        } else {
+          toast.success(`Booking ${res.data.bookingNumber} confirmed & project initialized!`);
+        }
         onOpenChange(false);
         if (onSuccess) {
           onSuccess(res.data.bookingId);
@@ -280,7 +306,7 @@ export function DirectBookingModal({
                   required
                   placeholder="e.g. Ramesh & Priya Patel"
                   value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
+                  onChange={(e) => handleClientNameChange(e.target.value)}
                   className="h-9 text-xs"
                 />
               </div>
@@ -337,7 +363,7 @@ export function DirectBookingModal({
                     type="button"
                     size="sm"
                     variant={category === cat ? 'default' : 'outline'}
-                    onClick={() => setCategory(cat)}
+                    onClick={() => handleCategoryChange(cat)}
                     className="text-xs h-7 px-3"
                   >
                     {cat}

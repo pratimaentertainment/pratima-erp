@@ -300,9 +300,10 @@ export default async function BookingsRegistryPage() {
                             />
                             <Link
                               href={`/operations/bookings/${booking.id}`}
+                              title="Open full project workspace, crew, gallery, editing & voucher"
                               className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 flex items-center gap-1 hover:underline"
                             >
-                              Voucher <ArrowRight className="w-3 h-3" />
+                              Manage Project <ArrowRight className="w-3 h-3" />
                             </Link>
                           </div>
                         </td>

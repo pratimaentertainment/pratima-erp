@@ -9,7 +9,6 @@ import {
   LeadStatus,
   PostProductionStatus,
   SelectionStatus,
-  TaskStatus,
   Prisma,
   Quotation,
   Lead,
@@ -19,6 +18,7 @@ import {
   Invoice,
   PostProductionJob,
 } from '@prisma/client';
+import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
 import bcrypt from 'bcryptjs';
 
 export class QuotationHandoffError extends Error {
@@ -266,19 +266,27 @@ export class QuotationHandoffService {
 
         // --- Step D: Ensure Customer Exists & Confirm Portal Access ---
         let customer: Customer | null = updatedLead?.customer || quotation.lead?.customer || null;
+        const inquiryForCustomer = updatedLead?.inquiry;
         const portalAccessCode =
           customer?.portalAccessCode ||
           `PRT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
         let portalPin = customer?.portalPin;
-        if (!portalPin) {
+        if (!portalPin || portalPin.trim() === '') {
           const rawPin = Math.floor(100000 + Math.random() * 900000).toString();
           portalPin = await bcrypt.hash(rawPin, 10);
         }
 
         if (customer) {
+          const fallbackPhone = customer.phone || inquiryForCustomer?.phone?.trim() || inquiryForCustomer?.whatsapp?.trim() || null;
+          const fallbackWhatsapp = customer.whatsapp || inquiryForCustomer?.whatsapp?.trim() || fallbackPhone;
+          const fallbackEmail = customer.email || inquiryForCustomer?.email?.trim().toLowerCase() || null;
+
           customer = await tx.customer.update({
             where: { id: customer.id },
             data: {
+              ...(fallbackPhone && !customer.phone ? { phone: fallbackPhone } : {}),
+              ...(fallbackWhatsapp && !customer.whatsapp ? { whatsapp: fallbackWhatsapp } : {}),
+              ...(fallbackEmail && !customer.email ? { email: fallbackEmail } : {}),
               isConfirmed: true,
               portalAccessGranted: true,
               portalAccessCode,
@@ -289,11 +297,20 @@ export class QuotationHandoffService {
           });
         } else {
           const customerCode = await NumberSeriesService.getNextNumber(tx, resolvedTenantId, 'CUSTOMER');
-          const inquiry = updatedLead?.inquiry;
-          const rawCustomerName = 'Valued Client';
-          const nameParts = rawCustomerName.trim().split(/\s+/);
-          const firstName = nameParts[0] || 'Valued';
-          const lastName = nameParts.slice(1).join(' ') || 'Client';
+          const fallbackFullName =
+            [inquiryForCustomer?.firstName, inquiryForCustomer?.lastName].filter(Boolean).join(' ').trim() ||
+            inquiryForCustomer?.name?.trim() ||
+            '';
+          const nameParts = fallbackFullName ? fallbackFullName.split(/\s+/) : ['Valued', 'Client'];
+          const firstName = inquiryForCustomer?.firstName?.trim() || nameParts[0] || 'Valued';
+          const lastName =
+            inquiryForCustomer?.lastName?.trim() ||
+            nameParts.slice(1).join(' ') ||
+            (fallbackFullName ? '' : 'Client');
+          const fallbackPhone =
+            inquiryForCustomer?.phone?.trim() || inquiryForCustomer?.whatsapp?.trim() || null;
+          const fallbackWhatsapp = inquiryForCustomer?.whatsapp?.trim() || fallbackPhone;
+          const fallbackEmail = inquiryForCustomer?.email?.trim().toLowerCase() || null;
 
           customer = await tx.customer.create({
             data: {
@@ -302,8 +319,9 @@ export class QuotationHandoffService {
               customerCode,
               firstName,
               lastName,
-              email: null,
-              phone: null,
+              email: fallbackEmail,
+              phone: fallbackPhone,
+              whatsapp: fallbackWhatsapp,
               isConfirmed: true,
               portalAccessGranted: true,
               portalAccessCode,
@@ -529,38 +547,12 @@ export class QuotationHandoffService {
             },
           });
 
-          const standardTasks = [
-            {
-              taskType: 'RAW_INGEST_AND_DUMP',
-              notes: 'Camera memory card backup and checksum verification',
-            },
-            {
-              taskType: 'COLOR_CORRECTION',
-              notes: 'Exposure balancing, skin tone correction, and color grading',
-            },
-            {
-              taskType: 'HIGHLIGHT_TEASER',
-              notes: '60-second social media preview teaser',
-            },
-            {
-              taskType: 'ALBUM_DESIGN',
-              notes: 'Photo selection curation and storybook album layout',
-            },
-            {
-              taskType: 'CINEMATIC_FILM',
-              notes: 'Full documentary event film edit with synced audio',
-            },
-          ];
-
           await tx.workflowTask.createMany({
-            data: standardTasks.map((t) => ({
+            data: buildDefaultWorkflowTasks({
               tenantId: resolvedTenantId,
               jobId: postProductionJob!.id,
               eventBookingId: booking.id,
-              taskType: t.taskType,
-              status: TaskStatus.PENDING,
-              notes: t.notes,
-            })),
+            }),
           });
         }
 

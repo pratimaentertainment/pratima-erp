@@ -1,10 +1,13 @@
 'use server';
 
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import { getActiveContext } from '@/lib/context';
 import { NumberSeriesService } from '@/services/number-series.service';
 import { FranchiseRoyaltyService } from '@/services/franchise-royalty.service';
+import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
 import { revalidatePath } from 'next/cache';
 import { serializePrisma } from '@/lib/serialize';
 import {
@@ -14,7 +17,6 @@ import {
   PaymentStatus,
   PostProductionStatus,
   SelectionStatus,
-  TaskStatus,
   Prisma,
 } from '@prisma/client';
 import { z } from 'zod';
@@ -100,10 +102,20 @@ export async function createDirectBookingAction(data: DirectBookingFormValues) {
         const firstName = nameParts[0] || 'Client';
         const lastName = nameParts.slice(1).join(' ') || '';
 
+        let generatedPlainPin: string | null = null;
+        let resolvedPortalAccessCode = customer?.portalAccessCode || null;
+
         if (customer) {
           const portalAccessCode =
             customer.portalAccessCode ||
             `PRT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+          resolvedPortalAccessCode = portalAccessCode;
+
+          let hashedPinUpdate: string | undefined = undefined;
+          if (!customer.portalPin || customer.portalPin.trim() === '') {
+            generatedPlainPin = crypto.randomInt(100000, 1000000).toString();
+            hashedPinUpdate = await bcrypt.hash(generatedPlainPin, 10);
+          }
 
           customer = await tx.customer.update({
             where: { id: customer.id },
@@ -111,10 +123,12 @@ export async function createDirectBookingAction(data: DirectBookingFormValues) {
               firstName: customer.firstName && customer.firstName !== 'Client' ? customer.firstName : firstName,
               lastName: customer.lastName || lastName,
               phone: customer.phone || rawPhone,
+              whatsapp: customer.whatsapp || rawPhone,
               email: customer.email || rawEmail,
               isConfirmed: true,
               portalAccessGranted: true,
               portalAccessCode,
+              ...(hashedPinUpdate ? { portalPin: hashedPinUpdate } : {}),
               confirmedAt: customer.confirmedAt || new Date(),
               updatedById: user.id,
             },
@@ -122,6 +136,9 @@ export async function createDirectBookingAction(data: DirectBookingFormValues) {
         } else {
           const customerCode = await NumberSeriesService.getNextNumber(tx, tenantId, 'CUSTOMER');
           const portalAccessCode = `PRT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+          resolvedPortalAccessCode = portalAccessCode;
+          generatedPlainPin = crypto.randomInt(100000, 1000000).toString();
+          const hashedPin = await bcrypt.hash(generatedPlainPin, 10);
 
           customer = await tx.customer.create({
             data: {
@@ -131,10 +148,12 @@ export async function createDirectBookingAction(data: DirectBookingFormValues) {
               firstName,
               lastName,
               phone: rawPhone,
+              whatsapp: rawPhone,
               email: rawEmail,
               isConfirmed: true,
               portalAccessGranted: true,
               portalAccessCode,
+              portalPin: hashedPin,
               confirmedAt: new Date(),
               createdById: user.id,
             },
@@ -287,23 +306,12 @@ export async function createDirectBookingAction(data: DirectBookingFormValues) {
           },
         });
 
-        const defaultTasks = [
-          { taskType: 'RAW_INGEST_AND_DUMP', notes: 'Dump all camera cards, checksum verify & generate proxies' },
-          { taskType: 'COLOR_CORRECTION', notes: 'Master color grading and exposure balancing across all shots' },
-          { taskType: 'HIGHLIGHT_TEASER', notes: '60-second teaser reel for social media & client preview' },
-          { taskType: 'ALBUM_DESIGN', notes: 'Photo selection curation & storybook album layout design' },
-          { taskType: 'CINEMATIC_FILM', notes: 'Full cinematic event film with audio mixing' },
-        ];
-
         await tx.workflowTask.createMany({
-          data: defaultTasks.map((t) => ({
+          data: buildDefaultWorkflowTasks({
             tenantId,
             jobId: postProductionJob.id,
             eventBookingId: booking.id,
-            taskType: t.taskType,
-            status: TaskStatus.PENDING,
-            notes: t.notes,
-          })),
+          }),
         });
 
         // 6. Record Audit Timeline
@@ -326,7 +334,10 @@ export async function createDirectBookingAction(data: DirectBookingFormValues) {
         return {
           bookingId: booking.id,
           bookingNumber: booking.bookingNumber,
+          customerId: customer.id,
           customerName: `${customer.firstName} ${customer.lastName}`.trim(),
+          portalAccessCode: resolvedPortalAccessCode,
+          initialPortalPin: generatedPlainPin,
         };
       },
       { timeout: 25000 }

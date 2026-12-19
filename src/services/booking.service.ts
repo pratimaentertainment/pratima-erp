@@ -15,6 +15,7 @@ import { getActiveContext } from '@/lib/context';
 import { NumberSeriesService } from '@/services/number-series.service';
 import { InvoiceService } from '@/services/finance/invoice.service';
 import { serializePrisma } from '@/lib/serialize';
+import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
 
 export interface ConcurrentEventStaff {
   userId: string;
@@ -447,23 +448,12 @@ export class BookingService {
           },
         });
 
-        const defaultTasks = [
-          { taskType: 'RAW_INGEST_AND_DUMP', notes: 'Dump all camera cards, checksum verify & generate proxies' },
-          { taskType: 'COLOR_CORRECTION', notes: 'Master color grading and exposure balancing across all shots' },
-          { taskType: 'HIGHLIGHT_TEASER', notes: '60-second teaser reel for social media & client preview' },
-          { taskType: 'ALBUM_DESIGN', notes: 'Photo selection curation & storybook album layout design' },
-          { taskType: 'CINEMATIC_FILM', notes: 'Full cinematic event film with audio mixing' },
-        ];
-
         await tx.workflowTask.createMany({
-          data: defaultTasks.map((t) => ({
+          data: buildDefaultWorkflowTasks({
             tenantId,
             jobId: postProductionJob!.id,
             eventBookingId: booking.id,
-            taskType: t.taskType,
-            status: TaskStatus.PENDING,
-            notes: t.notes,
-          })),
+          }),
         });
       }
 
@@ -804,23 +794,12 @@ export class BookingService {
         },
       });
 
-      const defaultTasks = [
-        { taskType: 'RAW_INGEST_AND_DUMP', notes: 'Dump all camera cards, checksum verify & generate proxies' },
-        { taskType: 'COLOR_CORRECTION', notes: 'Master color grading and exposure balancing across all shots' },
-        { taskType: 'HIGHLIGHT_TEASER', notes: '60-second teaser reel for social media & client preview' },
-        { taskType: 'ALBUM_DESIGN', notes: 'Photo selection curation & storybook album layout design' },
-        { taskType: 'CINEMATIC_FILM', notes: 'Full cinematic event film with audio mixing' },
-      ];
-
       await tx.workflowTask.createMany({
-        data: defaultTasks.map((t) => ({
+        data: buildDefaultWorkflowTasks({
           tenantId,
-          jobId: postProductionJob.id,
+          jobId: postProductionJob!.id,
           eventBookingId: booking.id,
-          taskType: t.taskType,
-          status: TaskStatus.PENDING,
-          notes: t.notes,
-        })),
+        }),
       });
 
       // 6. Timeline entry

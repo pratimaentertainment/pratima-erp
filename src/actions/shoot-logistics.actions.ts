@@ -10,6 +10,7 @@ import {
   GearAllocationStatus,
   DispatchStatus,
   StaffAssignmentStatus,
+  EventBookingStatus,
   AssetStatus,
   Prisma,
 } from '@prisma/client';
@@ -513,6 +514,58 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
 
     if (!subEvent) {
       return { success: false, error: 'Sub-event not found or unauthorized.' };
+    }
+
+    // 1B. Crew Schedule-Conflict Check (both in-house User and external Freelancer)
+    const personWhere = validated.freelancerId
+      ? { freelancerId: validated.freelancerId }
+      : { userId: validated.userId! };
+
+    const conflictingAssignments = await prisma.staffAssignment.findMany({
+      where: {
+        tenantId,
+        deletedAt: null,
+        ...personWhere,
+        subEventId: { not: validated.subEventId },
+        status: { in: [StaffAssignmentStatus.CONFIRMED, StaffAssignmentStatus.PENDING] },
+        subEvent: {
+          deletedAt: null,
+          eventDate: subEvent.eventDate,
+          eventBookingId: { not: validated.bookingId },
+          eventBooking: {
+            deletedAt: null,
+            status: { not: EventBookingStatus.CANCELLED },
+          },
+        },
+      },
+      include: {
+        user: { select: { name: true } },
+        freelancer: { select: { name: true } },
+        subEvent: {
+          select: {
+            name: true,
+            eventDate: true,
+            eventBooking: {
+              select: { title: true, bookingNumber: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (conflictingAssignments.length > 0) {
+      const first = conflictingAssignments[0];
+      const personName = first.freelancer?.name || first.user?.name || 'This crew member';
+      const conflictList = conflictingAssignments
+        .map(
+          (c) =>
+            `"${c.subEvent.name}" on #${c.subEvent.eventBooking.bookingNumber} (${c.subEvent.eventBooking.title})`
+        )
+        .join(', ');
+      return {
+        success: false,
+        error: `Schedule Conflict: ${personName} is already booked on ${formatDate(subEvent.eventDate)} for ${conflictList}.`,
+      };
     }
 
     // 2. Parse payout amount if provided

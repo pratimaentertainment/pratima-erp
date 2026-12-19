@@ -10,6 +10,7 @@ import {
   SelectionStatus,
   Prisma,
 } from '@prisma/client';
+import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
 
 export interface AssignDeliverableTaskParams {
   jobId: string;
@@ -164,25 +165,13 @@ export class PostProductionService {
       });
     }
 
-    // 4. Pre-populate standard editing tasks
-    const defaultTasks: { taskType: string; notes: string; type: WorkflowType }[] = [
-      { taskType: 'RAW_INGEST_AND_DUMP', notes: 'Dump all camera cards, checksum verify & generate proxies', type: WorkflowType.RAW_INGEST },
-      { taskType: 'COLOR_CORRECTION', notes: 'Master color grading and exposure balancing across all shots', type: WorkflowType.COLOR_GRADING },
-      { taskType: 'HIGHLIGHT_TEASER', notes: '60-second teaser reel for social media & client preview', type: WorkflowType.TEASER_REEL },
-      { taskType: 'ALBUM_DESIGN', notes: 'Photo selection curation & storybook album layout design', type: WorkflowType.ALBUM_DESIGN },
-      { taskType: 'CINEMATIC_FILM', notes: 'Full cinematic event film with audio mixing', type: WorkflowType.CINEMATIC_FILM },
-    ];
-
+    // 4. Pre-populate standard editing tasks with explicit WorkflowType
     await prisma.workflowTask.createMany({
-      data: defaultTasks.map((t) => ({
+      data: buildDefaultWorkflowTasks({
         tenantId,
         jobId: job.id,
         eventBookingId: booking.id,
-        type: t.type,
-        taskType: t.taskType,
-        status: TaskStatus.PENDING,
-        notes: t.notes,
-      })),
+      }),
     });
 
     // 5. Sync EventBooking journey status

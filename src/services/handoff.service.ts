@@ -4,6 +4,7 @@ import { getActiveContext } from '@/lib/context';
 import { NumberSeriesService } from '@/services/number-series.service';
 import { InvoiceService } from '@/services/finance/invoice.service';
 import { serializePrisma } from '@/lib/serialize';
+import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
 import {
   EventBookingStatus,
   JourneyStatus,
@@ -295,24 +296,13 @@ export class HandoffService {
           },
         });
 
-        // Seed 5 standard deliverable workflow tasks
-        const standardTasks = [
-          { taskType: 'RAW_INGEST_AND_DUMP', notes: 'Dump camera cards, verify checksums, and backup to storage archive' },
-          { taskType: 'COLOR_CORRECTION', notes: 'Master exposure balancing and color grading' },
-          { taskType: 'HIGHLIGHT_TEASER', notes: '60-second teaser reel for social preview' },
-          { taskType: 'ALBUM_DESIGN', notes: 'Curate client selections into storybook layout' },
-          { taskType: 'CINEMATIC_FILM', notes: 'Full event documentary edit with synchronized audio' },
-        ];
-
+        // Seed 5 standard deliverable workflow tasks with explicit WorkflowType
         await tx.workflowTask.createMany({
-          data: standardTasks.map((t) => ({
+          data: buildDefaultWorkflowTasks({
             tenantId,
             jobId: postProductionJob!.id,
             eventBookingId: booking.id,
-            taskType: t.taskType,
-            status: TaskStatus.PENDING,
-            notes: t.notes,
-          })),
+          }),
         });
       }
 
