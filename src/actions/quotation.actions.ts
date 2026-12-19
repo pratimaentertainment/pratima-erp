@@ -141,6 +141,7 @@ export async function createQuotationAction(payload: z.infer<typeof CreateQuotat
     if (data.leadId) {
       revalidatePath(`/leads/${data.leadId}`);
     }
+    revalidatePath('/dashboard');
     
     return { success: true, data: quotation, message: 'Quotation created successfully' };
   } catch (error: any) {
@@ -212,6 +213,7 @@ export async function createRevisionAction(payload: z.infer<typeof CreateRevisio
     if (revision.leadId) {
       revalidatePath(`/leads/${revision.leadId}`);
     }
+    revalidatePath('/dashboard');
     
     return { success: true, data: revision, message: 'Revision created successfully' };
   } catch (error: any) {
@@ -256,6 +258,7 @@ export async function updateRevisionDraftAction(payload: z.infer<typeof UpdateRe
     if (quotation.leadId) {
       revalidatePath(`/leads/${quotation.leadId}`);
     }
+    revalidatePath('/dashboard');
     
     return { success: true, data: quotation, message: 'Draft updated successfully' };
   } catch (error: any) {
@@ -309,6 +312,7 @@ export async function changeQuotationStatusAction(payload: z.infer<typeof Change
     }
     revalidatePath('/operations/bookings');
     revalidatePath('/operations/calendar');
+    revalidatePath('/dashboard');
     
     return { success: true, data: quotation, message: 'Status updated successfully' };
   } catch (error: any) {
@@ -346,6 +350,7 @@ export async function acceptQuotationByOperatorAction(
     revalidatePath('/customers');
     revalidatePath('/operations/bookings');
     revalidatePath('/operations/calendar');
+    revalidatePath('/dashboard');
 
     return {
       success: true,

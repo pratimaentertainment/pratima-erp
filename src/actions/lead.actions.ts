@@ -50,6 +50,7 @@ export async function createLeadFromInquiry(
     const lead = await LeadService.createFromInquiry(validInquiryId, validated);
     revalidatePath('/leads');
     revalidatePath('/inquiries');
+    revalidatePath('/dashboard');
     const sanitized = sanitizeLead(lead);
     return {
       success: true,
@@ -85,6 +86,7 @@ export async function updateLead(
     const validated = updateLeadSchema.parse(data);
     const lead = await LeadService.update(validId, validated);
     revalidatePath('/leads');
+    revalidatePath('/dashboard');
     const sanitized = sanitizeLead(lead);
     return {
       success: true,
@@ -115,6 +117,7 @@ export async function deleteLead(
     const validId = leadIdSchema.parse(id);
     await LeadService.softDelete(validId);
     revalidatePath('/leads');
+    revalidatePath('/dashboard');
     return { success: true, data: undefined, message: 'Lead deleted successfully' };
   } catch (error: any) {
     console.error('deleteLead error:', error);
@@ -160,6 +163,7 @@ export async function confirmLeadBooking(
     revalidatePath('/operations/bookings');
     revalidatePath('/operations/calendar');
     revalidatePath('/operations/post-production');
+    revalidatePath('/dashboard');
 
     const sanitizedLead = sanitizeLead(result.lead);
     const serializedCustomer = serializePrisma(result.customer);

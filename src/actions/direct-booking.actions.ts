@@ -344,7 +344,8 @@ export async function createDirectBookingAction(data: DirectBookingFormValues) {
     revalidatePath('/operations/bookings');
     revalidatePath('/operations');
     revalidatePath('/customers');
-    revalidatePath('/invoices');
+    revalidatePath('/finance/invoices');
+    revalidatePath('/dashboard');
 
     return {
       success: true,

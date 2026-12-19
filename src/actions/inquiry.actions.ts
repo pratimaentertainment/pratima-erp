@@ -41,7 +41,7 @@ export async function createInquiry(data: unknown): Promise<ActionResponse<any>>
     const validated = createInquirySchema.parse(data);
     const record = await InquiryService.create(validated);
     revalidatePath('/inquiries');
-    revalidatePath('/dashboard/inquiries');
+    revalidatePath('/dashboard');
     return {
       success: true,
       data: sanitizeInquiry(record),
@@ -69,7 +69,7 @@ export async function updateInquiry(id: string, data: unknown): Promise<ActionRe
     const validated = updateInquirySchema.parse(data);
     const record = await InquiryService.update(validId, validated);
     revalidatePath('/inquiries');
-    revalidatePath('/dashboard/inquiries');
+    revalidatePath('/dashboard');
     return {
       success: true,
       data: sanitizeInquiry(record),
@@ -96,7 +96,7 @@ export async function deleteInquiry(id: string): Promise<ActionResponse<void>> {
     const validId = inquiryIdSchema.parse(id);
     await InquiryService.softDelete(validId);
     revalidatePath('/inquiries');
-    revalidatePath('/dashboard/inquiries');
+    revalidatePath('/dashboard');
     return { success: true, data: undefined, message: 'Inquiry deleted successfully' };
   } catch (error: any) {
     console.error('deleteInquiry error:', error);

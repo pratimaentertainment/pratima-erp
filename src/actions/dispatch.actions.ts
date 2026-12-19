@@ -76,6 +76,7 @@ export async function assignTeamMemberAndNotifyAction(input: z.infer<typeof assi
     revalidatePath('/operations/dispatch');
     revalidatePath('/operations/bookings');
     revalidatePath('/operations');
+    revalidatePath('/dashboard');
 
     return { success: true, data: result };
   } catch (error: any) {
@@ -457,6 +458,7 @@ export async function checkoutGearAction(input: CheckoutGearInput) {
     revalidatePath('/operations/shoots');
     revalidatePath('/operations/inventory');
     revalidatePath('/operations');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -632,6 +634,7 @@ export async function checkinGearAction(input: CheckinGearInput) {
     revalidatePath('/operations/shoots');
     revalidatePath('/operations/inventory');
     revalidatePath('/operations');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -809,6 +812,7 @@ export async function assignCrewToSubEvent(
     revalidatePath(`/operations/bookings/${subEvent.eventBookingId}`);
     revalidatePath('/operations/bookings');
     revalidatePath('/operations/dispatch');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -856,6 +860,7 @@ export async function removeCrewFromSubEvent(assignmentId: string) {
     revalidatePath(`/operations/bookings/${assignment.subEvent.eventBookingId}`);
     revalidatePath('/operations/bookings');
     revalidatePath('/operations/dispatch');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -1009,6 +1014,7 @@ export async function assignGearToSubEvent(
     revalidatePath(`/operations/bookings/${subEvent.eventBookingId}`);
     revalidatePath('/operations/bookings');
     revalidatePath('/operations/inventory');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -1052,6 +1058,7 @@ export async function removeGearFromSubEvent(allocationId: string) {
     revalidatePath(`/operations/bookings/${allocation.eventBookingId}`);
     revalidatePath('/operations/bookings');
     revalidatePath('/operations/inventory');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -1397,6 +1404,7 @@ export async function markSubEventShootCompletedAction(subEventId: string, notes
     revalidatePath(`/operations/bookings/${subEvent.eventBookingId}`);
     revalidatePath('/operations/bookings');
     revalidatePath('/portal');
+    revalidatePath('/dashboard');
 
     return { success: true };
   } catch (error: any) {
@@ -1538,6 +1546,7 @@ export async function updateBookingMilestoneAction(params: {
     revalidatePath(`/operations/bookings/${params.bookingId}`);
     revalidatePath('/operations/bookings');
     revalidatePath('/portal');
+    revalidatePath('/dashboard');
 
     return { success: true };
   } catch (error: any) {

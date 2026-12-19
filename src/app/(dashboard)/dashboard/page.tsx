@@ -27,7 +27,10 @@ export default async function DashboardPage() {
 
   const [metrics, followUpMetrics, tenant] = await Promise.all([
     DashboardService.getOwnerDashboardMetrics(sessionContext),
-    DashboardService.getMetrics({ tenantId: sessionContext.tenantId }),
+    DashboardService.getMetrics({
+      tenantId: sessionContext.tenantId,
+      branchId: sessionContext.branchId,
+    }),
     sessionContext.tenantId
       ? prisma.tenant.findUnique({
           where: { id: sessionContext.tenantId },

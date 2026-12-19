@@ -196,6 +196,7 @@ export async function completeFollowUpQuickAction(
     revalidatePath('/operations/follow-ups');
     revalidatePath(`/leads/${existing.leadId}`);
     revalidatePath('/leads');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -273,6 +274,7 @@ export async function rescheduleFollowUpQuickAction(
 
     revalidatePath('/operations/follow-ups');
     revalidatePath(`/leads/${existing.leadId}`);
+    revalidatePath('/dashboard');
 
     return {
       success: true,

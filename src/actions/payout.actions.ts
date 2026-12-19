@@ -342,7 +342,7 @@ export async function disburseFreelancerPayoutAction(
     const { tenantId, userId } = await validateSession();
     const validated = disbursePayoutSchema.parse(input);
 
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // 1. Fetch Tenant settings
       const tenant = await tx.tenant.findUnique({
         where: { id: tenantId },
@@ -551,6 +551,12 @@ export async function disburseFreelancerPayoutAction(
         voucherNumber: voucher.voucherNumber,
       };
     });
+
+    revalidatePath('/finance/payouts');
+    revalidatePath('/finance/vouchers');
+    revalidatePath('/dashboard');
+
+    return result;
   } catch (error: any) {
     console.error('[DISBURSE_PAYOUT_ERROR]', error);
     return { success: false, error: error.message || 'Failed to disburse freelancer payout' };

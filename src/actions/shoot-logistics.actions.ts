@@ -438,6 +438,7 @@ export async function allocateGearToShootAction(data: z.infer<typeof allocateGea
 
     revalidatePath('/operations/dispatch');
     revalidatePath('/operations');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -474,6 +475,7 @@ export async function deallocateGearFromShootAction(allocationId: string) {
 
     revalidatePath('/operations/dispatch');
     revalidatePath('/operations');
+    revalidatePath('/dashboard');
 
     return { success: true, message: 'Gear deallocated from shoot successfully.' };
   } catch (error: any) {
@@ -657,6 +659,7 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
 
     revalidatePath('/operations/dispatch');
     revalidatePath('/operations');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -703,6 +706,7 @@ export async function createProjectFreelancerAction(data: z.infer<typeof createP
     });
 
     revalidatePath('/operations/dispatch');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -1053,6 +1057,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
 
     revalidatePath('/operations/dispatch');
     revalidatePath('/operations');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -1157,6 +1162,7 @@ export async function unassignCrewFromSubEventAction(assignmentId: string) {
 
     revalidatePath('/operations/dispatch');
     revalidatePath('/operations');
+    revalidatePath('/dashboard');
 
     return { success: true, message: 'Crew member unassigned successfully.' };
   } catch (error: any) {

@@ -20,8 +20,8 @@ export async function createCustomer(data: unknown): Promise<ActionResponse<any>
       stateId: validated.stateId || undefined,
       cityId: validated.cityId || undefined,
     });
-    revalidatePath('/dashboard/customers');
     revalidatePath('/customers');
+    revalidatePath('/dashboard');
     return { success: true, data: record, message: 'Customer created successfully' };
   } catch (error: any) {
     console.error('createCustomer error:', error);
@@ -49,8 +49,8 @@ export async function updateCustomer(id: string, data: unknown): Promise<ActionR
       stateId: validated.stateId || undefined,
       cityId: validated.cityId || undefined,
     });
-    revalidatePath('/dashboard/customers');
     revalidatePath('/customers');
+    revalidatePath('/dashboard');
     return { success: true, data: record, message: 'Customer updated successfully' };
   } catch (error: any) {
     console.error('updateCustomer error:', error);
@@ -72,8 +72,8 @@ export async function deleteCustomer(id: string): Promise<ActionResponse<void>> 
   try {
     const validId = customerIdSchema.parse(id);
     await CustomerService.softDelete(validId);
-    revalidatePath('/dashboard/customers');
     revalidatePath('/customers');
+    revalidatePath('/dashboard');
     return { success: true, data: undefined, message: 'Customer deleted successfully' };
   } catch (error: any) {
     console.error('deleteCustomer error:', error);

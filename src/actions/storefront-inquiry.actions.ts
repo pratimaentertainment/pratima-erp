@@ -149,6 +149,7 @@ export async function submitStorefrontInquiryAction(
       revalidatePath('/inquiries');
       revalidatePath('/leads');
       revalidatePath('/customers');
+      revalidatePath('/dashboard');
     } catch (revalErr) {
       console.warn('[STOREFRONT_INQUIRY_REVALIDATE_WARN]', revalErr);
     }

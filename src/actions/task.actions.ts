@@ -28,6 +28,7 @@ export async function createTaskAction(
       revalidatePath(`/operations/bookings/${task.eventBookingId}`);
     }
     revalidatePath('/operations/tasks');
+    revalidatePath('/dashboard');
     
     return { success: true, data: task };
   } catch (error) {
@@ -94,6 +95,7 @@ export async function updateTaskAction(
       revalidatePath(`/operations/bookings/${task.eventBookingId}`);
     }
     revalidatePath('/operations/tasks');
+    revalidatePath('/dashboard');
     
     return { success: true, data: task };
   } catch (error) {
@@ -114,6 +116,7 @@ export async function deleteTaskAction(
       revalidatePath(`/operations/bookings/${task.eventBookingId}`);
     }
     revalidatePath('/operations/tasks');
+    revalidatePath('/dashboard');
     
     return { success: true, data: task };
   } catch (error) {
@@ -137,6 +140,7 @@ export async function assignTaskAction(
       revalidatePath(`/operations/bookings/${task.eventBookingId}`);
     }
     revalidatePath('/operations/tasks');
+    revalidatePath('/dashboard');
     
     return { success: true, data: task };
   } catch (error) {
@@ -160,6 +164,7 @@ export async function updateTaskStatusAction(
       revalidatePath(`/operations/bookings/${task.eventBookingId}`);
     }
     revalidatePath('/operations/tasks');
+    revalidatePath('/dashboard');
     
     return { success: true, data: task };
   } catch (error) {

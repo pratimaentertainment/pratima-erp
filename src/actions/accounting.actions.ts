@@ -378,7 +378,7 @@ export async function createVoucherAction(input: z.infer<typeof createVoucherSch
     revalidatePath('/finance/vouchers');
     revalidatePath('/finance/ledgers');
     revalidatePath('/finance');
-    revalidatePath('/finance');
+    revalidatePath('/dashboard');
 
     return { success: true, data: voucher };
   } catch (error: any) {
@@ -542,7 +542,7 @@ export async function voidFinancialVoucherAction(
     revalidatePath('/finance/vouchers');
     revalidatePath('/finance/ledgers');
     revalidatePath('/finance/reports');
-    revalidatePath('/finance');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -588,6 +588,7 @@ export async function syncBookingAdvanceAction(input: z.infer<typeof syncBooking
     revalidatePath('/finance/ledgers');
     revalidatePath('/finance/reports');
     revalidatePath('/finance');
+    revalidatePath('/dashboard');
 
     return { success: true, data: result };
   } catch (error: any) {
@@ -613,6 +614,7 @@ export async function syncFreelancerPayoutAction(input: z.infer<typeof syncFreel
     revalidatePath('/finance/ledgers');
     revalidatePath('/finance/reports');
     revalidatePath('/finance');
+    revalidatePath('/dashboard');
 
     return { success: true, data: result };
   } catch (error: any) {
@@ -632,6 +634,7 @@ export async function syncBookingOperationsAction(bookingId: string) {
     revalidatePath('/finance/vouchers');
     revalidatePath('/finance/ledgers');
     revalidatePath('/finance/reports');
+    revalidatePath('/dashboard');
 
     return { success: true, data: results };
   } catch (error: any) {

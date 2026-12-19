@@ -236,6 +236,7 @@ export async function recordBookingPaymentAction(input: RecordBookingPaymentInpu
     revalidatePath(`/operations/bookings/${booking.id}`);
     revalidatePath('/finance/invoices');
     revalidatePath(`/customers/${booking.customerId}`);
+    revalidatePath('/dashboard');
 
     return {
       success: true,

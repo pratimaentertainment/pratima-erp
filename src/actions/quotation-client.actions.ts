@@ -234,6 +234,7 @@ export async function acceptQuotation(
     revalidatePath('/customers');
     revalidatePath('/operations/calendar');
     revalidatePath('/operations/bookings');
+    revalidatePath('/dashboard');
 
     return {
       success: true,
@@ -342,6 +343,7 @@ export async function requestQuotationChanges(
     if (quotation.leadId) {
       revalidatePath(`/leads/${quotation.leadId}`);
     }
+    revalidatePath('/dashboard');
 
     return {
       success: true,

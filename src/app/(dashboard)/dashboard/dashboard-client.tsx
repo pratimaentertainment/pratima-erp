@@ -63,6 +63,7 @@ interface DashboardClientProps {
   followUpMetrics?: {
     todaysFollowUps?: number;
     overdueFollowUps?: number;
+    rescheduledFollowUps?: number;
     missedFollowUps?: number;
     upcomingFollowUps?: number;
     completedToday?: number;
@@ -82,11 +83,27 @@ export function DashboardClient({
   const followUps = followUpMetrics || {};
   const financials = metrics?.financials;
   const risks = metrics?.risks;
-  const sales = metrics?.sales || { activeLeads: 0, totalLeads: 0, wonLeads: 0 };
-  const operations = metrics?.operations || { upcomingShoots: [], totalUpcoming: 0 };
+  const sales = metrics?.sales || {
+    openInquiries: 0,
+    totalInquiries: 0,
+    activeLeads: 0,
+    totalLeads: 0,
+    wonLeads: 0,
+    activeQuotations: 0,
+    activeQuotationsValue: 0,
+    acceptedQuotations: 0,
+    confirmedCustomers: 0,
+    activeBookings: 0,
+  };
+  const operations = metrics?.operations || {
+    upcomingShoots: [],
+    totalUpcoming: 0,
+    activeAndUpcomingCount: 0,
+  };
   const pendingEditsCount = metrics?.pendingEdits?.count || 0;
   const recentActivity = metrics?.recentActivity || [];
   const revenueTrend = metrics?.revenueTrend || [];
+  const revenueTrendMode = metrics?.revenueTrendMode || 'operational';
   const staffData = metrics?.staffData || {
     myShoots: [],
     myTasks: [],
@@ -97,10 +114,10 @@ export function DashboardClient({
   const conversionRate =
     sales.totalLeads > 0 ? ((sales.wonLeads / sales.totalLeads) * 100).toFixed(1) : '0.0';
 
-  // Compute Aged AR distributions
+  // Compute Aged AR distributions (neutral 0% when totalAgedAR === 0)
   const aged = financials?.agedAR || { current: 0, days31to60: 0, over60: 0 };
   const totalAgedAR = aged.current + aged.days31to60 + aged.over60;
-  const currentPct = totalAgedAR > 0 ? Math.round((aged.current / totalAgedAR) * 100) : 100;
+  const currentPct = totalAgedAR > 0 ? Math.round((aged.current / totalAgedAR) * 100) : 0;
   const days31to60Pct = totalAgedAR > 0 ? Math.round((aged.days31to60 / totalAgedAR) * 100) : 0;
   const over60Pct = totalAgedAR > 0 ? Math.round((aged.over60 / totalAgedAR) * 100) : 0;
 
@@ -491,14 +508,14 @@ export function DashboardClient({
             Create Lead
           </Link>
           <Link
-            href="/sales/quotations/new"
+            href="/sales/quotations/create"
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
             <FileText className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
             New Quotation
           </Link>
           <Link
-            href="/operations"
+            href="/operations/bookings"
             className={buttonVariants({ variant: 'default', size: 'sm' })}
           >
             <Camera className="h-3.5 w-3.5 mr-1" />
@@ -507,13 +524,102 @@ export function DashboardClient({
         </div>
       </div>
 
+      {/* 1B. Live Studio Business Pipeline (All Core Modules Linked) */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <Link
+          href="/inquiries"
+          className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span>Open Inquiries</span>
+            <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
+          </div>
+          <div className="text-2xl font-bold text-foreground mt-1">{sales.openInquiries}</div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">{sales.totalInquiries} total received</p>
+        </Link>
+
+        <Link
+          href="/leads"
+          className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span>Active Leads</span>
+            <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
+          </div>
+          <div className="text-2xl font-bold text-foreground mt-1">{sales.activeLeads}</div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            {sales.wonLeads} won &bull; {sales.totalLeads} total
+          </p>
+        </Link>
+
+        <Link
+          href="/sales/quotations"
+          className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span>Quotations</span>
+            <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
+          </div>
+          <div className="text-2xl font-bold text-foreground mt-1">{sales.activeQuotations}</div>
+          <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+            {sales.activeQuotationsValue > 0
+              ? `${formatMoney(sales.activeQuotationsValue)} active`
+              : `${sales.acceptedQuotations} accepted`}
+          </p>
+        </Link>
+
+        <Link
+          href="/customers"
+          className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span>Customers</span>
+            <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
+          </div>
+          <div className="text-2xl font-bold text-foreground mt-1">{sales.confirmedCustomers}</div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">Confirmed studio clients</p>
+        </Link>
+
+        <Link
+          href="/operations/bookings"
+          className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span>Active Bookings</span>
+            <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
+          </div>
+          <div className="text-2xl font-bold text-foreground mt-1">{sales.activeBookings}</div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            {operations.activeAndUpcomingCount} shoots in pipeline
+          </p>
+        </Link>
+
+        <Link
+          href="/finance/invoices"
+          className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span>Collected (Mo)</span>
+            <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
+          </div>
+          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+            {formatMoney(financials?.collectedThisMonth || 0)}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+            {formatMoney(financials?.collectedPayments || 0)} total collected
+          </p>
+        </Link>
+      </section>
+
       {/* 2. Executive Financial Overview & Aged AR */}
       {financials && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
               <Landmark className="h-5 w-5 text-primary" />
-              Financial Health & Double-Entry Ledgers
+              {financials.hasLedgerRevenue || financials.hasLedgerExpenses
+                ? 'Financial Health & Double-Entry Ledgers'
+                : 'Financial Health, Collections & Receivables'}
             </h2>
             <div className="flex items-center gap-3">
               <Link
@@ -534,11 +640,11 @@ export function DashboardClient({
 
           {/* 4 Core Financial KPI Cards */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {/* Total Revenue */}
+            {/* Total Revenue / Cash Collected */}
             <Card className="hover:shadow-md transition-shadow">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Total Operating Revenue
+                  {financials.hasLedgerRevenue ? 'Total Operating Revenue' : 'Cash Collected (Payments)'}
                 </CardTitle>
                 <div className="p-2 bg-emerald-500/10 rounded-lg text-emerald-600 dark:text-emerald-400">
                   <TrendingUp className="h-4 w-4" />
@@ -549,16 +655,18 @@ export function DashboardClient({
                   {formatMoney(financials.totalRevenue)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Double-entry recognized revenue
+                  {financials.hasLedgerRevenue
+                    ? `Double-entry ledger • Collected: ${formatMoney(financials.collectedPayments)}`
+                    : `Based on Invoices & Payments • Invoiced: ${formatMoney(financials.totalInvoiced)}`}
                 </p>
               </CardContent>
             </Card>
 
-            {/* Total Expenses */}
+            {/* Total Expenses / Paid Outlays */}
             <Card className="hover:shadow-md transition-shadow">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Operating Expenses
+                  {financials.hasLedgerExpenses ? 'Operating Expenses' : 'Paid Crew & Payroll Outlays'}
                 </CardTitle>
                 <div className="p-2 bg-rose-500/10 rounded-lg text-rose-600 dark:text-rose-400">
                   <TrendingDown className="h-4 w-4" />
@@ -569,7 +677,9 @@ export function DashboardClient({
                   {formatMoney(financials.totalExpenses)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Shoot logistics, gear & payouts
+                  {financials.hasLedgerExpenses
+                    ? 'Double-entry operational expenses'
+                    : 'Paid freelancer payouts & staff payroll'}
                 </p>
               </CardContent>
             </Card>
@@ -601,7 +711,9 @@ export function DashboardClient({
                   {formatMoney(financials.netProfit)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Operating net margin
+                  {financials.hasLedgerRevenue || financials.hasLedgerExpenses
+                    ? 'Ledger net operating margin'
+                    : 'Cash collected minus paid outlays'}
                 </p>
               </CardContent>
             </Card>
@@ -621,7 +733,7 @@ export function DashboardClient({
                   {formatMoney(financials.pendingReceivables)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Ledger 1100 & open invoice dues
+                  Total invoiced: {formatMoney(financials.totalInvoiced)}
                 </p>
               </CardContent>
             </Card>
@@ -648,23 +760,29 @@ export function DashboardClient({
               <CardContent className="pt-4 space-y-4">
                 {/* Visual Segmented Progress Bar */}
                 <div className="space-y-1.5">
-                  <div className="h-3 w-full bg-muted/60 rounded-full overflow-hidden flex shadow-inner">
-                    <div
-                      style={{ width: `${currentPct}%` }}
-                      className="bg-emerald-500 h-full transition-all"
-                      title={`0-30d Current: ${formatMoney(aged.current)}`}
-                    />
-                    <div
-                      style={{ width: `${days31to60Pct}%` }}
-                      className="bg-amber-500 h-full transition-all"
-                      title={`31-60d Attention: ${formatMoney(aged.days31to60)}`}
-                    />
-                    <div
-                      style={{ width: `${over60Pct}%` }}
-                      className="bg-rose-500 h-full transition-all"
-                      title={`60d+ Critical: ${formatMoney(aged.over60)}`}
-                    />
-                  </div>
+                  {totalAgedAR === 0 ? (
+                    <div className="h-3 w-full bg-muted/60 rounded-full flex items-center justify-center">
+                      <span className="sr-only">No pending receivables</span>
+                    </div>
+                  ) : (
+                    <div className="h-3 w-full bg-muted/60 rounded-full overflow-hidden flex shadow-inner">
+                      <div
+                        style={{ width: `${currentPct}%` }}
+                        className="bg-emerald-500 h-full transition-all"
+                        title={`0-30d Current: ${formatMoney(aged.current)}`}
+                      />
+                      <div
+                        style={{ width: `${days31to60Pct}%` }}
+                        className="bg-amber-500 h-full transition-all"
+                        title={`31-60d Attention: ${formatMoney(aged.days31to60)}`}
+                      />
+                      <div
+                        style={{ width: `${over60Pct}%` }}
+                        className="bg-rose-500 h-full transition-all"
+                        title={`60d+ Critical: ${formatMoney(aged.over60)}`}
+                      />
+                    </div>
+                  )}
                   <div className="flex justify-between text-[10px] text-muted-foreground">
                     <span>Current (0-30d)</span>
                     <span>31-60 Days</span>
@@ -800,14 +918,21 @@ export function DashboardClient({
           </div>
 
           {/* 6-Month Financial Trend Chart */}
-          <Card className="overflow-hidden border">
+          <Card className="overflow-hidden border min-w-0">
             <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b bg-muted/20 pb-3">
               <div>
-                <CardTitle className="text-sm font-bold tracking-tight">
-                  6-Month Revenue & Operating Expense Analytics
-                </CardTitle>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-sm font-bold tracking-tight">
+                    6-Month Revenue &amp; Operating Expense Analytics
+                  </CardTitle>
+                  <Badge variant="outline" className="text-[10px]">
+                    {revenueTrendMode === 'ledger' ? 'Ledger Basis' : 'Payments & Payouts'}
+                  </Badge>
+                </div>
                 <CardDescription className="text-xs mt-0.5">
-                  Direct ledger trend between recognized revenues and studio operational expenditures
+                  {revenueTrendMode === 'ledger'
+                    ? 'Direct ledger trend between recognized revenues and studio operational expenditures'
+                    : 'Monthly cash collections (Payments) vs. paid crew payouts & staff payroll'}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
@@ -820,8 +945,8 @@ export function DashboardClient({
                 </Link>
               </div>
             </CardHeader>
-            <CardContent className="pt-4">
-              <RevenueTrendChart data={revenueTrend} />
+            <CardContent className="pt-4 min-w-0">
+              <RevenueTrendChart data={revenueTrend} mode={revenueTrendMode} />
             </CardContent>
           </Card>
         </section>
@@ -851,7 +976,7 @@ export function DashboardClient({
           >
             <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between">
               <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Shoots Missing Crew (14d)
+                Shoots Missing Crew (Next 30d)
               </CardTitle>
               <Users
                 className={`h-4 w-4 ${
@@ -898,7 +1023,7 @@ export function DashboardClient({
           >
             <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between">
               <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Shoots Missing Gear (14d)
+                Shoots Missing Gear (Next 30d)
               </CardTitle>
               <Package
                 className={`h-4 w-4 ${
@@ -955,9 +1080,16 @@ export function DashboardClient({
             </CardHeader>
             <CardContent className="p-4 pt-1 space-y-2">
               <div className="flex items-baseline justify-between">
-                <span className="text-2xl font-bold text-foreground">
-                  {risks?.overdueTasksCount || 0}
-                </span>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-foreground">
+                    {risks?.overdueTasksCount || 0}
+                  </span>
+                  {(risks?.openTasksCount || 0) > 0 && (
+                    <span className="text-[11px] text-muted-foreground">
+                      ({risks?.openTasksCount} open)
+                    </span>
+                  )}
+                </div>
                 <Link
                   href="/operations/post-production"
                   className="text-xs text-primary hover:underline font-medium"
@@ -967,7 +1099,10 @@ export function DashboardClient({
               </div>
               {(risks?.overdueTasksCount || 0) === 0 ? (
                 <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <CheckCircle className="h-3.5 w-3.5" /> All client edits on schedule
+                  <CheckCircle className="h-3.5 w-3.5" />
+                  {(risks?.openTasksCount || 0) > 0
+                    ? `${risks?.openTasksCount} active tasks on schedule`
+                    : 'All client edits on schedule'}
                 </p>
               ) : (
                 <div className="space-y-1.5 pt-1">
@@ -984,52 +1119,65 @@ export function DashboardClient({
         </div>
 
         {/* Follow-Up Conversion Pipeline Strip */}
-        <div className="grid gap-3 sm:grid-cols-5 pt-1">
-          <Card className="hover:border-blue-500/40 transition-colors p-3">
-            <div className="flex items-center justify-between pb-1">
-              <span className="text-xs text-muted-foreground">Today&apos;s Calls</span>
-              <Clock className="h-3.5 w-3.5 text-blue-500" />
-            </div>
-            <div className="text-xl font-bold">{followUps.todaysFollowUps || 0}</div>
-          </Card>
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Follow-Up Conversion Strip
+            </span>
+            <Link
+              href="/operations/follow-ups"
+              className="text-xs text-primary hover:underline font-medium"
+            >
+              Open Follow-Ups Workbench &rarr;
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-5">
+            <Card className="hover:border-blue-500/40 transition-colors p-3">
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-xs text-muted-foreground">Today&apos;s Calls</span>
+                <Clock className="h-3.5 w-3.5 text-blue-500" />
+              </div>
+              <div className="text-xl font-bold">{followUps.todaysFollowUps || 0}</div>
+            </Card>
 
-          <Card className="hover:border-orange-500/40 transition-colors p-3">
-            <div className="flex items-center justify-between pb-1">
-              <span className="text-xs text-muted-foreground">Overdue Calls</span>
-              <AlertCircle className="h-3.5 w-3.5 text-orange-500" />
-            </div>
-            <div className="text-xl font-bold text-orange-600 dark:text-orange-400">
-              {followUps.overdueFollowUps || 0}
-            </div>
-          </Card>
+            <Card className="hover:border-orange-500/40 transition-colors p-3">
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-xs text-muted-foreground">Overdue Calls</span>
+                <AlertCircle className="h-3.5 w-3.5 text-orange-500" />
+              </div>
+              <div className="text-xl font-bold text-orange-600 dark:text-orange-400">
+                {followUps.overdueFollowUps || 0}
+              </div>
+            </Card>
 
-          <Card className="hover:border-red-500/40 transition-colors p-3">
-            <div className="flex items-center justify-between pb-1">
-              <span className="text-xs text-muted-foreground">Missed Leads</span>
-              <PhoneMissed className="h-3.5 w-3.5 text-red-500" />
-            </div>
-            <div className="text-xl font-bold text-red-600 dark:text-red-400">
-              {followUps.missedFollowUps || 0}
-            </div>
-          </Card>
+            <Card className="hover:border-amber-500/40 transition-colors p-3">
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-xs text-muted-foreground">Rescheduled</span>
+                <PhoneMissed className="h-3.5 w-3.5 text-amber-500" />
+              </div>
+              <div className="text-xl font-bold text-amber-600 dark:text-amber-400">
+                {followUps.rescheduledFollowUps || 0}
+              </div>
+            </Card>
 
-          <Card className="hover:border-purple-500/40 transition-colors p-3">
-            <div className="flex items-center justify-between pb-1">
-              <span className="text-xs text-muted-foreground">Next 7 Days</span>
-              <Calendar className="h-3.5 w-3.5 text-purple-500" />
-            </div>
-            <div className="text-xl font-bold">{followUps.upcomingFollowUps || 0}</div>
-          </Card>
+            <Card className="hover:border-purple-500/40 transition-colors p-3">
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-xs text-muted-foreground">Next 7 Days</span>
+                <Calendar className="h-3.5 w-3.5 text-purple-500" />
+              </div>
+              <div className="text-xl font-bold">{followUps.upcomingFollowUps || 0}</div>
+            </Card>
 
-          <Card className="hover:border-green-500/40 transition-colors p-3">
-            <div className="flex items-center justify-between pb-1">
-              <span className="text-xs text-muted-foreground">Done Today</span>
-              <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
-            </div>
-            <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
-              {followUps.completedToday || 0}
-            </div>
-          </Card>
+            <Card className="hover:border-green-500/40 transition-colors p-3">
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-xs text-muted-foreground">Done Today</span>
+                <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
+              </div>
+              <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
+                {followUps.completedToday || 0}
+              </div>
+            </Card>
+          </div>
         </div>
       </section>
 
@@ -1041,10 +1189,10 @@ export function DashboardClient({
             <div>
               <CardTitle className="text-base font-bold tracking-tight flex items-center gap-2">
                 <Target className="h-4 w-4 text-primary" />
-                Sales & Booking Pipeline
+                Sales &amp; Booking Pipeline
               </CardTitle>
               <CardDescription className="text-xs mt-0.5">
-                Lead acquisition and conversion metrics
+                Inquiries, active leads, quotations &amp; conversions
               </CardDescription>
             </div>
             <Link
@@ -1056,32 +1204,48 @@ export function DashboardClient({
           </CardHeader>
           <CardContent className="pt-4 space-y-4">
             <div className="grid grid-cols-3 gap-3 text-center">
-              <div className="p-3 bg-muted/30 rounded-lg border">
-                <span className="text-xs text-muted-foreground block">Active Inquiries</span>
+              <Link
+                href="/inquiries"
+                className="p-3 bg-muted/30 rounded-lg border hover:border-primary/40 transition-colors block"
+              >
+                <span className="text-xs text-muted-foreground block">Open Inquiries</span>
+                <span className="text-2xl font-bold text-foreground mt-1 block">
+                  {sales.openInquiries}
+                </span>
+              </Link>
+              <Link
+                href="/leads"
+                className="p-3 bg-muted/30 rounded-lg border hover:border-primary/40 transition-colors block"
+              >
+                <span className="text-xs text-muted-foreground block">Active Leads</span>
                 <span className="text-2xl font-bold text-foreground mt-1 block">
                   {sales.activeLeads}
                 </span>
-              </div>
-              <div className="p-3 bg-muted/30 rounded-lg border">
-                <span className="text-xs text-muted-foreground block">Won Bookings</span>
+              </Link>
+              <Link
+                href="/operations/bookings"
+                className="p-3 bg-muted/30 rounded-lg border hover:border-primary/40 transition-colors block"
+              >
+                <span className="text-xs text-muted-foreground block">Won Leads</span>
                 <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">
                   {sales.wonLeads}
                 </span>
-              </div>
-              <div className="p-3 bg-muted/30 rounded-lg border">
-                <span className="text-xs text-muted-foreground block">Total Pipeline</span>
-                <span className="text-2xl font-bold text-foreground mt-1 block">
-                  {sales.totalLeads}
-                </span>
-              </div>
+              </Link>
             </div>
 
-            <div className="p-3 bg-primary/5 rounded-lg border border-primary/20 flex items-center justify-between">
+            <div className="p-3 bg-primary/5 rounded-lg border border-primary/20 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-primary" />
-                <span className="text-xs font-medium">Pipeline Win Rate:</span>
+                <span className="text-xs font-medium">
+                  Win Rate: <strong className="text-primary">{conversionRate}%</strong>
+                </span>
               </div>
-              <span className="text-sm font-bold text-primary">{conversionRate}%</span>
+              <Link
+                href="/sales/quotations"
+                className="text-xs text-muted-foreground hover:text-primary transition-colors"
+              >
+                {sales.acceptedQuotations} Accepted &bull; {sales.activeQuotations} Open Quotes &rarr;
+              </Link>
             </div>
           </CardContent>
         </Card>
@@ -1114,16 +1278,16 @@ export function DashboardClient({
                 </span>
               </div>
               <div className="p-3 bg-muted/30 rounded-lg border">
-                <span className="text-xs text-muted-foreground block">Shoots Next 14d</span>
+                <span className="text-xs text-muted-foreground block">Active &amp; Upcoming Shoots</span>
                 <span className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1 block">
-                  {operations.totalUpcoming}
+                  {operations.activeAndUpcomingCount}
                 </span>
               </div>
             </div>
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-xs text-muted-foreground">
-                All client photo selection & delivery pipelines active
+                All client photo selection &amp; delivery pipelines active
               </span>
               <Link
                 href="/operations/post-production"
@@ -1136,25 +1300,33 @@ export function DashboardClient({
         </Card>
       </section>
 
-      {/* 5. Upcoming Shoots & Productions (Next 14 Days) */}
+      {/* 5. Upcoming & Active Productions */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
               <Camera className="h-5 w-5 text-primary" />
-              Upcoming Shoots & Productions (Next 14 Days)
+              Upcoming &amp; Active Productions
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Scheduled client events, venue locations, and dispatched crew assignments
+              Scheduled weddings &amp; ongoing client events, venues, and dispatched crew
             </p>
           </div>
-          <Link
-            href="/operations/calendar"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            <Calendar className="h-3.5 w-3.5 mr-1" />
-            Full Calendar
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/operations/bookings"
+              className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+            >
+              All Bookings
+            </Link>
+            <Link
+              href="/operations/calendar"
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              <Calendar className="h-3.5 w-3.5 mr-1" />
+              Full Calendar
+            </Link>
+          </div>
         </div>
 
         {operations.upcomingShoots.length === 0 ? (
@@ -1164,13 +1336,13 @@ export function DashboardClient({
                 <Camera className="h-6 w-6" />
               </div>
               <h3 className="text-sm font-semibold text-foreground">
-                No shoots scheduled in the next 14 days
+                No active or upcoming shoots scheduled
               </h3>
               <p className="text-xs text-muted-foreground mt-1 max-w-sm">
                 Your production schedule is clear. Book new photography or cinematography events to assign crew and equipment.
               </p>
               <Link
-                href="/operations"
+                href="/operations/bookings"
                 className={buttonVariants({ variant: 'default', size: 'sm', className: 'mt-4' })}
               >
                 <Plus className="h-3.5 w-3.5 mr-1" />
@@ -1184,17 +1356,24 @@ export function DashboardClient({
               <Card key={shoot.id} className="hover:shadow-sm transition-all border">
                 <CardHeader className="p-4 pb-2">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <Link href={`/operations/bookings/${shoot.id}`} className="group">
                       <span className="text-[11px] font-mono text-muted-foreground block">
                         #{shoot.bookingNumber || 'BK-NEW'}
                       </span>
-                      <CardTitle className="text-sm font-bold line-clamp-1">
+                      <CardTitle className="text-sm font-bold line-clamp-1 group-hover:text-primary transition-colors">
                         {shoot.title}
                       </CardTitle>
+                    </Link>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {shoot.isPastStart && (
+                        <Badge variant="secondary" className="text-[10px]">
+                          In Progress
+                        </Badge>
+                      )}
+                      <Badge variant="outline" className="text-[10px]">
+                        {shoot.status}
+                      </Badge>
                     </div>
-                    <Badge variant="outline" className="text-[10px] shrink-0">
-                      {shoot.status}
-                    </Badge>
                   </div>
                 </CardHeader>
                 <CardContent className="p-4 pt-1 space-y-2 text-xs">

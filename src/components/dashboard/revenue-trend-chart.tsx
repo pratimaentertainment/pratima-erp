@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -10,60 +10,64 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
 } from 'recharts';
 import { MonthlyRevenueTrend } from '@/services/dashboard.service';
-import { TrendingUp, ArrowUpRight, TrendingDown } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 
 interface RevenueTrendChartProps {
   data: MonthlyRevenueTrend[];
+  mode?: 'ledger' | 'operational';
 }
 
 function formatCurrencyCompact(val: number): string {
-  if (val >= 10000000) {
-    return `₹${(val / 10000000).toFixed(1)}Cr`;
+  const safeVal = Number.isFinite(val) ? val : 0;
+  if (safeVal >= 10000000) {
+    return `₹${(safeVal / 10000000).toFixed(1)}Cr`;
   }
-  if (val >= 100000) {
-    return `₹${(val / 100000).toFixed(1)}L`;
+  if (safeVal >= 100000) {
+    return `₹${(safeVal / 100000).toFixed(1)}L`;
   }
-  if (val >= 1000) {
-    return `₹${(val / 1000).toFixed(0)}k`;
+  if (safeVal >= 1000) {
+    return `₹${(safeVal / 1000).toFixed(0)}k`;
   }
-  return `₹${val}`;
+  return `₹${Math.round(safeVal)}`;
 }
 
 function formatINR(val: number): string {
-  return `₹${Number(val || 0).toLocaleString('en-IN')}`;
+  const safeVal = Number(val || 0);
+  return `₹${(Number.isFinite(safeVal) ? safeVal : 0).toLocaleString('en-IN')}`;
 }
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const CustomTooltip = ({ active, payload, label, mode }: any) => {
   if (active && payload && payload.length) {
-    const revenue = payload.find((p: any) => p.dataKey === 'revenue')?.value || 0;
-    const expenses = payload.find((p: any) => p.dataKey === 'expenses')?.value || 0;
+    const revenue = Number(payload.find((p: any) => p.dataKey === 'revenue')?.value || 0);
+    const expenses = Number(payload.find((p: any) => p.dataKey === 'expenses')?.value || 0);
     const profit = revenue - expenses;
+    const revenueLabel = mode === 'ledger' ? 'Revenue:' : 'Collected:';
+    const expenseLabel = mode === 'ledger' ? 'Expenses:' : 'Paid Outlays:';
 
     return (
-      <div className="bg-popover border border-border/80 shadow-lg rounded-xl p-3 text-xs space-y-1.5 min-w-[170px]">
+      <div className="bg-popover border border-border/80 shadow-lg rounded-xl p-3 text-xs space-y-1.5 min-w-[180px]">
         <p className="font-semibold text-foreground border-b border-border pb-1">
           {label}
         </p>
         <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-medium">
           <span className="flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Revenue:
+            {revenueLabel}
           </span>
           <span>{formatINR(revenue)}</span>
         </div>
         <div className="flex items-center justify-between text-rose-600 dark:text-rose-400 font-medium">
           <span className="flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-rose-500" />
-            Expenses:
+            {expenseLabel}
           </span>
           <span>{formatINR(expenses)}</span>
         </div>
         <div className="border-t border-border pt-1 flex items-center justify-between font-bold text-foreground">
           <span>Net Margin:</span>
-          <span className={profit >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
+          <span className={profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
             {formatINR(profit)}
           </span>
         </div>
@@ -73,47 +77,69 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   return null;
 };
 
-export function RevenueTrendChart({ data }: RevenueTrendChartProps) {
-  const [isMounted, setIsMounted] = useState(false);
+const emptySubscribe = () => () => {};
 
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+export function RevenueTrendChart({ data, mode = 'operational' }: RevenueTrendChartProps) {
+  const isMounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
-  const totalRevenueInPeriod = data.reduce((acc, cur) => acc + cur.revenue, 0);
-  const totalExpensesInPeriod = data.reduce((acc, cur) => acc + cur.expenses, 0);
+  const safeData = (data || []).map((item) => {
+    const rev = Number(item.revenue || 0);
+    const exp = Number(item.expenses || 0);
+    const safeRev = Number.isFinite(rev) ? rev : 0;
+    const safeExp = Number.isFinite(exp) ? exp : 0;
+    return {
+      ...item,
+      revenue: safeRev,
+      expenses: safeExp,
+      profit: safeRev - safeExp,
+    };
+  });
+
+  const totalRevenueInPeriod = safeData.reduce((acc, cur) => acc + cur.revenue, 0);
+  const totalExpensesInPeriod = safeData.reduce((acc, cur) => acc + cur.expenses, 0);
   const totalProfitInPeriod = totalRevenueInPeriod - totalExpensesInPeriod;
+  const hasAnyData = safeData.some((d) => d.revenue > 0 || d.expenses > 0);
 
   if (!isMounted) {
     return (
-      <div className="h-[320px] w-full flex items-center justify-center bg-muted/10 rounded-xl border border-dashed text-muted-foreground text-sm">
+      <div className="h-[320px] min-w-0 w-full flex items-center justify-center bg-muted/10 rounded-xl border border-dashed text-muted-foreground text-sm">
         Loading financial analytics...
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 min-w-0 w-full">
       {/* Mini Stats Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs border-b pb-3">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <div>
-            <span className="text-muted-foreground block text-[11px]">6-Month Revenue</span>
+            <span className="text-muted-foreground block text-[11px]">
+              {mode === 'ledger' ? '6-Month Revenue' : '6-Month Collected'}
+            </span>
             <span className="font-bold text-sm text-foreground">
               {formatINR(totalRevenueInPeriod)}
             </span>
           </div>
           <div className="border-l pl-4">
-            <span className="text-muted-foreground block text-[11px]">6-Month Expenses</span>
-            <span className="font-bold text-sm text-rose-600">
+            <span className="text-muted-foreground block text-[11px]">
+              {mode === 'ledger' ? '6-Month Expenses' : '6-Month Paid Outlays'}
+            </span>
+            <span className="font-bold text-sm text-rose-600 dark:text-rose-400">
               {formatINR(totalExpensesInPeriod)}
             </span>
           </div>
           <div className="border-l pl-4">
-            <span className="text-muted-foreground block text-[11px]">Net Studio Profit</span>
+            <span className="text-muted-foreground block text-[11px]">Net Studio Margin</span>
             <span
               className={`font-bold text-sm ${
-                totalProfitInPeriod >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                totalProfitInPeriod >= 0
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
               }`}
             >
               {formatINR(totalProfitInPeriod)}
@@ -122,23 +148,36 @@ export function RevenueTrendChart({ data }: RevenueTrendChartProps) {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-emerald-600 font-medium text-xs">
+          <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium text-xs">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <span>Operating Revenue</span>
+            <span>{mode === 'ledger' ? 'Operating Revenue' : 'Payments Collected'}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-rose-600 font-medium text-xs">
+          <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-medium text-xs">
             <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-            <span>Expenses & Payouts</span>
+            <span>{mode === 'ledger' ? 'Expenses & Payouts' : 'Paid Outlays'}</span>
           </div>
         </div>
       </div>
 
       {/* Chart Canvas */}
-      <div className="h-[280px] w-full pt-2">
-        <ResponsiveContainer width="100%" height="100%">
+      <div className="h-[280px] min-w-0 w-full pt-2 relative">
+        {!hasAnyData && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
+            <div className="bg-background/90 backdrop-blur-xs border border-dashed border-border rounded-xl px-4 py-3 shadow-xs">
+              <BarChart3 className="h-5 w-5 text-muted-foreground mx-auto mb-1.5" />
+              <p className="text-xs font-semibold text-foreground">
+                No revenue or payment entries recorded in the last 6 months
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Record booking payments or post financial vouchers to populate monthly analytics.
+              </p>
+            </div>
+          </div>
+        )}
+        <ResponsiveContainer width="100%" height={280} minWidth={0}>
           <AreaChart
-            data={data}
-            margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
+            data={safeData}
+            margin={{ top: 10, right: 12, left: 4, bottom: 0 }}
           >
             <defs>
               <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
@@ -150,24 +189,25 @@ export function RevenueTrendChart({ data }: RevenueTrendChartProps) {
                 <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.6} />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.6} />
             <XAxis
               dataKey="shortMonth"
               tickLine={false}
               axisLine={false}
-              tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
+              tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
             />
             <YAxis
+              width={56}
               tickLine={false}
               axisLine={false}
               tickFormatter={formatCurrencyCompact}
-              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+              tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
             />
-            <Tooltip content={<CustomTooltip />} />
+            <Tooltip content={<CustomTooltip mode={mode} />} />
             <Area
               type="monotone"
               dataKey="revenue"
-              name="Revenue"
+              name={mode === 'ledger' ? 'Revenue' : 'Collected'}
               stroke="#10b981"
               strokeWidth={2.5}
               fillOpacity={1}
@@ -176,7 +216,7 @@ export function RevenueTrendChart({ data }: RevenueTrendChartProps) {
             <Area
               type="monotone"
               dataKey="expenses"
-              name="Expenses"
+              name={mode === 'ledger' ? 'Expenses' : 'Paid Outlays'}
               stroke="#f43f5e"
               strokeWidth={2}
               fillOpacity={1}

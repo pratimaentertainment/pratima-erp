@@ -150,7 +150,7 @@ export async function getDailyAttendance(dateStr?: string) {
       const att = attendanceMap.get(staff.id);
       const leave = leaveMap.get(staff.id);
 
-      let effectiveStatus = att?.status || (leave ? 'LEAVE' : 'UNMARKED');
+      const effectiveStatus = att?.status || (leave ? 'LEAVE' : 'UNMARKED');
       if (effectiveStatus === 'PRESENT') presentCount++;
       else if (effectiveStatus === 'HALF_DAY') halfDayCount++;
       else if (effectiveStatus === 'ABSENT') absentCount++;
@@ -784,6 +784,7 @@ export async function markPayrollPaid(input: z.infer<typeof markPayrollPaidSchem
     });
 
     revalidatePath('/hr');
+    revalidatePath('/dashboard');
     return {
       success: true,
       data: serializePrisma(updated),

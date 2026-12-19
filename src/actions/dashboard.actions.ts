@@ -27,7 +27,10 @@ export async function getOwnerDashboardMetricsAction() {
 export async function getDashboardMetrics() {
   try {
     const session = await DashboardService.validateSession();
-    const metrics = await DashboardService.getMetrics({ tenantId: session.tenantId });
+    const metrics = await DashboardService.getMetrics({
+      tenantId: session.tenantId,
+      branchId: session.branchId,
+    });
     return { success: true, data: serializePrisma(metrics) };
   } catch (error: any) {
     return {

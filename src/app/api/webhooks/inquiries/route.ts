@@ -518,6 +518,7 @@ export async function POST(request: Request) {
     try {
       revalidatePath('/inquiries');
       revalidatePath('/leads');
+      revalidatePath('/dashboard');
     } catch (revalErr) {
       console.warn('[WEBHOOK_INQUIRIES_REVALIDATE_WARN]', revalErr);
     }
