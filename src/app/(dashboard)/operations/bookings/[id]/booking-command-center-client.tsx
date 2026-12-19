@@ -86,6 +86,10 @@ import { recordBookingRawBackupAndUnlockPayoutsAction } from '@/actions/data-ing
 import { createSelectionBoardAction } from '@/actions/selection.actions';
 import { ByosFolderUploader } from '@/components/gallery/byos-folder-uploader';
 import {
+  hasPaymentDetails,
+  buildPaymentShareWhatsAppText,
+} from '@/lib/validations/payment-details.schema';
+import {
   assignVehicleToSubEventAction,
   removeVehicleFromSubEventAction,
 } from '@/actions/vehicle.actions';
@@ -1719,6 +1723,59 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           <CreditCard className="w-3.5 h-3.5" />
                           <span>Record Balance Payment</span>
                         </Button>
+
+                        {(() => {
+                          const studioHasBank = hasPaymentDetails(booking.tenant?.bankDetails);
+                          if (!studioHasBank) {
+                            return (
+                              <Link
+                                href="/settings/payments"
+                                className="flex items-center justify-center gap-1 text-[11px] font-medium text-primary hover:underline pt-1"
+                              >
+                                <Settings className="w-3 h-3" />
+                                <span>Add Studio Bank &amp; UPI details for client reminders</span>
+                              </Link>
+                            );
+                          }
+                          if (balanceDue > 0) {
+                            const studioLabel =
+                              booking.tenant?.tradeName || booking.tenant?.name || 'Studio';
+                            const rawCustomerPhone = (
+                              customer.whatsapp ||
+                              customer.phone ||
+                              ''
+                            ).replace(/\D/g, '');
+                            const normalizedCustPhone =
+                              rawCustomerPhone.length === 10
+                                ? `91${rawCustomerPhone}`
+                                : rawCustomerPhone;
+                            const shareText = encodeURIComponent(
+                              buildPaymentShareWhatsAppText({
+                                studioName: studioLabel,
+                                clientName: customerName,
+                                referenceLabel: `${booking.title} (#${booking.bookingNumber})`,
+                                amountDue: balanceDue,
+                                bankDetails: booking.tenant?.bankDetails,
+                              })
+                            );
+                            return (
+                              <a
+                                href={
+                                  normalizedCustPhone
+                                    ? `https://wa.me/${normalizedCustPhone}?text=${shareText}`
+                                    : `https://wa.me/?text=${shareText}`
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-1.5 w-full h-8 px-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-semibold transition-colors"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                <span>Share Bank / UPI on WhatsApp</span>
+                              </a>
+                            );
+                          }
+                          return null;
+                        })()}
                       </CardContent>
                     </Card>
                   </div>

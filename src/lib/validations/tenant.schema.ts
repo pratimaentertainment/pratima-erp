@@ -1,14 +1,7 @@
 import { z } from 'zod';
+import { paymentDetailsSchema } from './payment-details.schema';
 
-export const bankDetailsSchema = z.object({
-  bankName: z.string().optional().nullable().or(z.literal('')),
-  accountNumber: z.string().optional().nullable().or(z.literal('')),
-  ifscCode: z.string().optional().nullable().or(z.literal('')),
-  accountHolderName: z.string().optional().nullable().or(z.literal('')),
-  accountType: z.string().optional().nullable().or(z.literal('')),
-  upiId: z.string().optional().nullable().or(z.literal('')),
-  qrCodeUrl: z.string().optional().nullable().or(z.literal('')),
-}).optional().nullable();
+export const bankDetailsSchema = paymentDetailsSchema.partial().optional().nullable();
 
 export const storefrontVideoItemSchema = z.object({
   id: z.string(),

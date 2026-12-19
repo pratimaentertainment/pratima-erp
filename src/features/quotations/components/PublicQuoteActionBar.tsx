@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { acceptQuotation, requestQuotationChanges } from '@/actions/quotation-client.actions';
 import { toast } from 'sonner';
+import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
 
 export interface PublicQuoteActionBarProps {
   quotation: {
@@ -606,8 +607,18 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
               </div>
             </div>
 
-            {/* Fallback when banking details are missing */}
-            {!hasBankingDetails && (
+            {/* Structured Studio Payment Card (Dynamic UPI QR + Copy Bank Details) */}
+            {hasBankingDetails && typeof rawBank !== 'string' ? (
+              <StudioPaymentDetailsCard
+                bankDetails={rawBank || (upiId ? { upiId } : null)}
+                studioName={studioName}
+                amount={advanceRequired > 0 ? advanceRequired : undefined}
+                amountLabel="Advance Payable"
+                referenceNote={quoteRef}
+                visibilityContext="quotation"
+                compact
+              />
+            ) : !hasBankingDetails ? (
               <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl text-slate-700 text-xs space-y-1">
                 <div className="flex items-center gap-2 font-bold text-slate-900 text-xs">
                   <Landmark className="w-4 h-4 text-slate-600" />
@@ -617,56 +628,56 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
                   Payment instructions and banking details will be shared directly by the studio team.
                 </p>
               </div>
-            )}
+            ) : (
+              <>
+                {upiId && (
+                  <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <QrCode className="w-4 h-4 text-indigo-600" />
+                        Instant UPI Transfer
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => copyToClipboard(upiId, 'UPI ID')}
+                        className="h-7 text-xs text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-2 gap-1 font-semibold"
+                      >
+                        <Copy className="w-3 h-3" />
+                        Copy UPI
+                      </Button>
+                    </div>
+                    <div className="bg-white border border-slate-200 p-2.5 rounded-lg font-mono font-bold text-slate-900 text-center tracking-wide">
+                      {upiId}
+                    </div>
+                  </div>
+                )}
 
-            {/* UPI Payment Box */}
-            {hasBankingDetails && upiId && (
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                    <QrCode className="w-4 h-4 text-indigo-600" />
-                    Instant UPI Transfer
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => copyToClipboard(upiId, 'UPI ID')}
-                    className="h-7 text-xs text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-2 gap-1 font-semibold"
-                  >
-                    <Copy className="w-3 h-3" />
-                    Copy UPI
-                  </Button>
-                </div>
-                <div className="bg-white border border-slate-200 p-2.5 rounded-lg font-mono font-bold text-slate-900 text-center tracking-wide">
-                  {upiId}
-                </div>
-              </div>
-            )}
-
-            {/* Bank Transfer Details Box */}
-            {hasBankingDetails && bankDetailsText && (
-              <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                    <Landmark className="w-4 h-4 text-slate-600" />
-                    Direct Bank Wire / NEFT
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => copyToClipboard(bankDetailsText, 'Bank details')}
-                    className="h-7 text-xs text-slate-600 hover:text-slate-800 hover:bg-slate-200/50 px-2 gap-1 font-semibold"
-                  >
-                    <Copy className="w-3 h-3" />
-                    Copy Details
-                  </Button>
-                </div>
-                <div className="bg-white border border-slate-200 p-3 rounded-lg font-mono text-slate-700 whitespace-pre-line text-[11px] leading-relaxed">
-                  {bankDetailsText}
-                </div>
-              </div>
+                {bankDetailsText && (
+                  <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <Landmark className="w-4 h-4 text-slate-600" />
+                        Direct Bank Wire / NEFT
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => copyToClipboard(bankDetailsText, 'Bank details')}
+                        className="h-7 text-xs text-slate-600 hover:text-slate-800 hover:bg-slate-200/50 px-2 gap-1 font-semibold"
+                      >
+                        <Copy className="w-3 h-3" />
+                        Copy Details
+                      </Button>
+                    </div>
+                    <div className="bg-white border border-slate-200 p-3 rounded-lg font-mono text-slate-700 whitespace-pre-line text-[11px] leading-relaxed">
+                      {bankDetailsText}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
 
             {/* Post-Payment Instruction */}

@@ -33,6 +33,8 @@ import { ClientVideoDeliverablesView, ClientVideoTask } from '@/components/featu
 import { formatMoney } from '@/lib/currency';
 import { formatDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
+import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
+import { hasPaymentDetails, normalizePaymentDetails } from '@/lib/validations/payment-details.schema';
 
 export interface ClientDashboardData {
   customer: {
@@ -55,6 +57,7 @@ export interface ClientDashboardData {
     slug: string | null;
     website: string | null;
     bio: string | null;
+    bankDetails?: unknown;
   };
   activeBooking: {
     id: string;
@@ -400,6 +403,20 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
                 </div>
               </div>
             </div>
+
+            {financials.pendingDue > 0 &&
+              hasPaymentDetails(tenant.bankDetails) &&
+              normalizePaymentDetails(tenant.bankDetails).showOnClientPortal && (
+                <StudioPaymentDetailsCard
+                  bankDetails={tenant.bankDetails}
+                  studioName={tenant.name}
+                  amount={financials.pendingDue}
+                  amountLabel="Pending Balance"
+                  referenceNote={financials.invoiceNumber || activeBooking?.bookingNumber}
+                  visibilityContext="portal"
+                  compact
+                />
+              )}
           </CardContent>
 
           <CardFooter className="pt-2">
@@ -407,7 +424,10 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
               <CreditCard className="w-3.5 h-3.5 text-muted-foreground" />
               <span>
                 {financials.pendingDue > 0
-                  ? 'Contact studio for UPI / Bank Transfer'
+                  ? hasPaymentDetails(tenant.bankDetails) &&
+                    normalizePaymentDetails(tenant.bankDetails).showOnClientPortal
+                    ? 'Pay via UPI / Bank Transfer above & share screenshot'
+                    : 'Contact studio for UPI / Bank Transfer'
                   : 'All scheduled installments cleared'}
               </span>
             </div>

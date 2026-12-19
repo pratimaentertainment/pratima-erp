@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Building2, Network, Users, FileText, Cloud, Share2, CreditCard, ShieldCheck, Sparkles, Database } from 'lucide-react';
+import { Building2, Network, Users, FileText, Cloud, Share2, CreditCard, ShieldCheck, Sparkles, Database, Landmark } from 'lucide-react';
 import { buildContextAndAuthorize } from '@/lib/application/utils/context';
 
 export default async function SettingsPage() {
@@ -13,6 +13,22 @@ export default async function SettingsPage() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <Link 
+          href="/settings/payments" 
+          className="flex flex-col gap-3 p-6 border rounded-xl hover:border-primary hover:shadow-sm transition-all bg-card text-card-foreground group border-emerald-500/30 ring-1 ring-emerald-500/10"
+        >
+          <div className="p-3 bg-emerald-500/10 w-fit rounded-lg group-hover:bg-emerald-500/20 transition-colors">
+            <Landmark className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
+          </div>
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-semibold">Bank &amp; UPI Details</h2>
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded">Client Receiving</span>
+            </div>
+            <p className="text-sm text-muted-foreground mt-1">Configure your studio bank account, IFSC, UPI ID, and dynamic QR shown on quotations, invoices &amp; portal.</p>
+          </div>
+        </Link>
+
         <Link 
           href="/settings/billing" 
           className="flex flex-col gap-3 p-6 border rounded-xl hover:border-primary hover:shadow-sm transition-all bg-card text-card-foreground group border-primary/40 ring-1 ring-primary/20"

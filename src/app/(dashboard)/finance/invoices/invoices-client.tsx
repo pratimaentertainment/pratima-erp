@@ -34,7 +34,12 @@ import {
   Plus,
   Loader2,
   Check,
+  Printer,
+  Landmark,
+  ArrowRight,
 } from 'lucide-react';
+import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
+import { hasPaymentDetails } from '@/lib/validations/payment-details.schema';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -95,6 +100,10 @@ export function InvoicesClient({
   const [paymentDate, setPaymentDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [isSubmittingPayment, startPaymentTransition] = useTransition();
+  const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<any | null>(null);
+
+  const studioDisplayName = tenantInfo?.tradeName || tenantInfo?.companyLegalName || tenantInfo?.name || 'Studio';
+  const studioHasBankDetails = hasPaymentDetails(tenantInfo?.bankDetails);
 
   // Executive KPI Aggregations
   const summary = useMemo(() => {
@@ -143,7 +152,7 @@ export function InvoicesClient({
 
   // Filter & Sort Invoices
   const filteredInvoices = useMemo(() => {
-    let list = invoices.filter((inv) => {
+    const list = invoices.filter((inv) => {
       // 1. Status Filter
       if (statusFilter !== 'ALL') {
         if (statusFilter === 'UNPAID') {
@@ -352,6 +361,13 @@ export function InvoicesClient({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <Link
+            href="/settings/payments"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border text-xs font-medium hover:bg-muted transition-colors"
+          >
+            <Landmark className="w-3.5 h-3.5 text-primary" />
+            <span>{studioHasBankDetails ? 'Bank & UPI Settings' : 'Add Bank & UPI'}</span>
+          </Link>
           <Button variant="outline" size="sm" onClick={handleExportCSV} className="text-xs">
             <Download className="w-3.5 h-3.5 mr-1" />
             Export CSV
@@ -373,6 +389,24 @@ export function InvoicesClient({
           </Button>
         </div>
       </div>
+
+      {!studioHasBankDetails && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Landmark className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              <strong className="text-foreground">Studio Bank &amp; UPI receiving details not added yet</strong> — configure your account &amp; UPI ID to display scannable QR codes on printable invoices.
+            </span>
+          </div>
+          <Link
+            href="/settings/payments"
+            className="inline-flex items-center gap-1 font-semibold text-primary hover:underline shrink-0"
+          >
+            <span>Add Bank &amp; UPI Details</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      )}
 
       {/* KPI Financial Overview Header */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -619,6 +653,16 @@ export function InvoicesClient({
                                 </Button>
                               )}
 
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                onClick={() => setSelectedInvoiceForPrint(inv)}
+                                className="h-7 px-2 text-[11px]"
+                                title="View / Print Invoice & Payment QR"
+                              >
+                                <Printer className="w-3 h-3" />
+                              </Button>
+
                               {inv.customerId && (
                                 <Link
                                   href={`/customers/${inv.customerId}`}
@@ -801,6 +845,171 @@ export function InvoicesClient({
           router.refresh();
         }}
       />
+
+      {/* Printable Invoice View & Payment QR Dialog */}
+      <Dialog
+        open={Boolean(selectedInvoiceForPrint)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedInvoiceForPrint(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto print:max-w-none print:border-none print:shadow-none">
+          {selectedInvoiceForPrint && (() => {
+            const inv = selectedInvoiceForPrint;
+            const invGrandTotal = Number(inv.grandTotal || 0);
+            const invPaid = Number(inv.paidAmount || 0);
+            const invDue = Number(inv.balanceDue || 0);
+            const invItems = Array.isArray(inv.items) ? inv.items : [];
+
+            return (
+              <div className="space-y-5 text-xs">
+                <DialogHeader className="print:hidden">
+                  <div className="flex items-center justify-between gap-2 pr-6">
+                    <div>
+                      <DialogTitle className="text-base font-bold">
+                        Tax Invoice #{inv.invoiceNumber}
+                      </DialogTitle>
+                      <DialogDescription className="text-xs">
+                        {studioDisplayName} • {inv.customer?.firstName} {inv.customer?.lastName || ''}
+                      </DialogDescription>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        if (typeof window !== 'undefined') window.print();
+                      }}
+                      className="h-8 text-xs gap-1.5"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print / PDF</span>
+                    </Button>
+                  </div>
+                </DialogHeader>
+
+                {/* Printable Invoice Header */}
+                <div className="p-4 rounded-xl border bg-muted/20 flex flex-col sm:flex-row justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-extrabold text-foreground">{studioDisplayName}</h3>
+                    {tenantInfo?.address && <p className="text-muted-foreground">{tenantInfo.address}</p>}
+                    {(tenantInfo?.phone || tenantInfo?.email) && (
+                      <p className="text-muted-foreground">
+                        {[tenantInfo?.phone, tenantInfo?.email].filter(Boolean).join(' • ')}
+                      </p>
+                    )}
+                    {tenantInfo?.gstNumber && (
+                      <p className="font-mono font-semibold text-foreground mt-1">
+                        GSTIN: {tenantInfo.gstNumber}
+                      </p>
+                    )}
+                  </div>
+                  <div className="sm:text-right space-y-0.5">
+                    <div className="font-mono text-sm font-bold text-foreground">
+                      #{inv.invoiceNumber}
+                    </div>
+                    <div className="text-muted-foreground">
+                      Issued: {inv.issueDate ? format(new Date(inv.issueDate), 'dd MMM yyyy') : '—'}
+                    </div>
+                    {inv.dueDate && (
+                      <div className="text-muted-foreground">
+                        Due: {format(new Date(inv.dueDate), 'dd MMM yyyy')}
+                      </div>
+                    )}
+                    <div className="pt-1">{renderStatusBadge(inv.status)}</div>
+                  </div>
+                </div>
+
+                {/* Bill To */}
+                <div className="p-3 rounded-lg border flex flex-wrap justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                      Billed To
+                    </span>
+                    <span className="font-semibold text-foreground">
+                      {inv.customer?.companyName ||
+                        `${inv.customer?.firstName || ''} ${inv.customer?.lastName || ''}`.trim()}
+                    </span>
+                    {inv.customer?.phone && (
+                      <span className="block text-muted-foreground">{inv.customer.phone}</span>
+                    )}
+                  </div>
+                  {inv.customer?.gstin && (
+                    <div className="text-right">
+                      <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                        Customer GSTIN
+                      </span>
+                      <span className="font-mono font-semibold">{inv.customer.gstin}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Line Items */}
+                {invItems.length > 0 && (
+                  <div className="border rounded-lg overflow-hidden">
+                    <table className="w-full text-xs">
+                      <thead className="bg-muted/50 border-b">
+                        <tr>
+                          <th className="py-2 px-3 text-left font-semibold">Description</th>
+                          <th className="py-2 px-3 text-right font-semibold">Qty</th>
+                          <th className="py-2 px-3 text-right font-semibold">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {invItems.map((item: any, idx: number) => (
+                          <tr key={item.id || idx}>
+                            <td className="py-2 px-3">{item.description || item.name || 'Service'}</td>
+                            <td className="py-2 px-3 text-right font-mono">{item.quantity ?? 1}</td>
+                            <td className="py-2 px-3 text-right font-mono font-medium">
+                              {formatMoney(Number(item.totalPrice ?? item.unitPrice ?? 0))}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* Totals */}
+                <div className="p-3.5 rounded-xl border bg-muted/20 space-y-1.5">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Subtotal</span>
+                    <span className="font-mono">{formatMoney(Number(inv.subtotal || 0))}</span>
+                  </div>
+                  {Number(inv.taxAmount || 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">GST Tax</span>
+                      <span className="font-mono">{formatMoney(Number(inv.taxAmount || 0))}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-bold text-sm border-t pt-1.5">
+                    <span>Grand Total</span>
+                    <span className="font-mono">{formatMoney(invGrandTotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-emerald-700 dark:text-emerald-300">
+                    <span>Paid</span>
+                    <span className="font-mono">{formatMoney(invPaid)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-amber-700 dark:text-amber-300 border-t pt-1.5">
+                    <span>Balance Due</span>
+                    <span className="font-mono">{formatMoney(invDue)}</span>
+                  </div>
+                </div>
+
+                {/* Studio Receiving Bank & UPI QR Card */}
+                <StudioPaymentDetailsCard
+                  bankDetails={tenantInfo?.bankDetails}
+                  studioName={studioDisplayName}
+                  amount={invDue > 0 ? invDue : undefined}
+                  amountLabel="Balance Due"
+                  referenceNote={inv.invoiceNumber}
+                  visibilityContext="invoice"
+                  printFriendly
+                />
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

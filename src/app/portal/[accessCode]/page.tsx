@@ -293,6 +293,7 @@ export default async function ClientPortalAccessCodePage({ params }: PageProps) 
       slug: customer.tenant.slug,
       website: customer.tenant.website,
       bio: customer.tenant.bio,
+      bankDetails: customer.tenant.bankDetails || null,
     },
     activeBooking: activeBookingRaw
       ? {

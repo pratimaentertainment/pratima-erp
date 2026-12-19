@@ -28,6 +28,8 @@ import {
   resolveCommitmentTenets,
   type CommitmentTenet,
 } from '@/constants/commitment-tenets.constants';
+import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
+import { normalizePaymentDetails } from '@/lib/validations/payment-details.schema';
 
 export interface PremiumQuotationDocumentProps {
   quotation: any;
@@ -756,7 +758,7 @@ export function PremiumQuotationDocument({
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 mb-8">
           {/* Left Column: Direct Wire & UPI Details */}
           <div className="md:col-span-6 space-y-4">
-            {hasBankingDetails ? (
+            {typeof rawBank === 'string' && rawBank.trim().length > 0 ? (
               <div 
                 className="bg-slate-50/90 border border-slate-200 p-4 rounded-2xl text-xs space-y-2"
                 style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
@@ -782,19 +784,31 @@ export function PremiumQuotationDocument({
                   </div>
                 )}
               </div>
+            ) : hasBankingDetails ? (
+              <StudioPaymentDetailsCard
+                bankDetails={rawBank || (upiId ? { upiId } : null)}
+                studioName={studioName}
+                amount={advanceRequired > 0 ? advanceRequired : undefined}
+                amountLabel="Advance Required"
+                referenceNote={quoteNumber}
+                visibilityContext="quotation"
+                printFriendly
+              />
             ) : (
-              <div 
-                className="bg-slate-50/90 border border-slate-200 p-4 rounded-2xl text-xs space-y-2"
-                style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
-              >
-                <div className="flex items-center gap-2 text-slate-900 font-bold text-xs uppercase tracking-wider pb-1 border-b border-slate-200">
-                  <CreditCard className="w-4 h-4 text-indigo-900" />
-                  <span>Payment Instructions</span>
+              normalizePaymentDetails(rawBank).showOnQuotations && (
+                <div 
+                  className="bg-slate-50/90 border border-slate-200 p-4 rounded-2xl text-xs space-y-2"
+                  style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
+                >
+                  <div className="flex items-center gap-2 text-slate-900 font-bold text-xs uppercase tracking-wider pb-1 border-b border-slate-200">
+                    <CreditCard className="w-4 h-4 text-indigo-900" />
+                    <span>Payment Instructions</span>
+                  </div>
+                  <p className="text-slate-600 text-xs italic">
+                    Payment instructions and banking details will be shared directly by the studio team.
+                  </p>
                 </div>
-                <p className="text-slate-600 text-xs italic">
-                  Payment instructions and banking details will be shared directly by the studio team.
-                </p>
-              </div>
+              )
             )}
 
             {advanceRequired > 0 && (

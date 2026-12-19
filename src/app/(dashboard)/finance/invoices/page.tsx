@@ -65,9 +65,15 @@ async function InvoicesDataLoader({
       select: {
         id: true,
         name: true,
+        tradeName: true,
+        companyLegalName: true,
+        email: true,
+        phone: true,
+        address: true,
         isGstRegistered: true,
         gstNumber: true,
         state: true,
+        bankDetails: true,
       },
     }),
     prisma.invoice.findMany({
