@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Building2, Network, Users, FileText, Cloud, Share2, CreditCard, ShieldCheck, Sparkles } from 'lucide-react';
+import { Building2, Network, Users, FileText, Cloud, Share2, CreditCard, ShieldCheck, Sparkles, Database } from 'lucide-react';
 import { buildContextAndAuthorize } from '@/lib/application/utils/context';
 
 export default async function SettingsPage() {
@@ -53,8 +53,8 @@ export default async function SettingsPage() {
             <Building2 className="w-6 h-6 text-primary" />
           </div>
           <div>
-            <h2 className="text-xl font-semibold">Tenant Profile</h2>
-            <p className="text-sm text-muted-foreground mt-1">Manage global organization details and defaults.</p>
+            <h2 className="text-xl font-semibold">Studio Profile &amp; GMB</h2>
+            <p className="text-sm text-muted-foreground mt-1">Manage studio details, GST defaults, and Google Business Profile sync.</p>
           </div>
         </Link>
 
@@ -147,8 +147,21 @@ export default async function SettingsPage() {
             <Share2 className="w-6 h-6 text-primary" />
           </div>
           <div>
-            <h2 className="text-xl font-semibold">Lead Integrations & Webhooks</h2>
+            <h2 className="text-xl font-semibold">Lead Integrations &amp; Webhooks</h2>
             <p className="text-sm text-muted-foreground mt-1">Connect Facebook Ads, Instagram, Google Ads, Zapier, and custom webhooks.</p>
+          </div>
+        </Link>
+
+        <Link 
+          href="/masters" 
+          className="flex flex-col gap-3 p-6 border rounded-xl hover:border-primary hover:shadow-sm transition-all bg-card text-card-foreground group"
+        >
+          <div className="p-3 bg-primary/10 w-fit rounded-lg group-hover:bg-primary/20 transition-colors">
+            <Database className="w-6 h-6 text-primary" />
+          </div>
+          <div>
+            <h2 className="text-xl font-semibold">Master Data</h2>
+            <p className="text-sm text-muted-foreground mt-1">Configure event categories, lead sources, cities, services, and studio lookup tables.</p>
           </div>
         </Link>
       </div>

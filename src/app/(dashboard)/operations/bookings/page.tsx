@@ -100,7 +100,7 @@ export default async function BookingsRegistryPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1">
-            <Link href="/operations" className="hover:underline">Operations Summary</Link>
+            <Link href="/dashboard" className="hover:underline">Dashboard</Link>
             <span>/</span>
             <span>Bookings &amp; Projects</span>
           </div>

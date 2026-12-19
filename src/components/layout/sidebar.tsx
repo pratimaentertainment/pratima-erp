@@ -8,7 +8,6 @@ import { PlanFeatureKey } from '@/lib/constants/plan-features';
 import {
   LayoutDashboard,
   Users,
-  FolderKanban,
   Settings,
   Building2,
   Package,
@@ -29,7 +28,10 @@ import {
   HardDrive,
   Lock,
   Truck,
-  Store,
+  ChevronDown,
+  ChevronRight,
+  Wrench,
+  Calculator,
 } from 'lucide-react';
 
 interface AuthContext {
@@ -53,9 +55,15 @@ interface NavGroup {
   isAuthorized?: (context: AuthContext) => boolean;
 }
 
-const navGroups: NavGroup[] = [
+const topDashboardItem: NavItem = {
+  name: 'Dashboard',
+  href: '/dashboard',
+  icon: LayoutDashboard,
+};
+
+const dailyNavGroups: NavGroup[] = [
   {
-    title: 'Core Pipeline',
+    title: 'Clients & Sales',
     isAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
       isOwnerOrAdmin ||
       allRoles.some((r) =>
@@ -71,7 +79,6 @@ const navGroups: NavGroup[] = [
         ].includes(r)
       ),
     items: [
-      { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
       {
         name: 'Inquiries',
         href: '/inquiries',
@@ -89,28 +96,20 @@ const navGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
       },
       {
-        name: 'Quotations',
-        href: '/sales/quotations',
-        icon: FileSpreadsheet,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
-      },
-      {
-        name: 'Bookings & Projects',
-        href: '/operations/bookings',
-        icon: CalendarCheck,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
-      },
-      {
         name: 'Follow-ups',
         href: '/operations/follow-ups',
         icon: Clock,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
           isOwnerOrAdmin ||
           allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
+      },
+      {
+        name: 'Quotations',
+        href: '/sales/quotations',
+        icon: FileSpreadsheet,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
       },
       {
         name: 'Customers',
@@ -120,26 +119,10 @@ const navGroups: NavGroup[] = [
           isOwnerOrAdmin ||
           allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
       },
-      {
-        name: 'Packages',
-        href: '/packages',
-        icon: Package,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
-      },
-      {
-        name: 'AI Marketing Hub',
-        href: '/dashboard/marketing',
-        icon: Sparkles,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
-      },
     ],
   },
   {
-    title: 'Production & Delivery',
+    title: 'Projects & Work',
     isAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
       isOwnerOrAdmin ||
       allRoles.some((r) =>
@@ -150,11 +133,20 @@ const navGroups: NavGroup[] = [
           'STUDIO_OWNER',
           'BRANCH_MANAGER',
           'PROJECT_MANAGER',
+          'SALES_MANAGER',
           'EDITOR',
           'DESIGNER',
         ].includes(r)
       ),
     items: [
+      {
+        name: 'Bookings & Projects',
+        href: '/operations/bookings',
+        icon: CalendarCheck,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
+      },
       {
         name: 'Shoot Calendar',
         href: '/operations/calendar',
@@ -183,145 +175,96 @@ const navGroups: NavGroup[] = [
             ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'EDITOR', 'DESIGNER'].includes(r)
           ),
       },
-      {
-        name: 'Equipment & Gear',
-        href: '/operations/inventory',
-        icon: Boxes,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
-      },
-      {
-        name: 'Vehicle Fleet',
-        href: '/operations/vehicles',
-        icon: Car,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
-      },
-      {
-        name: 'Crew & Gear Schedule',
-        href: '/operations/dispatch',
-        icon: Truck,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
-      },
-      {
-        name: 'Raw Data Log',
-        href: '/operations/data-ingestion',
-        icon: HardDrive,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
-      },
-      {
-        name: 'Operations Summary',
-        href: '/operations',
-        icon: FolderKanban,
-      },
     ],
   },
   {
-    title: 'Finance & Accounts',
+    title: 'Finance',
     isAuthorized: ({ isFinanceAuthorized }) => isFinanceAuthorized,
     items: [
-      { name: 'Invoices & Receivables', href: '/finance/invoices', icon: Receipt },
-      { name: 'Vouchers & Daybook', href: '/finance/vouchers', icon: FileText },
-      { name: 'Crew Payouts & TDS', href: '/finance/payouts', icon: Banknote },
-      { name: 'Chart of Accounts', href: '/finance/ledgers', icon: Landmark },
-      {
-        name: 'CA Financial Reports',
-        href: '/finance/reports',
-        icon: FileSpreadsheet,
-      },
+      { name: 'Invoices & Payments', href: '/finance/invoices', icon: Receipt },
+      { name: 'Crew Payouts', href: '/finance/payouts', icon: Banknote },
     ],
   },
+];
+
+const moreToolsItems: NavItem[] = [
   {
-    title: 'Enterprise & Network',
-    isAuthorized: ({ isFranchisor }) => isFranchisor,
-    items: [
-      {
-        name: 'Franchise Network',
-        href: '/franchise',
-        icon: Network,
-        requiredFeature: 'FRANCHISE_NETWORK',
-      },
-    ],
+    name: 'Packages',
+    href: '/packages',
+    icon: Package,
+    isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+      isOwnerOrAdmin ||
+      allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
   },
   {
-    title: 'Team & Administration',
-    isAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+    name: 'AI Marketing Hub',
+    href: '/dashboard/marketing',
+    icon: Sparkles,
+    isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+      isOwnerOrAdmin ||
+      allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
+  },
+  {
+    name: 'Equipment & Gear',
+    href: '/operations/inventory',
+    icon: Boxes,
+    isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+      isOwnerOrAdmin ||
+      allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
+  },
+  {
+    name: 'Vehicle Fleet',
+    href: '/operations/vehicles',
+    icon: Car,
+    isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+      isOwnerOrAdmin ||
+      allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
+  },
+  {
+    name: 'HR & Payroll',
+    href: '/hr',
+    icon: BadgeIndianRupee,
+    isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
       isOwnerOrAdmin ||
       allRoles.some((r) =>
-        ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER', 'BRANCH_MANAGER'].includes(r)
+        ['SUPER_ADMIN', 'TENANT_OWNER', 'ADMIN', 'STUDIO_OWNER', 'BRANCH_MANAGER'].includes(r)
       ),
-    items: [
-      {
-        name: 'HR & Payroll',
-        href: '/hr',
-        icon: BadgeIndianRupee,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) =>
-            ['SUPER_ADMIN', 'TENANT_OWNER', 'ADMIN', 'STUDIO_OWNER', 'BRANCH_MANAGER'].includes(r)
-          ),
-      },
-      {
-        name: 'Team & Staff Roster',
-        href: '/settings/team',
-        icon: Users,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
-      },
-      {
-        name: 'Storefront',
-        href: '/settings/storefront',
-        icon: Store,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
-      },
-      {
-        name: 'Studio Profile & GMB',
-        href: '/settings/tenant',
-        icon: Building2,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
-      },
-      {
-        name: 'Cloud Storage (BYOS)',
-        href: '/settings/storage',
-        icon: HardDrive,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
-      },
-      {
-        name: 'Master Data',
-        href: '/masters',
-        icon: Settings,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
-      },
-      {
-        name: 'Settings',
-        href: '/settings',
-        icon: Settings,
-        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
-          isOwnerOrAdmin ||
-          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
-      },
-    ],
   },
+  {
+    name: 'Crew & Gear Schedule',
+    href: '/operations/dispatch',
+    icon: Truck,
+    isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+      isOwnerOrAdmin ||
+      allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
+  },
+  {
+    name: 'Raw Data Log',
+    href: '/operations/data-ingestion',
+    icon: HardDrive,
+    isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+      isOwnerOrAdmin ||
+      allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
+  },
+  {
+    name: 'Franchise Network',
+    href: '/franchise',
+    icon: Network,
+    requiredFeature: 'FRANCHISE_NETWORK',
+    isItemAuthorized: ({ isFranchisor }) => isFranchisor,
+  },
+];
+
+const accountingItems: NavItem[] = [
+  { name: 'Vouchers & Daybook', href: '/finance/vouchers', icon: FileText },
+  { name: 'Chart of Accounts', href: '/finance/ledgers', icon: Landmark },
+  { name: 'CA Financial Reports', href: '/finance/reports', icon: FileSpreadsheet },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
   const appContext = useOptionalAppContext();
+  const [openAccordions, setOpenAccordions] = React.useState<Record<string, boolean>>({});
 
   const isOwnerOrAdmin = Boolean(appContext?.isOwnerOrAdmin);
   const currentUser = appContext?.currentUser;
@@ -343,10 +286,20 @@ export function Sidebar() {
       ].includes(r)
     );
 
+  const isAccountantRole = allRoles.some((r) =>
+    ['ACCOUNTANT', 'FINANCE', 'FINANCE_MANAGER'].includes(r)
+  );
+
   const isFranchisor = Boolean(
     appContext?.currentTenant?.isFranchisor ||
     allRoles.includes('SUPER_ADMIN')
   );
+
+  const isSettingsAuthorized =
+    isOwnerOrAdmin ||
+    allRoles.some((r) =>
+      ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)
+    );
 
   const authContext: AuthContext = { isOwnerOrAdmin, allRoles, isFinanceAuthorized, isFranchisor };
 
@@ -359,7 +312,21 @@ export function Sidebar() {
     return !tenantFeatures.includes(requiredFeature);
   };
 
-  const visibleGroups = navGroups
+  const isPathMatch = (href: string) =>
+    pathname === href || (href !== '/' && pathname.startsWith(`${href}/`));
+
+  const filterAuthorizedItems = (items: NavItem[]) =>
+    items.filter((item) => {
+      if (!item.isItemAuthorized) return true;
+      // Preserve explicit franchisor gate even for owners
+      if (item.href === '/franchise') {
+        return item.isItemAuthorized(authContext);
+      }
+      if (isOwnerOrAdmin || isSuperAdmin) return true;
+      return item.isItemAuthorized(authContext);
+    });
+
+  const visibleDailyGroups = dailyNavGroups
     .filter((group) => {
       if (!group.isAuthorized) return true;
       if (!currentUser && !isOwnerOrAdmin) return false;
@@ -367,76 +334,162 @@ export function Sidebar() {
     })
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => {
-        if (!item.isItemAuthorized) return true;
-        if (isOwnerOrAdmin || isSuperAdmin) return true;
-        return item.isItemAuthorized(authContext);
-      }),
+      items: filterAuthorizedItems(group.items),
     }))
     .filter((group) => group.items.length > 0);
 
+  const visibleMoreTools = filterAuthorizedItems(moreToolsItems);
+  const visibleAccounting = isFinanceAuthorized ? accountingItems : [];
+
+  const isPathInMoreTools = visibleMoreTools.some((item) => isPathMatch(item.href));
+  const isPathInAccounting = visibleAccounting.some((item) => isPathMatch(item.href));
+
+  const isMoreToolsOpen = openAccordions.moreTools ?? isPathInMoreTools;
+  const isAccountingOpen = openAccordions.accounting ?? (isPathInAccounting || isAccountantRole);
+
+  const isSettingsActive =
+    pathname === '/settings' ||
+    pathname.startsWith('/settings/') ||
+    pathname === '/masters' ||
+    pathname.startsWith('/masters/');
+
+  const renderNavItem = (item: NavItem, activeOverride?: boolean) => {
+    const isActive = activeOverride ?? isPathMatch(item.href);
+    const isLocked = isFeatureLocked(item.requiredFeature);
+
+    return (
+      <li key={item.name}>
+        <Link
+          href={item.href}
+          className={`flex items-center justify-between px-3 py-2 rounded-lg transition-colors ${
+            isActive
+              ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+              : 'text-sidebar-foreground/85 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground font-medium'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <item.icon className="h-4 w-4 opacity-80 shrink-0" />
+            <span className="text-sm truncate">{item.name}</span>
+          </div>
+          {isLocked && (
+            <span
+              title="Premium feature (Upgrade required)"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 shrink-0 ml-1"
+            >
+              <Lock className="h-2.5 w-2.5" />
+              <span>PRO</span>
+            </span>
+          )}
+        </Link>
+      </li>
+    );
+  };
+
   return (
     <aside className="w-64 bg-sidebar text-sidebar-foreground flex flex-col h-screen border-r border-sidebar-border print:hidden">
-      <div className="h-14 flex items-center px-6 border-b border-sidebar-border">
+      <div className="h-14 flex items-center px-6 border-b border-sidebar-border shrink-0">
         <div className="flex flex-col">
           <h1 className="text-lg font-black tracking-tight text-sidebar-primary leading-none">FRAMIQ</h1>
-          <span className="text-[9px] text-sidebar-foreground/60 font-medium tracking-tight mt-0.5">by Pratima Tech</span>
+          <span className="text-[10px] text-sidebar-foreground/60 font-medium tracking-tight mt-0.5">by Pratima Tech</span>
         </div>
       </div>
-      <nav className="flex-1 py-3 overflow-y-auto space-y-4">
-        {visibleGroups.map((group) => (
-          <div key={group.title} className="px-3">
-            <div className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-sidebar-foreground/50">
+
+      <nav className="flex-1 py-4 px-3 overflow-y-auto space-y-5">
+        {/* Top Standalone Daily Entry: Dashboard */}
+        <ul className="space-y-1">{renderNavItem(topDashboardItem)}</ul>
+
+        {/* Always-Visible Daily Groups (Clients & Sales, Projects & Work, Finance) */}
+        {visibleDailyGroups.map((group) => (
+          <div key={group.title}>
+            <div className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-sidebar-foreground/55">
               {group.title}
             </div>
-            <ul className="space-y-0.5">
-              {group.items.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  (item.href !== '/' &&
-                    item.href !== '/operations' &&
-                    item.href !== '/settings' &&
-                    pathname.startsWith(`${item.href}/`)) ||
-                  (item.href === '/settings' &&
-                    pathname.startsWith('/settings/') &&
-                    !pathname.startsWith('/settings/storefront') &&
-                    !pathname.startsWith('/settings/tenant') &&
-                    !pathname.startsWith('/settings/storage') &&
-                    !pathname.startsWith('/settings/team'));
-                const isLocked = isFeatureLocked(item.requiredFeature);
-
-                return (
-                  <li key={item.name}>
-                    <Link
-                      href={item.href}
-                      className={`flex items-center justify-between px-3 py-2 rounded-md transition-colors ${
-                        isActive
-                          ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
-                          : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <item.icon className="h-4 w-4 opacity-80 shrink-0" />
-                        <span className="text-sm truncate">{item.name}</span>
-                      </div>
-                      {isLocked && (
-                        <span
-                          title="Premium feature (Upgrade required)"
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 shrink-0 ml-1"
-                        >
-                          <Lock className="h-2.5 w-2.5" />
-                          <span>PRO</span>
-                        </span>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
+            <ul className="space-y-1">
+              {group.items.map((item) => renderNavItem(item))}
             </ul>
           </div>
         ))}
+
+        {/* Collapsed Accordion 1: More Tools */}
+        {visibleMoreTools.length > 0 && (
+          <div className="pt-1 border-t border-sidebar-border/60">
+            <button
+              type="button"
+              aria-expanded={isMoreToolsOpen}
+              onClick={() =>
+                setOpenAccordions((prev) => ({
+                  ...prev,
+                  moreTools: !(prev.moreTools ?? isPathInMoreTools),
+                }))
+              }
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors"
+            >
+              <span className="flex items-center gap-3">
+                <Wrench className="h-4 w-4 opacity-75 shrink-0" />
+                <span>More Tools</span>
+              </span>
+              {isMoreToolsOpen ? (
+                <ChevronDown className="h-4 w-4 opacity-60 shrink-0" />
+              ) : (
+                <ChevronRight className="h-4 w-4 opacity-60 shrink-0" />
+              )}
+            </button>
+
+            {isMoreToolsOpen && (
+              <ul className="mt-1 space-y-1 pl-2">
+                {visibleMoreTools.map((item) => renderNavItem(item))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {/* Collapsed Accordion 2: Accounting (CA) */}
+        {visibleAccounting.length > 0 && (
+          <div>
+            <button
+              type="button"
+              aria-expanded={isAccountingOpen}
+              onClick={() =>
+                setOpenAccordions((prev) => ({
+                  ...prev,
+                  accounting: !(prev.accounting ?? (isPathInAccounting || isAccountantRole)),
+                }))
+              }
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors"
+            >
+              <span className="flex items-center gap-3">
+                <Calculator className="h-4 w-4 opacity-75 shrink-0" />
+                <span>Accounting (CA)</span>
+              </span>
+              {isAccountingOpen ? (
+                <ChevronDown className="h-4 w-4 opacity-60 shrink-0" />
+              ) : (
+                <ChevronRight className="h-4 w-4 opacity-60 shrink-0" />
+              )}
+            </button>
+
+            {isAccountingOpen && (
+              <ul className="mt-1 space-y-1 pl-2">
+                {visibleAccounting.map((item) => renderNavItem(item))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {/* Single Bottom Link: Settings (Consolidates Storefront, GMB, BYOS, Team & Master Data) */}
+        {isSettingsAuthorized && (
+          <div className="pt-2 border-t border-sidebar-border/60">
+            <ul className="space-y-1">
+              {renderNavItem(
+                { name: 'Settings', href: '/settings', icon: Settings },
+                isSettingsActive
+              )}
+            </ul>
+          </div>
+        )}
       </nav>
-      <div className="p-4 border-t border-sidebar-border text-center">
+
+      <div className="p-4 border-t border-sidebar-border text-center shrink-0">
         <div className="text-[11px] text-sidebar-foreground/50 font-medium">FRAMIQ by Pratima Entertainment &amp; Technology</div>
       </div>
     </aside>
