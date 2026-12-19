@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { getOperationsMetricsAction } from '@/actions/operations.actions';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
-import { FolderKanban, Camera, CheckSquare, Truck, HardDrive, Calendar, Plus } from 'lucide-react';
+import { FolderKanban, Camera, CheckSquare, Truck, HardDrive, Calendar, ArrowRight } from 'lucide-react';
 
 export default async function OperationsDashboard() {
   const metricsRes = await getOperationsMetricsAction();
@@ -13,9 +13,9 @@ export default async function OperationsDashboard() {
     <div className="flex-1 space-y-6 p-8 pt-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Operations &amp; Production Hub</h2>
+          <h2 className="text-3xl font-bold tracking-tight">Operations Summary</h2>
           <p className="text-muted-foreground text-sm mt-1">
-            Manage confirmed bookings &amp; projects, shoot calendars, crew dispatch, and raw media backups.
+            Cross-studio snapshot and quick shortcuts. To run any shoot end-to-end, open <strong>Bookings &amp; Projects</strong>.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -23,11 +23,11 @@ export default async function OperationsDashboard() {
             href="/operations/bookings"
             className={buttonVariants({
               variant: 'default',
-              className: 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs gap-1.5 font-medium',
+              className: 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs gap-1.5 font-medium',
             })}
           >
-            <Plus className="w-4 h-4" />
-            <span>+ Direct Booking</span>
+            <span>Open Bookings &amp; Projects</span>
+            <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       </div>

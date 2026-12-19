@@ -1317,7 +1317,7 @@ export function DashboardClient({
               href="/operations/bookings"
               className={buttonVariants({ variant: 'ghost', size: 'sm' })}
             >
-              All Bookings
+              Bookings &amp; Projects
             </Link>
             <Link
               href="/operations/calendar"

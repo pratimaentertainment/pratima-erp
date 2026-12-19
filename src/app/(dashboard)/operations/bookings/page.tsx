@@ -100,15 +100,15 @@ export default async function BookingsRegistryPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1">
-            <Link href="/operations" className="hover:underline">Operations</Link>
+            <Link href="/operations" className="hover:underline">Operations Summary</Link>
             <span>/</span>
-            <span>Bookings</span>
+            <span>Bookings &amp; Projects</span>
           </div>
           <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Event Bookings Registry
+            Bookings &amp; Projects
           </h2>
           <p className="text-muted-foreground text-sm mt-0.5">
-            Confirmed client shoots, multi-day functions, and operational delivery vouchers
+            Open any booking via <strong>Manage Project</strong> to handle crew, call sheets, raw backup, client photo selection, editing, payments, and delivery from one place
             {context.isAllBranches ? ' (Consolidated across all branches)' : ` for ${context.activeBranch?.name || 'Active Branch'}`}.
           </p>
         </div>

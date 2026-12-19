@@ -866,16 +866,19 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       <div className="bg-card border-b -mx-6 -mt-6 p-6 shadow-2xs">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => router.push('/operations/bookings')}
-                className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                title="Back to Bookings Registry"
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Link
+                href="/operations/bookings"
+                className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
               >
-                <ArrowLeft className="w-4 h-4" />
-              </Button>
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Bookings &amp; Projects</span>
+              </Link>
+              <span>•</span>
+              <span className="font-semibold text-foreground/80">Project Workspace</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-mono font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
                 #{booking.bookingNumber}
               </span>
@@ -900,7 +903,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pl-10">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5 font-medium text-foreground">
                 <User className="w-3.5 h-3.5 text-primary" />
                 {customerName} {customer.phone ? `(${customer.phone})` : ''}

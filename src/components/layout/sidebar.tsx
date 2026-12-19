@@ -13,6 +13,7 @@ import {
   Building2,
   Package,
   FileText,
+  Calendar,
   CalendarCheck,
   Film,
   Landmark,
@@ -27,6 +28,8 @@ import {
   Network,
   HardDrive,
   Lock,
+  Truck,
+  Store,
 } from 'lucide-react';
 
 interface AuthContext {
@@ -94,7 +97,7 @@ const navGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
       },
       {
-        name: 'Bookings',
+        name: 'Bookings & Projects',
         href: '/operations/bookings',
         icon: CalendarCheck,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -118,6 +121,14 @@ const navGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
       },
       {
+        name: 'Packages',
+        href: '/packages',
+        icon: Package,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
+      },
+      {
         name: 'AI Marketing Hub',
         href: '/dashboard/marketing',
         icon: Sparkles,
@@ -128,7 +139,7 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: 'Studio Operations',
+    title: 'Production & Delivery',
     isAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
       isOwnerOrAdmin ||
       allRoles.some((r) =>
@@ -144,7 +155,14 @@ const navGroups: NavGroup[] = [
         ].includes(r)
       ),
     items: [
-      { name: 'Operations', href: '/operations', icon: FolderKanban },
+      {
+        name: 'Shoot Calendar',
+        href: '/operations/calendar',
+        icon: Calendar,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
+      },
       {
         name: 'Photo Proofing',
         href: '/operations/selections',
@@ -156,17 +174,17 @@ const navGroups: NavGroup[] = [
           ),
       },
       {
-        name: 'HR & Payroll',
-        href: '/hr',
-        icon: BadgeIndianRupee,
+        name: 'Post-Production',
+        href: '/operations/post-production',
+        icon: Film,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
           isOwnerOrAdmin ||
           allRoles.some((r) =>
-            ['SUPER_ADMIN', 'TENANT_OWNER', 'ADMIN', 'STUDIO_OWNER', 'BRANCH_MANAGER'].includes(r)
+            ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'EDITOR', 'DESIGNER'].includes(r)
           ),
       },
       {
-        name: 'Warehouse & Equipment',
+        name: 'Equipment & Gear',
         href: '/operations/inventory',
         icon: Boxes,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -182,22 +200,25 @@ const navGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
       },
       {
-        name: 'Post-Production',
-        href: '/operations/post-production',
-        icon: Film,
+        name: 'Crew & Gear Schedule',
+        href: '/operations/dispatch',
+        icon: Truck,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
           isOwnerOrAdmin ||
-          allRoles.some((r) =>
-            ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'EDITOR', 'DESIGNER'].includes(r)
-          ),
+          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
       },
       {
-        name: 'Packages',
-        href: '/packages',
-        icon: Package,
+        name: 'Raw Data Log',
+        href: '/operations/data-ingestion',
+        icon: HardDrive,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
           isOwnerOrAdmin ||
-          allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
+          allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
+      },
+      {
+        name: 'Operations Summary',
+        href: '/operations',
+        icon: FolderKanban,
       },
     ],
   },
@@ -229,23 +250,71 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: 'Administration',
+    title: 'Team & Administration',
     isAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
       isOwnerOrAdmin ||
-      allRoles.includes('ADMIN') ||
-      allRoles.includes('SUPER_ADMIN') ||
-      allRoles.includes('TENANT_OWNER') ||
-      allRoles.includes('STUDIO_OWNER'),
+      allRoles.some((r) =>
+        ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER', 'BRANCH_MANAGER'].includes(r)
+      ),
     items: [
-      { name: 'Master Data', href: '/masters', icon: Settings },
-      { name: 'Storefront', href: '/settings/storefront', icon: Sparkles },
+      {
+        name: 'HR & Payroll',
+        href: '/hr',
+        icon: BadgeIndianRupee,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) =>
+            ['SUPER_ADMIN', 'TENANT_OWNER', 'ADMIN', 'STUDIO_OWNER', 'BRANCH_MANAGER'].includes(r)
+          ),
+      },
+      {
+        name: 'Team & Staff Roster',
+        href: '/settings/team',
+        icon: Users,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
+      },
+      {
+        name: 'Storefront',
+        href: '/settings/storefront',
+        icon: Store,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
+      },
+      {
+        name: 'Studio Profile & GMB',
+        href: '/settings/tenant',
+        icon: Building2,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
+      },
       {
         name: 'Cloud Storage (BYOS)',
         href: '/settings/storage',
         icon: HardDrive,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
       },
-      { name: 'Team & Staff Roster', href: '/settings/team', icon: Users },
-      { name: 'Settings', href: '/settings', icon: Settings },
+      {
+        name: 'Master Data',
+        href: '/masters',
+        icon: Settings,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
+      },
+      {
+        name: 'Settings',
+        href: '/settings',
+        icon: Settings,
+        isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
+          isOwnerOrAdmin ||
+          allRoles.some((r) => ['ADMIN', 'SUPER_ADMIN', 'TENANT_OWNER', 'STUDIO_OWNER'].includes(r)),
+      },
     ],
   },
 ];
@@ -326,11 +395,14 @@ export function Sidebar() {
                   pathname === item.href ||
                   (item.href !== '/' &&
                     item.href !== '/operations' &&
+                    item.href !== '/settings' &&
                     pathname.startsWith(`${item.href}/`)) ||
-                  (item.href === '/operations' &&
-                    (pathname === '/operations' ||
-                      pathname === '/operations/calendar' ||
-                      pathname === '/operations/dispatch'));
+                  (item.href === '/settings' &&
+                    pathname.startsWith('/settings/') &&
+                    !pathname.startsWith('/settings/storefront') &&
+                    !pathname.startsWith('/settings/tenant') &&
+                    !pathname.startsWith('/settings/storage') &&
+                    !pathname.startsWith('/settings/team'));
                 const isLocked = isFeatureLocked(item.requiredFeature);
 
                 return (
