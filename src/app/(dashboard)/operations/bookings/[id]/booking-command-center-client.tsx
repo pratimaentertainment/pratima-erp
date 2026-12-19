@@ -47,6 +47,10 @@ import {
   Check,
   Play,
   CreditCard,
+  UserPlus,
+  FolderUp,
+  Settings,
+  Cloud,
 } from 'lucide-react';
 import { RecordBookingPaymentModal } from '@/features/operations/components/RecordBookingPaymentModal';
 import { Button } from '@/components/ui/button';
@@ -57,13 +61,20 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import {
-  assignCrewToSubEvent,
-  removeCrewFromSubEvent,
   assignGearToSubEvent,
   removeGearFromSubEvent,
   markSubEventShootCompletedAction,
   updateBookingMilestoneAction,
 } from '@/actions/dispatch.actions';
+import {
+  assignCrewToSubEventAction,
+  unassignCrewFromSubEventAction,
+  createProjectFreelancerAction,
+  generateAndDispatchCallSheetAction,
+} from '@/actions/shoot-logistics.actions';
+import { recordBookingRawBackupAndUnlockPayoutsAction } from '@/actions/data-ingestion.actions';
+import { createSelectionBoardAction } from '@/actions/selection.actions';
+import { ByosFolderUploader } from '@/components/gallery/byos-folder-uploader';
 import {
   assignVehicleToSubEventAction,
   removeVehicleFromSubEventAction,
@@ -88,6 +99,15 @@ export interface AvailableCrewMember {
   phone: string | null;
   designation: string | null;
   employmentType: string | null;
+}
+
+export interface AvailableFreelancerItem {
+  id: string;
+  name: string;
+  phone: string;
+  whatsapp?: string | null;
+  specialty: string;
+  defaultDayRate?: number | string | null;
 }
 
 export interface AvailableEquipmentItem {
@@ -117,8 +137,13 @@ export interface BookingCommandCenterClientProps {
   initialData: {
     booking: any;
     availableCrew: AvailableCrewMember[];
+    availableFreelancers?: AvailableFreelancerItem[];
     availableGear: AvailableEquipmentItem[];
     availableVehicles?: AvailableVehicleItem[];
+    byosConfig?: {
+      isConfigured: boolean;
+      provider: string | null;
+    };
     financialSummary?: {
       billedRevenue: number;
       collectedRevenue: number;
@@ -145,7 +170,15 @@ const CREW_ROLES = [
 
 export function BookingCommandCenterClient({ initialData }: BookingCommandCenterClientProps) {
   const router = useRouter();
-  const { booking, availableCrew, availableGear, availableVehicles = [], financialSummary } = initialData;
+  const {
+    booking,
+    availableCrew,
+    availableFreelancers = [],
+    availableGear,
+    availableVehicles = [],
+    byosConfig = { isConfigured: false, provider: null },
+    financialSummary,
+  } = initialData;
 
   const subEvents = booking.subEvents || [];
   const [activeTab, setActiveTab] = React.useState<string>('crew');
@@ -154,20 +187,55 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   );
   const [isUpdatingMilestone, setIsUpdatingMilestone] = React.useState<boolean>(false);
   const [rawDataNotesInput, setRawDataNotesInput] = React.useState<string>(booking.rawDataNotes || '');
+  const latestIngestionJob = booking.dataIngestionJobs?.[0] || null;
+  const [primaryStoragePath, setPrimaryStoragePath] = React.useState<string>(
+    latestIngestionJob?.primaryStoragePath || booking.rawDataNotes || ''
+  );
+  const [backupStoragePath, setBackupStoragePath] = React.useState<string>(
+    latestIngestionJob?.backupStoragePath || ''
+  );
+  const [totalSizeGb, setTotalSizeGb] = React.useState<string>(
+    latestIngestionJob?.totalSizeGb !== undefined && latestIngestionJob?.totalSizeGb !== null
+      ? String(latestIngestionJob.totalSizeGb)
+      : ''
+  );
+  const [isVerifyingRawBackup, setIsVerifyingRawBackup] = React.useState<boolean>(false);
   const [approvalNotesInput, setApprovalNotesInput] = React.useState<string>(booking.approvalNotes || '');
   const [handoverMedium, setHandoverMedium] = React.useState<string>('Master Pen Drive (64GB) + Cloud Drive');
   const [handoverNotes, setHandoverNotes] = React.useState<string>(booking.deliverableNotes || '');
+  const [isCreatingBoard, setIsCreatingBoard] = React.useState<boolean>(false);
 
   // Active SubEvent for workbench
   const activeSubEvent = subEvents.find((s: any) => s.id === selectedSubEventId) || subEvents[0] || null;
 
-  // Crew Assignment Form State per subEvent
+  // Crew Assignment Form State per subEvent (In-House Staff + Project Freelancers)
+  const [crewMemberType, setCrewMemberType] = React.useState<'IN_HOUSE' | 'FREELANCE'>('IN_HOUSE');
   const [selectedCrewId, setSelectedCrewId] = React.useState<string>('');
+  const [selectedFreelancerId, setSelectedFreelancerId] = React.useState<string>('');
+  const [addedFreelancers, setAddedFreelancers] = React.useState<AvailableFreelancerItem[]>([]);
+  const mergedFreelancers = React.useMemo(() => {
+    const map = new Map<string, AvailableFreelancerItem>();
+    for (const f of addedFreelancers) map.set(f.id, f);
+    for (const f of availableFreelancers) map.set(f.id, f);
+    return Array.from(map.values());
+  }, [addedFreelancers, availableFreelancers]);
+
   const [selectedRole, setSelectedRole] = React.useState<string>('LEAD_PHOTOGRAPHER');
   const [payoutAmount, setPayoutAmount] = React.useState<string>('');
   const [crewNotes, setCrewNotes] = React.useState<string>('');
+  const [expectedGearList, setExpectedGearList] = React.useState<string>('');
   const [isAssigningCrew, setIsAssigningCrew] = React.useState<boolean>(false);
   const [deletingCrewId, setDeletingCrewId] = React.useState<string | null>(null);
+  const [isDispatchingCallSheet, setIsDispatchingCallSheet] = React.useState<boolean>(false);
+
+  // Inline + Add Project Freelancer Modal State
+  const [showAddFreelancerModal, setShowAddFreelancerModal] = React.useState<boolean>(false);
+  const [newFreeName, setNewFreeName] = React.useState<string>('');
+  const [newFreePhone, setNewFreePhone] = React.useState<string>('');
+  const [newFreeWhatsapp, setNewFreeWhatsapp] = React.useState<string>('');
+  const [newFreeSpecialty, setNewFreeSpecialty] = React.useState<string>('Candid Photographer');
+  const [newFreeDayRate, setNewFreeDayRate] = React.useState<string>('');
+  const [isCreatingFreelancer, setIsCreatingFreelancer] = React.useState<boolean>(false);
 
   // Gear Allocation Form State per subEvent
   const [selectedGearId, setSelectedGearId] = React.useState<string>('');
@@ -281,28 +349,40 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
   };
 
-  // Crew Allocation Handlers
+  // Crew Allocation Handlers (supports both In-House Staff & External Project Freelancers)
   const handleAssignCrew = async (subEventId: string) => {
-    if (!selectedCrewId) {
-      toast.error('Please select a crew member.');
+    const effectiveUserId = crewMemberType === 'IN_HOUSE' ? selectedCrewId : null;
+    const effectiveFreelancerId = crewMemberType === 'FREELANCE' ? selectedFreelancerId : null;
+
+    if (!effectiveUserId && !effectiveFreelancerId) {
+      toast.error(
+        crewMemberType === 'FREELANCE'
+          ? 'Please select a project freelancer.'
+          : 'Please select an in-house staff member.'
+      );
       return;
     }
 
     setIsAssigningCrew(true);
     try {
-      const res = await assignCrewToSubEvent(
+      const res = await assignCrewToSubEventAction({
+        bookingId: booking.id,
         subEventId,
-        selectedCrewId,
-        selectedRole,
-        payoutAmount ? parseFloat(payoutAmount) : null,
-        crewNotes ? crewNotes.trim() : null
-      );
+        userId: effectiveUserId,
+        freelancerId: effectiveFreelancerId,
+        role: selectedRole,
+        payoutAmount: payoutAmount ? parseFloat(payoutAmount) : null,
+        notes: crewNotes ? crewNotes.trim() : null,
+        expectedGearList: expectedGearList.trim() || null,
+      });
 
       if (res.success) {
-        toast.success(res.message || 'Crew member assigned successfully.');
+        toast.success('Crew member assigned successfully.');
         setSelectedCrewId('');
+        setSelectedFreelancerId('');
         setPayoutAmount('');
         setCrewNotes('');
+        setExpectedGearList('');
         router.refresh();
       } else {
         toast.error(res.error || 'Failed to assign crew.');
@@ -314,12 +394,56 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
   };
 
+  const handleCreateProjectFreelancer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFreeName.trim() || !newFreePhone.trim() || !newFreeSpecialty.trim()) {
+      toast.error('Freelancer name, mobile number, and specialty are required.');
+      return;
+    }
+
+    setIsCreatingFreelancer(true);
+    try {
+      const res = await createProjectFreelancerAction({
+        name: newFreeName.trim(),
+        phone: newFreePhone.trim(),
+        whatsapp: newFreeWhatsapp.trim() || newFreePhone.trim(),
+        specialty: newFreeSpecialty.trim(),
+        defaultDayRate: newFreeDayRate ? Number(newFreeDayRate) : null,
+      });
+
+      if (!res.success || !res.data) {
+        toast.error(res.error || 'Failed to create project freelancer.');
+        return;
+      }
+
+      const created: AvailableFreelancerItem = res.data;
+      toast.success(`Project Freelancer "${created.name}" added!`);
+      setAddedFreelancers((prev) => [created, ...prev]);
+      setCrewMemberType('FREELANCE');
+      setSelectedFreelancerId(created.id);
+      setSelectedCrewId('');
+      if (created.defaultDayRate) {
+        setPayoutAmount(String(created.defaultDayRate));
+      }
+      setShowAddFreelancerModal(false);
+      setNewFreeName('');
+      setNewFreePhone('');
+      setNewFreeWhatsapp('');
+      setNewFreeDayRate('');
+      router.refresh();
+    } catch (err: any) {
+      toast.error(err?.message || 'Error creating freelancer.');
+    } finally {
+      setIsCreatingFreelancer(false);
+    }
+  };
+
   const handleRemoveCrew = async (assignmentId: string) => {
     setDeletingCrewId(assignmentId);
     try {
-      const res = await removeCrewFromSubEvent(assignmentId);
+      const res = await unassignCrewFromSubEventAction(assignmentId);
       if (res.success) {
-        toast.success(res.message);
+        toast.success(res.message || 'Crew member unassigned.');
         router.refresh();
       } else {
         toast.error(res.error || 'Failed to remove assignment.');
@@ -328,6 +452,64 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       toast.error(err.message || 'Error removing crew member.');
     } finally {
       setDeletingCrewId(null);
+    }
+  };
+
+  const handleVerifyRawBackup = async () => {
+    if (!primaryStoragePath.trim()) {
+      toast.error('Please enter the Primary SSD / NAS or Cloud Drive path.');
+      return;
+    }
+
+    setIsVerifyingRawBackup(true);
+    try {
+      const res = await recordBookingRawBackupAndUnlockPayoutsAction({
+        bookingId: booking.id,
+        primaryStoragePath: primaryStoragePath.trim(),
+        backupStoragePath: backupStoragePath.trim() || null,
+        totalSizeGb: totalSizeGb ? Number(totalSizeGb) : null,
+        notes: rawDataNotesInput.trim() || null,
+      });
+
+      if (res.success) {
+        toast.success(res.message || 'Raw backup verified and crew payouts unlocked!');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to verify raw backup.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Error verifying raw backup.');
+    } finally {
+      setIsVerifyingRawBackup(false);
+    }
+  };
+
+  const handleCreateSelectionBoard = async () => {
+    if (!booking.customerId) {
+      toast.error('Booking must be linked to a customer to create a proofing board.');
+      return;
+    }
+    setIsCreatingBoard(true);
+    try {
+      const res = await createSelectionBoardAction({
+        customerId: booking.customerId,
+        eventBookingId: booking.id,
+        title: `${booking.title} — Photo Selection`,
+        galleryMode: 'SELECTION',
+        allowDownloads: false,
+        applyWatermark: true,
+      });
+
+      if (res.success) {
+        toast.success('Client Photo Selection board created!');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to create photo selection board.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Error creating photo selection board.');
+    } finally {
+      setIsCreatingBoard(false);
     }
   };
 
@@ -464,56 +646,48 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
   };
 
-  // WhatsApp Call Sheet Generator
-  const handleDispatchCallSheet = (subEvent: any) => {
-    const crewText = (subEvent.staffAssignments || [])
-      .map(
-        (sa: any) =>
-          `• *${sa.user?.name || sa.freelancer?.name || 'Staff'}* (${sa.role.replace(/_/g, ' ')}) - 📞 ${sa.user?.phone || sa.freelancer?.phone || 'N/A'}`
-      )
-      .join('\n');
+  // Persistent CallSheet Generator + WhatsApp Dispatch
+  const handleDispatchCallSheet = async (subEvent: any) => {
+    setIsDispatchingCallSheet(true);
+    try {
+      const baseDate = subEvent.eventDate ? new Date(subEvent.eventDate) : new Date(booking.startDate);
+      if (subEvent.startTime && /^\d{1,2}:\d{2}/.test(String(subEvent.startTime).trim())) {
+        const [hh, mm] = String(subEvent.startTime).trim().split(':').map(Number);
+        if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
+          baseDate.setHours(hh, mm, 0, 0);
+        }
+      }
 
-    const gearText = (subEvent.shootGearAllocations || [])
-      .map(
-        (ga: any) =>
-          `• [${ga.equipment?.category}] ${ga.equipment?.name} (${ga.equipment?.serialNumber || ga.equipment?.assetTag || 'ID'})`
-      )
-      .join('\n');
+      const reportingVenue =
+        (subEvent.locationVenue || booking.location || 'Studio Location').trim() || 'Studio Location';
 
-    const vehicleText = (subEvent.vehicleBookings || [])
-      .map(
-        (vb: any) =>
-          `• *${vb.vehicle?.plateNumber}* (${vb.vehicle?.makeModel}) - 🚗 Driver: ${vb.driverName || vb.vehicle?.driverName || 'Studio Driver'} (📞 ${vb.driverPhone || vb.vehicle?.driverPhone || 'N/A'})`
-      )
-      .join('\n');
+      const res = await generateAndDispatchCallSheetAction({
+        bookingId: booking.id,
+        subEventId: subEvent.id,
+        callTime: baseDate.toISOString(),
+        reportingVenue: reportingVenue.length >= 2 ? reportingVenue : 'Studio Location',
+        dressCode: 'All Black Professional',
+      });
 
-    const callSheet = `🎬 *OFFICIAL SHOOT CALL SHEET • FRAMIQ*
-━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📌 *Event:* ${booking.title} (#${booking.bookingNumber})
-✨ *Function:* ${subEvent.name}
-📅 *Date:* ${formatDate(subEvent.eventDate, 'dd MMMM yyyy')}
-⏰ *Call Time:* ${subEvent.startTime} - ${subEvent.endTime}
-📍 *Venue:* ${subEvent.locationVenue || booking.location || 'Studio Location'}
-👤 *Client:* ${customerName} (📞 ${customer.phone || 'N/A'})
+      if (res.success && res.data?.whatsappMessage) {
+        const callSheetMessage = res.data.whatsappMessage as string;
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+          navigator.clipboard.writeText(callSheetMessage);
+        }
+        toast.success(
+          `Call Sheet saved to booking & copied! (${res.data.dispatchesCount || 0} crew pass(es) logged)`
+        );
+        window.open(`https://wa.me/?text=${encodeURIComponent(callSheetMessage)}`, '_blank');
+        router.refresh();
+        return;
+      }
 
-👥 *ASSIGNED CREW ROSTER:*
-${crewText || '• No crew assigned yet.'}
-
-🎒 *RESERVED GEAR KIT:*
-${gearText || '• Standard basic camera kit.'}
-
-🚗 *LOGISTICS & TRANSPORT FLEET:*
-${vehicleText || '• Self / Studio transit.'}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━
-_Please report 30 minutes prior to call time in official studio attire._`;
-
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(callSheet);
-      toast.success('Call Sheet copied to clipboard! Ready to paste into WhatsApp crew group.');
+      toast.error(res.error || 'Could not save call sheet; opening draft message.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save & dispatch call sheet.');
+    } finally {
+      setIsDispatchingCallSheet(false);
     }
-
-    const encoded = encodeURIComponent(callSheet);
-    window.open(`https://wa.me/?text=${encoded}`, '_blank');
   };
 
   const invoice = booking.invoice;
@@ -1080,15 +1254,31 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {((booking.callSheets || []).find((cs: any) => cs.subEventId === activeSubEvent.id) ||
+                      (booking.callSheets || []).find((cs: any) => !cs.subEventId)) && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1"
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Call Sheet Saved</span>
+                      </Badge>
+                    )}
+
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={isDispatchingCallSheet}
                       onClick={() => handleDispatchCallSheet(activeSubEvent)}
                       className="text-xs h-8 gap-1.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20 font-semibold"
                     >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>WhatsApp Call Sheet</span>
+                      {isDispatchingCallSheet ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Send className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isDispatchingCallSheet ? 'Saving Call Sheet...' : 'WhatsApp Call Sheet'}</span>
                     </Button>
                   </div>
                 </div>
@@ -1102,7 +1292,7 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                         <CardTitle className="text-sm font-bold">Crew Roster & Freelancer Assignments</CardTitle>
                       </div>
                       <Badge variant="secondary" className="text-[10px]">
-                        {activeSubEvent.staffAssignments?.length || 0} Active Staff
+                        {activeSubEvent.staffAssignments?.length || 0} Active Crew
                       </Badge>
                     </div>
                   </CardHeader>
@@ -1112,14 +1302,14 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                         <Users className="w-8 h-8 mx-auto text-muted-foreground/60 mb-2" />
                         <p className="text-xs font-semibold">No crew members assigned yet</p>
                         <p className="text-[11px] text-muted-foreground/80 mt-0.5">
-                          Assign lead photographers, cinematographers, and drone pilots below.
+                          Assign in-house photographers, external freelancers, cinematographers, and drone pilots below.
                         </p>
                       </div>
                     ) : (
                       <div className="space-y-2">
                         {(activeSubEvent.staffAssignments || []).map((assignment: any) => {
                           const isDeleting = deletingCrewId === assignment.id;
-                          const person = assignment.user || assignment.freelancer;
+                          const person = assignment.freelancer || assignment.user;
                           const magicLink = assignment.magicToken
                             ? `${baseUrl}/portal/crew/${assignment.magicToken}`
                             : null;
@@ -1134,20 +1324,34 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                                   {person?.name?.slice(0, 2).toUpperCase() || 'ST'}
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-1.5">
                                     <p className="text-xs font-bold text-foreground truncate">
-                                      {person?.name || 'Staff Member'}
+                                      {person?.name || 'Crew Member'}
                                     </p>
                                     <Badge variant="outline" className="text-[9px] font-bold px-1.5 py-0 border-primary/30 text-primary">
                                       {assignment.role.replace(/_/g, ' ')}
                                     </Badge>
-                                    {assignment.freelancerId && (
-                                      <Badge variant="secondary" className="text-[9px] px-1 py-0">
+                                    {assignment.freelancerId ? (
+                                      <Badge variant="secondary" className="text-[9px] px-1.5 py-0 bg-amber-500/15 text-amber-700 dark:text-amber-300">
                                         Freelancer
+                                      </Badge>
+                                    ) : (
+                                      <Badge variant="secondary" className="text-[9px] px-1.5 py-0">
+                                        In-House
+                                      </Badge>
+                                    )}
+                                    {assignment.payoutStatus === 'PAID' && (
+                                      <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
+                                        Paid
+                                      </Badge>
+                                    )}
+                                    {assignment.payoutStatus === 'ELIGIBLE_FOR_PAYMENT' && (
+                                      <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30">
+                                        Payout Unlocked
                                       </Badge>
                                     )}
                                   </div>
-                                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
                                     {person?.phone && (
                                       <span className="flex items-center gap-1">
                                         <Phone className="w-2.5 h-2.5" />
@@ -1198,25 +1402,92 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                       </div>
                     )}
 
-                    {/* Inline Crew Assignment Form */}
-                    <div className="p-4 border-t bg-muted/10 space-y-3">
-                      <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                        + Assign Crew Member
-                      </p>
+                    {/* Inline Crew Assignment Form (In-House Staff + Project Freelancers) */}
+                    <div className="p-4 border-t bg-muted/10 space-y-3 rounded-b-lg">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                            + Assign Crew Member
+                          </p>
+                          <div className="inline-flex rounded-md border bg-background p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setCrewMemberType('IN_HOUSE')}
+                              className={`px-2.5 py-1 text-[11px] font-semibold rounded transition-colors ${
+                                crewMemberType === 'IN_HOUSE'
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              }`}
+                            >
+                              In-House Staff
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCrewMemberType('FREELANCE')}
+                              className={`px-2.5 py-1 text-[11px] font-semibold rounded transition-colors ${
+                                crewMemberType === 'FREELANCE'
+                                  ? 'bg-amber-600 text-white'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              }`}
+                            >
+                              Project Freelancer
+                            </button>
+                          </div>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setShowAddFreelancerModal(true)}
+                          className="h-7 text-[11px] gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          <span>+ Add Project Freelancer</span>
+                        </Button>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                         <div className="sm:col-span-5">
-                          <select
-                            value={selectedCrewId}
-                            onChange={(e) => setSelectedCrewId(e.target.value)}
-                            className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
-                          >
-                            <option value="">Select Staff / Freelancer...</option>
-                            {availableCrew.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name} {c.designation ? `(${c.designation})` : ''}
+                          {crewMemberType === 'IN_HOUSE' ? (
+                            <select
+                              value={selectedCrewId}
+                              onChange={(e) => setSelectedCrewId(e.target.value)}
+                              className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
+                            >
+                              <option value="">Select In-House Staff...</option>
+                              {availableCrew.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name} {c.designation ? `(${c.designation})` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <select
+                              value={selectedFreelancerId}
+                              onChange={(e) => {
+                                const id = e.target.value;
+                                setSelectedFreelancerId(id);
+                                const found = mergedFreelancers.find((f) => f.id === id);
+                                if (found?.defaultDayRate && !payoutAmount) {
+                                  setPayoutAmount(String(found.defaultDayRate));
+                                }
+                              }}
+                              className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
+                            >
+                              <option value="">
+                                {mergedFreelancers.length === 0
+                                  ? 'No freelancers yet — click + Add Project Freelancer'
+                                  : 'Select Project Freelancer...'}
                               </option>
-                            ))}
-                          </select>
+                              {mergedFreelancers.map((f) => (
+                                <option key={f.id} value={f.id}>
+                                  {f.name} ({f.specialty}
+                                  {f.defaultDayRate ? ` • ₹${Number(f.defaultDayRate).toLocaleString('en-IN')}` : ''})
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </div>
 
                         <div className="sm:col-span-4">
@@ -1236,7 +1507,8 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                         <div className="sm:col-span-3">
                           <input
                             type="number"
-                            placeholder="Payout (₹)"
+                            min="0"
+                            placeholder={crewMemberType === 'FREELANCE' ? 'Agreed Rate (₹)' : 'Payout / Bonus (₹)'}
                             value={payoutAmount}
                             onChange={(e) => setPayoutAmount(e.target.value)}
                             className="w-full text-xs h-9 px-2 rounded-md border bg-background text-foreground"
@@ -1244,14 +1516,34 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                         </div>
                       </div>
 
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Input
+                          value={crewNotes}
+                          onChange={(e) => setCrewNotes(e.target.value)}
+                          placeholder="Reporting note / instructions (optional)"
+                          className="h-8 text-xs"
+                        />
+                        <Input
+                          value={expectedGearList}
+                          onChange={(e) => setExpectedGearList(e.target.value)}
+                          placeholder="BYOG gear checklist (e.g. Sony A7IV + 24-70mm)"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+
                       <Button
                         size="sm"
-                        disabled={isAssigningCrew || !selectedCrewId}
+                        disabled={
+                          isAssigningCrew ||
+                          (crewMemberType === 'IN_HOUSE' ? !selectedCrewId : !selectedFreelancerId)
+                        }
                         onClick={() => handleAssignCrew(activeSubEvent.id)}
                         className="w-full text-xs h-8 font-semibold gap-1.5"
                       >
                         {isAssigningCrew ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                        <span>Confirm Crew Assignment to {activeSubEvent.name}</span>
+                        <span>
+                          Confirm {crewMemberType === 'FREELANCE' ? 'Freelancer' : 'Staff'} Assignment to {activeSubEvent.name}
+                        </span>
                       </Button>
                     </div>
                   </CardContent>
@@ -1472,13 +1764,13 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                 </CardContent>
               </Card>
 
-              {/* Card 2: Overall Raw Data Backup & Offload */}
+              {/* Card 2: Overall Raw Data Backup, Verification & Payout Unlock */}
               <Card className="shadow-xs">
                 <CardHeader className="pb-3 border-b">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <HardDrive className="w-4 h-4 text-primary" />
-                      <CardTitle className="text-sm font-bold">2. Raw Footage Dump & Backup</CardTitle>
+                      <CardTitle className="text-sm font-bold">2. Raw Media Verification & Payout Unlock</CardTitle>
                     </div>
                     <Badge
                       variant="outline"
@@ -1488,39 +1780,121 @@ _Please report 30 minutes prior to call time in official studio attire._`;
                           : 'bg-amber-500/10 text-amber-600 border-amber-500/30 text-xs'
                       }
                     >
-                      {booking.rawDataStatus === 'BACKED_UP' ? '✓ Backed Up' : booking.rawDataStatus}
+                      {booking.rawDataStatus === 'VERIFIED'
+                        ? '✓ Verified & Payouts Unlocked'
+                        : booking.rawDataStatus === 'BACKED_UP'
+                        ? '✓ Backed Up'
+                        : booking.rawDataStatus}
                     </Badge>
                   </div>
                   <CardDescription className="text-xs">
-                    Card offload, SSD dump, and cloud drive backup confirmation.
+                    Confirm SSD / NAS & cloud dump to advance the Client Portal and unlock assigned crew payouts for Finance.
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="pt-4 space-y-4">
+                <CardContent className="pt-4 space-y-3.5">
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Storage Location Notes / SSD Tag</Label>
+                    <Label className="text-xs font-semibold">Primary SSD / NAS Storage Path *</Label>
+                    <Input
+                      value={primaryStoragePath}
+                      onChange={(e) => setPrimaryStoragePath(e.target.value)}
+                      placeholder="e.g. NAS_02/Weddings/2026/Patel_Wedding/RAW"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <Label className="text-xs font-semibold">Secondary / Cloud Backup Path</Label>
+                      <Input
+                        value={backupStoragePath}
+                        onChange={(e) => setBackupStoragePath(e.target.value)}
+                        placeholder="e.g. LaCie 4TB #04 + Google Drive"
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Total Size (GB)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.1"
+                        value={totalSizeGb}
+                        onChange={(e) => setTotalSizeGb(e.target.value)}
+                        placeholder="e.g. 240"
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Card & Offload Notes (Optional)</Label>
                     <Input
                       value={rawDataNotesInput}
                       onChange={(e) => setRawDataNotesInput(e.target.value)}
-                      placeholder="e.g. Master SSD #04 (LaCie 4TB) + Google Drive /2026/Raw/PatelWedding"
+                      placeholder="e.g. 4x CFexpress + 2x SD cards dumped & checksum verified"
                       className="h-9 text-xs"
                     />
                   </div>
 
                   {booking.rawDataBackedUpAt && (
                     <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300">
-                      Backed up on: {formatDate(booking.rawDataBackedUpAt, 'dd MMM yyyy, hh:mm a')}
-                      {booking.rawDataNotes && <div className="text-[11px] mt-0.5 font-mono">Location: {booking.rawDataNotes}</div>}
+                      Verified on: {formatDate(booking.rawDataBackedUpAt, 'dd MMM yyyy, hh:mm a')}
+                      {booking.rawDataNotes && <div className="text-[11px] mt-0.5 font-mono">{booking.rawDataNotes}</div>}
+                    </div>
+                  )}
+
+                  {booking.dataIngestionJobs && booking.dataIngestionJobs.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Recent Ingestion Records
+                      </p>
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                        {booking.dataIngestionJobs.map((job: any) => (
+                          <div
+                            key={job.id}
+                            className="p-2 rounded-md border bg-muted/20 flex items-center justify-between gap-2 text-[11px]"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono truncate text-foreground">
+                                {job.primaryStoragePath || 'Recorded Raw Dump'}
+                              </div>
+                              <div className="text-[10px] text-muted-foreground">
+                                {job.totalSizeGb ? `${job.totalSizeGb} GB • ` : ''}
+                                {job.receivedBy?.name ? `Verified by ${job.receivedBy.name}` : 'Ingestion Desk'}
+                              </div>
+                            </div>
+                            <Badge
+                              variant="outline"
+                              className={
+                                job.status === 'VERIFIED'
+                                  ? 'text-[9px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                  : 'text-[9px]'
+                              }
+                            >
+                              {job.status}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 
                   <Button
                     size="sm"
-                    disabled={isUpdatingMilestone}
-                    onClick={() => handleUpdateMilestone('CONFIRM_RAW_BACKUP', rawDataNotesInput.trim() || undefined)}
+                    disabled={isVerifyingRawBackup || !primaryStoragePath.trim()}
+                    onClick={handleVerifyRawBackup}
                     className="w-full text-xs h-9 font-semibold bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5"
                   >
-                    <HardDrive className="w-3.5 h-3.5" />
-                    <span>Confirm Raw Data Backed Up & Advance to Selection</span>
+                    {isVerifyingRawBackup ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {isVerifyingRawBackup
+                        ? 'Verifying Backup & Unlocking Payouts...'
+                        : 'Verify Backup & Unlock Crew Payouts'}
+                    </span>
                   </Button>
                 </CardContent>
               </Card>
@@ -1531,75 +1905,197 @@ _Please report 30 minutes prior to call time in official studio attire._`;
           <TabsContent value="selection" className="space-y-6 focus-visible:outline-none">
             <Card className="shadow-xs">
               <CardHeader className="pb-3 border-b">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ImageIcon className="w-4 h-4 text-primary" />
-                    <CardTitle className="text-sm font-bold">Client Photo Selection Proofing (Stage 4.4)</CardTitle>
+                    <CardTitle className="text-sm font-bold">Client Photo Selection & BYOS Upload (Stage 4.4)</CardTitle>
                   </div>
-                  <Badge variant="outline" className="text-xs">
-                    {booking.clientSelections?.[0]?.status || 'DRAFT'}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {byosConfig.isConfigured ? (
+                      <Badge
+                        variant="outline"
+                        className="text-[11px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1"
+                      >
+                        <Cloud className="w-3 h-3" />
+                        <span>BYOS: {byosConfig.provider?.replace(/_/g, ' ')}</span>
+                      </Badge>
+                    ) : (
+                      <Link
+                        href="/settings/storage"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
+                      >
+                        <Settings className="w-3 h-3" />
+                        <span>Connect BYOS Storage</span>
+                      </Link>
+                    )}
+
+                    <Link
+                      href="/operations/selections"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground px-2 py-1 rounded-md border"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Advanced Board (Lightroom)</span>
+                    </Link>
+                  </div>
                 </div>
                 <CardDescription className="text-xs">
-                  Curate and monitor photo shortlisting with client PIN proofing.
+                  Upload event folders directly to your studio&apos;s connected Google Drive, AWS S3, or Cloudflare R2 and share the proofing gallery PIN link with the client.
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
-                {booking.clientSelections && booking.clientSelections.length > 0 ? (
-                  booking.clientSelections.map((sel: any) => (
-                    <div key={sel.id} className="p-4 rounded-xl border bg-background space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h4 className="text-xs font-bold text-foreground">{sel.title}</h4>
-                          <p className="text-[11px] text-muted-foreground">{sel.instructions || 'Photo selection board'}</p>
-                        </div>
-                        <Badge variant="secondary" className="text-xs font-mono">{sel.status}</Badge>
-                      </div>
-
-                      <div className="flex items-center gap-2 pt-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => router.push(`/gallery/selection/${sel.id}`)}
-                          className="text-xs h-8 gap-1.5"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          <span>Open Proofing Gallery</span>
-                        </Button>
-
-                        <Button
-                          size="sm"
-                          disabled={isUpdatingMilestone}
-                          onClick={() => handleUpdateMilestone('ADVANCE_SELECTION')}
-                          className="text-xs h-8 gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>Share Gallery & Advance Status</span>
-                        </Button>
-
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={isUpdatingMilestone}
-                          onClick={() => handleUpdateMilestone('COMPLETE_SELECTION')}
-                          className="text-xs h-8 gap-1.5 border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Mark Selection Completed</span>
-                        </Button>
-                      </div>
+                {!byosConfig.isConfigured && (
+                  <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                        Studio Cloud Storage (BYOS) Not Connected Yet
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        FRAMIQ stores zero photos on platform servers. Connect your Google Drive, AWS S3, or Cloudflare R2 to upload client proofing folders directly here.
+                      </p>
                     </div>
-                  ))
+                    <Link href="/settings/storage">
+                      <Button size="sm" variant="outline" className="text-xs h-8 gap-1.5 border-amber-500/40 shrink-0">
+                        <Settings className="w-3.5 h-3.5" />
+                        <span>Configure Storage</span>
+                      </Button>
+                    </Link>
+                  </div>
+                )}
+
+                {booking.clientSelections && booking.clientSelections.length > 0 ? (
+                  booking.clientSelections.map((sel: any) => {
+                    const photoCount = sel._count?.items ?? 0;
+                    const shareLink = `${baseUrl}/gallery/selection/${sel.id}`;
+                    const cleanCustomerPhone = (customer.phone || '').replace(/\D/g, '');
+                    const waSharePhone =
+                      cleanCustomerPhone.length === 10 ? `91${cleanCustomerPhone}` : cleanCustomerPhone;
+                    const waShareMessage = encodeURIComponent(
+                      `Hello ${customerName}, your photo proofing gallery for *${booking.title}* is ready!\n\n🔗 Open Gallery: ${shareLink}${
+                        sel.pinCode ? `\n🔐 Gallery PIN: *${sel.pinCode}*` : ''
+                      }`
+                    );
+
+                    return (
+                      <div key={sel.id} className="p-4 rounded-xl border bg-background space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-bold text-foreground">{sel.title}</h4>
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+                              <span>{photoCount} photo{photoCount === 1 ? '' : 's'} uploaded</span>
+                              {sel.pinCode && (
+                                <span className="font-mono font-semibold text-foreground">• PIN: {sel.pinCode}</span>
+                              )}
+                              {sel.instructions && <span>• {sel.instructions}</span>}
+                            </div>
+                          </div>
+                          <Badge variant="secondary" className="text-xs font-mono">{sel.status}</Badge>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          {byosConfig.isConfigured && (
+                            <ByosFolderUploader
+                              selectionId={sel.id}
+                              selectionTitle={sel.title}
+                              onUploadComplete={() => router.refresh()}
+                              triggerButton={
+                                <Button size="sm" className="text-xs h-8 gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white">
+                                  <FolderUp className="w-3.5 h-3.5" />
+                                  <span>Upload Event Folder (BYOS)</span>
+                                </Button>
+                              }
+                            />
+                          )}
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                navigator.clipboard.writeText(shareLink);
+                                toast.success('Client proofing link copied!');
+                              }
+                            }}
+                            className="text-xs h-8 gap-1.5"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy Client Link</span>
+                          </Button>
+
+                          <a
+                            href={
+                              waSharePhone
+                                ? `https://wa.me/${waSharePhone}?text=${waShareMessage}`
+                                : `https://wa.me/?text=${waShareMessage}`
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-medium transition-colors"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>Share on WhatsApp</span>
+                          </a>
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => router.push(`/gallery/selection/${sel.id}`)}
+                            className="text-xs h-8 gap-1.5"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>Open Gallery</span>
+                          </Button>
+
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isUpdatingMilestone}
+                            onClick={() => handleUpdateMilestone('ADVANCE_SELECTION')}
+                            className="text-xs h-8 gap-1.5"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Mark Shared</span>
+                          </Button>
+
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isUpdatingMilestone}
+                            onClick={() => handleUpdateMilestone('COMPLETE_SELECTION')}
+                            className="text-xs h-8 gap-1.5 border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Mark Selection Completed</span>
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })
                 ) : (
-                  <div className="p-6 text-center text-xs text-muted-foreground border border-dashed rounded-xl space-y-2">
-                    <p>No selection boards found for this booking.</p>
-                    <Button
-                      size="sm"
-                      onClick={() => router.push('/operations/selections')}
-                      className="text-xs h-8"
-                    >
-                      Go to Selection Desk
-                    </Button>
+                  <div className="p-6 text-center text-xs text-muted-foreground border border-dashed rounded-xl space-y-3">
+                    <p>No selection boards found for this booking yet.</p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        size="sm"
+                        disabled={isCreatingBoard}
+                        onClick={handleCreateSelectionBoard}
+                        className="text-xs h-8 gap-1.5"
+                      >
+                        {isCreatingBoard ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Plus className="w-3.5 h-3.5" />
+                        )}
+                        <span>Create Photo Selection Board</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => router.push('/operations/selections')}
+                        className="text-xs h-8"
+                      >
+                        Open Selection Desk
+                      </Button>
+                    </div>
                   </div>
                 )}
               </CardContent>
@@ -1857,6 +2353,105 @@ _Please report 30 minutes prior to call time in official studio attire._`;
         initialHasInvoice={Boolean(invoice)}
         initialInvoiceNumber={invoice?.invoiceNumber || null}
       />
+
+      {/* Inline + Add Project Freelancer Modal */}
+      <Dialog open={showAddFreelancerModal} onOpenChange={setShowAddFreelancerModal}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-amber-600" />
+              <span>Add Project Freelancer</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              External freelancers do not create ERP login accounts. They receive shoot details via WhatsApp Magic Link.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateProjectFreelancer} className="space-y-3 pt-1">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Full Name *</Label>
+              <Input
+                value={newFreeName}
+                onChange={(e) => setNewFreeName(e.target.value)}
+                placeholder="e.g. Vikram Kulkarni"
+                className="h-9 text-xs"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Mobile Number *</Label>
+                <Input
+                  value={newFreePhone}
+                  onChange={(e) => setNewFreePhone(e.target.value)}
+                  placeholder="+91 98220 12345"
+                  className="h-9 text-xs"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">WhatsApp Number</Label>
+                <Input
+                  value={newFreeWhatsapp}
+                  onChange={(e) => setNewFreeWhatsapp(e.target.value)}
+                  placeholder="Same as mobile if blank"
+                  className="h-9 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Specialty *</Label>
+                <Input
+                  value={newFreeSpecialty}
+                  onChange={(e) => setNewFreeSpecialty(e.target.value)}
+                  placeholder="e.g. Drone Pilot / Candid"
+                  className="h-9 text-xs"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Default Day Rate (₹)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={newFreeDayRate}
+                  onChange={(e) => setNewFreeDayRate(e.target.value)}
+                  placeholder="e.g. 6500"
+                  className="h-9 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowAddFreelancerModal(false)}
+                className="text-xs h-8"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isCreatingFreelancer}
+                className="text-xs h-8 font-semibold bg-amber-600 hover:bg-amber-700 text-white gap-1.5"
+              >
+                {isCreatingFreelancer ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <UserPlus className="w-3.5 h-3.5" />
+                )}
+                <span>{isCreatingFreelancer ? 'Saving...' : 'Save & Select Freelancer'}</span>
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

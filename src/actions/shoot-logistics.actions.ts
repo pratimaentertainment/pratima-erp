@@ -438,6 +438,8 @@ export async function allocateGearToShootAction(data: z.infer<typeof allocateGea
     });
 
     revalidatePath('/operations/dispatch');
+    revalidatePath('/operations/bookings');
+    revalidatePath(`/operations/bookings/${validated.bookingId}`);
     revalidatePath('/operations');
     revalidatePath('/dashboard');
 
@@ -475,6 +477,10 @@ export async function deallocateGearFromShootAction(allocationId: string) {
     });
 
     revalidatePath('/operations/dispatch');
+    revalidatePath('/operations/bookings');
+    if (allocation.eventBookingId) {
+      revalidatePath(`/operations/bookings/${allocation.eventBookingId}`);
+    }
     revalidatePath('/operations');
     revalidatePath('/dashboard');
 
@@ -711,6 +717,8 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
     }
 
     revalidatePath('/operations/dispatch');
+    revalidatePath('/operations/bookings');
+    revalidatePath(`/operations/bookings/${validated.bookingId}`);
     revalidatePath('/operations');
     revalidatePath('/dashboard');
 
@@ -759,6 +767,7 @@ export async function createProjectFreelancerAction(data: z.infer<typeof createP
     });
 
     revalidatePath('/operations/dispatch');
+    revalidatePath('/operations/bookings');
     revalidatePath('/dashboard');
 
     return {
@@ -888,6 +897,7 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
       phone: string;
       employmentType: string | null;
       expectedGearList: string | null;
+      isFreelancer: boolean;
     }
 
     const crewMap = new Map<string, CrewDetails>();
@@ -904,6 +914,7 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
             phone: crewPerson.phone || '',
             employmentType: sa.freelancer ? 'FREELANCE' : (sa.user?.employmentType || null),
             expectedGearList: sa.expectedGearList || null,
+            isFreelancer: Boolean(sa.freelancerId || sa.freelancer),
           });
         }
       });
@@ -918,6 +929,7 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
             phone: asgPerson.phone || '',
             employmentType: asg.freelancer ? 'FREELANCE' : (asg.user?.employmentType || null),
             expectedGearList: asg.expectedGearList || null,
+            isFreelancer: Boolean(asg.freelancerId || asg.freelancer),
           });
         }
       });
@@ -933,6 +945,7 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
               phone: crewPerson.phone || '',
               employmentType: sa.freelancer ? 'FREELANCE' : (sa.user?.employmentType || null),
               expectedGearList: sa.expectedGearList || null,
+              isFreelancer: Boolean(sa.freelancerId || sa.freelancer),
             });
           }
         });
@@ -1093,22 +1106,26 @@ _Generated via FRAMIQ Shoot Logistics_`;
         url: waUrl,
       });
 
-      // Write immutable dispatch audit log
-      await prisma.dispatchLog.create({
-        data: {
-          tenantId,
-          callSheetId: callSheet.id,
-          userId,
-          channel: 'WHATSAPP',
-          phone: cleanPhone,
-          message: recipientPersonalMessage,
-          status: DispatchStatus.SENT,
-          sentAt: new Date(),
-        },
-      });
+      // Write immutable dispatch audit log (DispatchLog.userId references User FK, so skip external Freelancer rows)
+      if (!crew.isFreelancer) {
+        await prisma.dispatchLog.create({
+          data: {
+            tenantId,
+            callSheetId: callSheet.id,
+            userId,
+            channel: 'WHATSAPP',
+            phone: cleanPhone,
+            message: recipientPersonalMessage,
+            status: DispatchStatus.SENT,
+            sentAt: new Date(),
+          },
+        });
+      }
     }
 
     revalidatePath('/operations/dispatch');
+    revalidatePath('/operations/bookings');
+    revalidatePath(`/operations/bookings/${booking.id}`);
     revalidatePath('/operations');
     revalidatePath('/dashboard');
 
@@ -1202,6 +1219,11 @@ export async function unassignCrewFromSubEventAction(assignmentId: string) {
 
     const assignment = await prisma.staffAssignment.findFirst({
       where: { id: assignmentId, tenantId },
+      include: {
+        subEvent: {
+          select: { eventBookingId: true },
+        },
+      },
     });
 
     if (!assignment) {
@@ -1214,6 +1236,10 @@ export async function unassignCrewFromSubEventAction(assignmentId: string) {
     });
 
     revalidatePath('/operations/dispatch');
+    revalidatePath('/operations/bookings');
+    if (assignment.subEvent?.eventBookingId) {
+      revalidatePath(`/operations/bookings/${assignment.subEvent.eventBookingId}`);
+    }
     revalidatePath('/operations');
     revalidatePath('/dashboard');
 

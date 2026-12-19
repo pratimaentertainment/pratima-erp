@@ -51,6 +51,16 @@ const updateIngestionStatusSchema = z.object({
   notes: z.string().optional().nullable(),
 });
 
+const recordBookingRawBackupSchema = z.object({
+  bookingId: z.string().uuid('Invalid Event Booking ID'),
+  subEventId: z.string().uuid('Invalid Sub-Event ID').optional().nullable(),
+  primaryStoragePath: z.string().min(2, 'Primary storage / SSD / Drive path is required'),
+  backupStoragePath: z.string().optional().nullable(),
+  totalSizeGb: z.coerce.number().min(0, 'Total size cannot be negative').optional().nullable(),
+  notes: z.string().optional().nullable(),
+  handedOverByUserId: z.string().uuid('Invalid staff user ID').optional().nullable(),
+});
+
 // -----------------------------------------------------------------------------
 // SERVER ACTIONS
 // -----------------------------------------------------------------------------
@@ -96,6 +106,14 @@ export async function getIngestionDeskDataAction() {
                       employmentType: true,
                     },
                   },
+                  freelancer: {
+                    select: {
+                      id: true,
+                      name: true,
+                      phone: true,
+                      specialty: true,
+                    },
+                  },
                 },
               },
             },
@@ -109,6 +127,14 @@ export async function getIngestionDeskDataAction() {
                   name: true,
                   phone: true,
                   employmentType: true,
+                },
+              },
+              freelancer: {
+                select: {
+                  id: true,
+                  name: true,
+                  phone: true,
+                  specialty: true,
                 },
               },
             },
@@ -216,34 +242,67 @@ export async function logDataHandoverAction(input: z.infer<typeof logDataHandove
     // 1. Verify EventBooking belongs to tenant
     const booking = await prisma.eventBooking.findFirst({
       where: { id: validated.eventBookingId, tenantId, deletedAt: null },
-      select: { id: true, title: true, bookingNumber: true },
+      select: { id: true, title: true, bookingNumber: true, rawDataStatus: true },
     });
 
     if (!booking) {
       return { success: false, error: 'Target event booking not found or unauthorized.' };
     }
 
-    // 2. Create the DataIngestionJob record
-    const job = await prisma.dataIngestionJob.create({
-      data: {
+    // 2. Idempotent upsert-like check for matching in-flight handover
+    const existingHandover = await prisma.dataIngestionJob.findFirst({
+      where: {
         tenantId,
         eventBookingId: validated.eventBookingId,
         subEventId: validated.subEventId || null,
         handedOverById: validated.handedOverById,
-        receivedById: currentUserId,
-        primaryStoragePath: validated.primaryStoragePath.trim(),
-        backupStoragePath: validated.backupStoragePath?.trim() || null,
-        totalSizeGb: validated.totalSizeGb ? Number(validated.totalSizeGb) : null,
-        status: IngestionStatus.COPYING,
-        ingestionNotes: validated.ingestionNotes?.trim() || null,
+        deletedAt: null,
+        status: { in: [IngestionStatus.PENDING, IngestionStatus.COPYING] },
       },
-      include: {
-        eventBooking: { select: { bookingNumber: true, title: true } },
-        handedOverBy: { select: { name: true } },
-      },
+      orderBy: { createdAt: 'desc' },
     });
 
+    const job = existingHandover
+      ? await prisma.dataIngestionJob.update({
+          where: { id: existingHandover.id },
+          data: {
+            receivedById: currentUserId,
+            primaryStoragePath: validated.primaryStoragePath.trim(),
+            backupStoragePath: validated.backupStoragePath?.trim() || existingHandover.backupStoragePath,
+            totalSizeGb:
+              validated.totalSizeGb !== undefined && validated.totalSizeGb !== null
+                ? Number(validated.totalSizeGb)
+                : existingHandover.totalSizeGb,
+            status: IngestionStatus.COPYING,
+            ingestionNotes: validated.ingestionNotes?.trim() || existingHandover.ingestionNotes,
+          },
+          include: {
+            eventBooking: { select: { bookingNumber: true, title: true } },
+            handedOverBy: { select: { name: true } },
+          },
+        })
+      : await prisma.dataIngestionJob.create({
+          data: {
+            tenantId,
+            eventBookingId: validated.eventBookingId,
+            subEventId: validated.subEventId || null,
+            handedOverById: validated.handedOverById,
+            receivedById: currentUserId,
+            primaryStoragePath: validated.primaryStoragePath.trim(),
+            backupStoragePath: validated.backupStoragePath?.trim() || null,
+            totalSizeGb: validated.totalSizeGb ? Number(validated.totalSizeGb) : null,
+            status: IngestionStatus.COPYING,
+            ingestionNotes: validated.ingestionNotes?.trim() || null,
+          },
+          include: {
+            eventBooking: { select: { bookingNumber: true, title: true } },
+            handedOverBy: { select: { name: true } },
+          },
+        });
+
     revalidatePath('/operations/data-ingestion');
+    revalidatePath('/operations/bookings');
+    revalidatePath(`/operations/bookings/${validated.eventBookingId}`);
     revalidatePath('/operations/dispatch');
     revalidatePath('/operations');
 
@@ -305,6 +364,30 @@ export async function verifyDataAndTriggerPayoutAction(input: z.infer<typeof ver
         },
       });
 
+      // 2.5 Sync EventBooking raw data verification status
+      await tx.eventBooking.update({
+        where: { id: job.eventBookingId },
+        data: {
+          rawDataStatus: 'VERIFIED',
+          rawDataBackedUpAt: job.eventBooking.rawDataBackedUpAt || new Date(),
+          ...(validated.backupStoragePath?.trim() || job.primaryStoragePath
+            ? {
+                rawDataNotes: [
+                  job.primaryStoragePath ? `Primary: ${job.primaryStoragePath}` : null,
+                  validated.backupStoragePath?.trim() || job.backupStoragePath
+                    ? `Backup: ${validated.backupStoragePath?.trim() || job.backupStoragePath}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' | '),
+              }
+            : {}),
+          ...(job.eventBooking.journeyStatus === 'BOOKED' || job.eventBooking.journeyStatus === 'SHOOT_COMPLETED'
+            ? { journeyStatus: 'SELECTION_PENDING' }
+            : {}),
+        },
+      });
+
       // 3. Find matching assignment for the person who handed over the data
       if (job.handedOverById) {
         // A. Check sub-event specific StaffAssignment
@@ -331,7 +414,7 @@ export async function verifyDataAndTriggerPayoutAction(input: z.infer<typeof ver
         }
 
         // C. Check or create EventAssignment
-        let targetEventAssignment = await tx.eventAssignment.findFirst({
+        const targetEventAssignment = await tx.eventAssignment.findFirst({
           where: {
             eventBookingId: job.eventBookingId,
             userId: job.handedOverById,
@@ -339,40 +422,51 @@ export async function verifyDataAndTriggerPayoutAction(input: z.infer<typeof ver
         });
 
         const effectiveAssignmentId = targetEventAssignment?.id || targetStaffAssignment?.id;
+        const alreadyHasVoucher = Boolean(targetStaffAssignment?.voucherId || targetEventAssignment?.voucherId);
 
         if (effectiveAssignmentId) {
-          // Trigger double-entry accounting voucher
-          try {
-            voucherResult = await AccountingSyncService.syncFreelancerPayoutToAccounts({
-              assignmentId: effectiveAssignmentId,
-              tenantId,
-              userId: currentUserId,
-              tx,
-            });
-          } catch (accErr: any) {
-            console.warn('[ACC_SYNC_NOTICE]', accErr?.message);
-            // Non-fatal if agreed payout was 0 or already synced
+          // Trigger double-entry accounting voucher idempotently
+          if (!alreadyHasVoucher) {
+            try {
+              voucherResult = await AccountingSyncService.syncFreelancerPayoutToAccounts({
+                assignmentId: effectiveAssignmentId,
+                tenantId,
+                userId: currentUserId,
+                tx,
+              });
+            } catch (accErr: any) {
+              console.warn('[ACC_SYNC_NOTICE]', accErr?.message);
+              // Non-fatal if agreed payout was 0 or already synced
+            }
           }
 
-          const voucherId = voucherResult?.voucher?.id || null;
+          const voucherId =
+            voucherResult?.voucher?.id ||
+            targetStaffAssignment?.voucherId ||
+            targetEventAssignment?.voucherId ||
+            null;
 
-          // Update StaffAssignment payoutStatus & voucherId
+          // Update StaffAssignment payoutStatus & voucherId (never downgrade PAID)
           if (targetStaffAssignment) {
             await tx.staffAssignment.update({
               where: { id: targetStaffAssignment.id },
               data: {
-                payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT,
+                ...(targetStaffAssignment.payoutStatus !== PayoutStatus.PAID
+                  ? { payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT }
+                  : {}),
                 ...(voucherId ? { voucherId } : {}),
               },
             });
           }
 
-          // Update EventAssignment payoutStatus & voucherId
+          // Update EventAssignment payoutStatus & voucherId (never downgrade PAID)
           if (targetEventAssignment) {
             await tx.eventAssignment.update({
               where: { id: targetEventAssignment.id },
               data: {
-                payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT,
+                ...(targetEventAssignment.payoutStatus !== PayoutStatus.PAID
+                  ? { payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT }
+                  : {}),
                 ...(voucherId ? { voucherId } : {}),
               },
             });
@@ -384,9 +478,13 @@ export async function verifyDataAndTriggerPayoutAction(input: z.infer<typeof ver
     });
 
     revalidatePath('/operations/data-ingestion');
+    revalidatePath('/operations/bookings');
+    revalidatePath(`/operations/bookings/${updatedJob.eventBookingId}`);
+    revalidatePath('/finance/payouts');
     revalidatePath('/finance/vouchers');
     revalidatePath('/operations/dispatch');
     revalidatePath('/operations');
+    revalidatePath('/dashboard');
 
     const voucherNumber = voucherResult?.voucher?.voucherNumber;
 
@@ -444,6 +542,260 @@ export async function updateIngestionStatusAction(input: z.infer<typeof updateIn
     return {
       success: false,
       error: error?.message || 'Failed to update ingestion status.',
+    };
+  }
+}
+
+/**
+ * 5. Unified Booking Command Center Raw Backup & Payout Unlock Action:
+ * Idempotently upserts a VERIFIED DataIngestionJob, syncs EventBooking rawDataStatus,
+ * advances journeyStatus to SELECTION_PENDING if early-stage, marks ALL assigned crew
+ * (both In-House Staff and External Freelancers) as ELIGIBLE_FOR_PAYMENT, and posts
+ * idempotent EXPENSE accrual vouchers via AccountingSyncService.
+ */
+export async function recordBookingRawBackupAndUnlockPayoutsAction(
+  input: z.infer<typeof recordBookingRawBackupSchema>
+) {
+  try {
+    const { tenantId, userId: currentUserId } = await validateSession();
+    const validated = recordBookingRawBackupSchema.parse(input);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const booking = await tx.eventBooking.findFirst({
+        where: { id: validated.bookingId, tenantId, deletedAt: null },
+        include: {
+          subEvents: {
+            where: { deletedAt: null },
+            include: {
+              staffAssignments: {
+                where: { deletedAt: null },
+              },
+            },
+          },
+          assignments: true,
+        },
+      });
+
+      if (!booking) {
+        throw new Error('Event booking not found or access denied.');
+      }
+
+      const primaryPath = validated.primaryStoragePath.trim();
+      const backupPath = validated.backupStoragePath?.trim() || null;
+      const cleanNotes = validated.notes?.trim() || null;
+      const sizeGb =
+        validated.totalSizeGb !== undefined && validated.totalSizeGb !== null
+          ? Number(validated.totalSizeGb)
+          : null;
+
+      // 1. Idempotent upsert of DataIngestionJob (booking + optional subEvent)
+      const existingJob = await tx.dataIngestionJob.findFirst({
+        where: {
+          tenantId,
+          eventBookingId: booking.id,
+          subEventId: validated.subEventId || null,
+          deletedAt: null,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      const job = existingJob
+        ? await tx.dataIngestionJob.update({
+            where: { id: existingJob.id },
+            data: {
+              status: IngestionStatus.VERIFIED,
+              receivedById: currentUserId,
+              handedOverById:
+                validated.handedOverByUserId || existingJob.handedOverById || currentUserId,
+              primaryStoragePath: primaryPath,
+              backupStoragePath: backupPath ?? existingJob.backupStoragePath,
+              totalSizeGb: sizeGb !== null ? sizeGb : existingJob.totalSizeGb,
+              ingestionNotes: cleanNotes || existingJob.ingestionNotes,
+            },
+          })
+        : await tx.dataIngestionJob.create({
+            data: {
+              tenantId,
+              eventBookingId: booking.id,
+              subEventId: validated.subEventId || null,
+              handedOverById: validated.handedOverByUserId || currentUserId,
+              receivedById: currentUserId,
+              primaryStoragePath: primaryPath,
+              backupStoragePath: backupPath,
+              totalSizeGb: sizeGb,
+              status: IngestionStatus.VERIFIED,
+              ingestionNotes: cleanNotes,
+            },
+          });
+
+      // 2. Sync EventBooking raw data status + journey milestone
+      const rawDataSummaryParts = [
+        `Primary: ${primaryPath}`,
+        backupPath ? `Backup: ${backupPath}` : null,
+        sizeGb !== null ? `${sizeGb} GB` : null,
+        cleanNotes ? cleanNotes : null,
+      ].filter(Boolean);
+
+      await tx.eventBooking.update({
+        where: { id: booking.id },
+        data: {
+          rawDataStatus: 'VERIFIED',
+          rawDataBackedUpAt: new Date(),
+          rawDataNotes: rawDataSummaryParts.join(' | '),
+          ...(booking.journeyStatus === 'BOOKED' || booking.journeyStatus === 'SHOOT_COMPLETED'
+            ? { journeyStatus: 'SELECTION_PENDING' }
+            : {}),
+        },
+      });
+
+      // 3. Unlock ALL assigned crew (both StaffAssignment and mirrored EventAssignment)
+      const targetSubEvents = validated.subEventId
+        ? booking.subEvents.filter((se) => se.id === validated.subEventId)
+        : booking.subEvents;
+
+      const matchedEventAssignmentIds = new Set<string>();
+      let unlockedCount = 0;
+      let vouchersPosted = 0;
+
+      for (const se of targetSubEvents) {
+        for (const sa of se.staffAssignments) {
+          const matchingEv = booking.assignments.find((ea) => {
+            const sameRole = ea.role === sa.role;
+            if (!sameRole) return false;
+            if (sa.freelancerId && ea.freelancerId === sa.freelancerId) return true;
+            if (sa.userId && ea.userId === sa.userId) return true;
+            return false;
+          });
+
+          if (matchingEv) {
+            matchedEventAssignmentIds.add(matchingEv.id);
+          }
+
+          if (sa.payoutStatus === PayoutStatus.PAID) {
+            continue;
+          }
+
+          const payoutNum = Number(sa.payoutAmount ?? matchingEv?.agreedPayment ?? 0);
+          let resolvedVoucherId = sa.voucherId || matchingEv?.voucherId || null;
+
+          if (!resolvedVoucherId && payoutNum > 0) {
+            try {
+              const accRes = await AccountingSyncService.syncFreelancerPayoutToAccounts({
+                assignmentId: matchingEv?.id || sa.id,
+                tenantId,
+                userId: currentUserId,
+                payoutAmount: payoutNum,
+                tx,
+              });
+              if (accRes?.voucher?.id) {
+                resolvedVoucherId = accRes.voucher.id;
+                if (!accRes.alreadySynced) {
+                  vouchersPosted += 1;
+                }
+              }
+            } catch (accErr: any) {
+              console.warn('[BOOKING_RAW_ACC_SYNC_NOTICE]', accErr?.message);
+            }
+          }
+
+          await tx.staffAssignment.update({
+            where: { id: sa.id },
+            data: {
+              payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT,
+              ...(resolvedVoucherId ? { voucherId: resolvedVoucherId } : {}),
+            },
+          });
+
+          if (matchingEv && matchingEv.payoutStatus !== PayoutStatus.PAID) {
+            await tx.eventAssignment.update({
+              where: { id: matchingEv.id },
+              data: {
+                payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT,
+                ...(resolvedVoucherId ? { voucherId: resolvedVoucherId } : {}),
+              },
+            });
+          }
+
+          unlockedCount += 1;
+        }
+      }
+
+      // Handle any standalone EventAssignment rows without StaffAssignment mirror
+      if (!validated.subEventId) {
+        for (const ea of booking.assignments) {
+          if (matchedEventAssignmentIds.has(ea.id) || ea.payoutStatus === PayoutStatus.PAID) {
+            continue;
+          }
+
+          const payoutNum = Number(ea.agreedPayment ?? 0);
+          let resolvedVoucherId = ea.voucherId || null;
+
+          if (!resolvedVoucherId && payoutNum > 0) {
+            try {
+              const accRes = await AccountingSyncService.syncFreelancerPayoutToAccounts({
+                assignmentId: ea.id,
+                tenantId,
+                userId: currentUserId,
+                payoutAmount: payoutNum,
+                tx,
+              });
+              if (accRes?.voucher?.id) {
+                resolvedVoucherId = accRes.voucher.id;
+                if (!accRes.alreadySynced) {
+                  vouchersPosted += 1;
+                }
+              }
+            } catch (accErr: any) {
+              console.warn('[BOOKING_RAW_STANDALONE_ACC_NOTICE]', accErr?.message);
+            }
+          }
+
+          await tx.eventAssignment.update({
+            where: { id: ea.id },
+            data: {
+              payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT,
+              ...(resolvedVoucherId ? { voucherId: resolvedVoucherId } : {}),
+            },
+          });
+
+          unlockedCount += 1;
+        }
+      }
+
+      await tx.activityTimeline.create({
+        data: {
+          tenantId,
+          entityType: 'BOOKING',
+          entityId: booking.id,
+          action: 'RAW_DATA_VERIFIED_AND_PAYOUTS_UNLOCKED',
+          notes: `Raw media verified (${rawDataSummaryParts.join(' | ')}). Unlocked ${unlockedCount} crew assignment(s); posted ${vouchersPosted} accrual voucher(s).`,
+          createdById: currentUserId,
+        },
+      });
+
+      return { job, unlockedCount, vouchersPosted };
+    });
+
+    revalidatePath(`/operations/bookings/${validated.bookingId}`);
+    revalidatePath('/operations/bookings');
+    revalidatePath('/operations/data-ingestion');
+    revalidatePath('/operations/dispatch');
+    revalidatePath('/operations');
+    revalidatePath('/finance/payouts');
+    revalidatePath('/finance/vouchers');
+    revalidatePath('/portal');
+    revalidatePath('/dashboard');
+
+    return {
+      success: true,
+      message: `Raw backup verified! ${result.unlockedCount} crew assignment(s) unlocked for payout (${result.vouchersPosted} new accrual voucher(s) posted).`,
+      data: serializePrisma(result),
+    };
+  } catch (error: any) {
+    console.error('[RECORD_BOOKING_RAW_BACKUP_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to verify raw backup and unlock crew payouts.',
     };
   }
 }

@@ -1082,7 +1082,7 @@ export async function getBookingCommandCenterData(bookingId: string) {
   try {
     const { tenantId } = await validateSession();
 
-    const [booking, availableCrew, availableGear, availableVehicles] = await Promise.all([
+    const [booking, availableCrew, availableFreelancers, availableGear, availableVehicles, activeStorageIntegration] = await Promise.all([
       prisma.eventBooking.findFirst({
         where: { id: bookingId, tenantId, deletedAt: null },
         include: {
@@ -1153,6 +1153,16 @@ export async function getBookingCommandCenterData(bookingId: string) {
               },
             },
           },
+          callSheets: {
+            orderBy: { createdAt: 'desc' },
+            take: 10,
+            include: {
+              dispatchLogs: {
+                orderBy: { sentAt: 'desc' },
+                take: 20,
+              },
+            },
+          },
           postProductionJob: {
             include: {
               workflowTasks: {
@@ -1161,12 +1171,23 @@ export async function getBookingCommandCenterData(bookingId: string) {
             },
           },
           clientSelections: {
+            where: { deletedAt: null },
             orderBy: { createdAt: 'desc' },
             take: 10,
+            include: {
+              _count: {
+                select: { items: true },
+              },
+            },
           },
           dataIngestionJobs: {
+            where: { deletedAt: null },
             orderBy: { createdAt: 'desc' },
             take: 10,
+            include: {
+              handedOverBy: { select: { id: true, name: true } },
+              receivedBy: { select: { id: true, name: true } },
+            },
           },
           albumProjects: {
             orderBy: { createdAt: 'desc' },
@@ -1183,6 +1204,18 @@ export async function getBookingCommandCenterData(bookingId: string) {
           phone: true,
           designation: true,
           employmentType: true,
+        },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.freelancer.findMany({
+        where: { tenantId, deletedAt: null, isActive: true },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          whatsapp: true,
+          specialty: true,
+          defaultDayRate: true,
         },
         orderBy: { name: 'asc' },
       }),
@@ -1223,6 +1256,11 @@ export async function getBookingCommandCenterData(bookingId: string) {
           },
         },
         orderBy: { plateNumber: 'asc' },
+      }),
+      prisma.storageIntegration.findFirst({
+        where: { tenantId, deletedAt: null, isActive: true },
+        select: { provider: true, isDefault: true },
+        orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
       }),
     ]);
 
@@ -1333,9 +1371,14 @@ export async function getBookingCommandCenterData(bookingId: string) {
       data: serializePrisma({
         booking,
         availableCrew,
+        availableFreelancers,
         availableGear,
         availableVehicles,
         financialSummary,
+        byosConfig: {
+          isConfigured: Boolean(activeStorageIntegration),
+          provider: activeStorageIntegration?.provider || null,
+        },
       }),
     };
   } catch (error: any) {

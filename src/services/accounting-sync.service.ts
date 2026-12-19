@@ -468,6 +468,7 @@ export class AccountingSyncService {
       },
       include: {
         user: true,
+        freelancer: true,
         eventBooking: true,
       },
     });
@@ -481,20 +482,48 @@ export class AccountingSyncService {
         },
         include: {
           user: true,
+          freelancer: true,
           subEvent: {
             include: { eventBooking: true },
           },
         },
       });
 
+      if (staffAsg?.voucherId) {
+        const linkedVoucher = await client.financialVoucher.findFirst({
+          where: {
+            id: staffAsg.voucherId,
+            tenantId,
+            deletedAt: null,
+          },
+          include: {
+            entries: {
+              include: { account: true },
+            },
+          },
+        });
+        if (linkedVoucher) {
+          return serializePrisma({
+            success: true,
+            message: 'Crew payout liability voucher already posted.',
+            voucher: linkedVoucher,
+            alreadySynced: true,
+          });
+        }
+      }
+
       if (staffAsg && staffAsg.subEvent?.eventBooking) {
+        const crewMatchFilter = staffAsg.freelancerId
+          ? { freelancerId: staffAsg.freelancerId }
+          : { userId: staffAsg.userId };
+
         let evAsg = await client.eventAssignment.findFirst({
           where: {
             eventBookingId: staffAsg.subEvent.eventBookingId,
-            userId: staffAsg.userId,
             role: staffAsg.role,
+            ...crewMatchFilter,
           },
-          include: { user: true, eventBooking: true },
+          include: { user: true, freelancer: true, eventBooking: true },
         });
 
         if (!evAsg) {
@@ -502,10 +531,11 @@ export class AccountingSyncService {
             data: {
               eventBookingId: staffAsg.subEvent.eventBookingId,
               userId: staffAsg.userId,
+              freelancerId: staffAsg.freelancerId,
               role: staffAsg.role,
               agreedPayment: staffAsg.payoutAmount,
             },
-            include: { user: true, eventBooking: true },
+            include: { user: true, freelancer: true, eventBooking: true },
           });
         }
         assignment = evAsg;
@@ -516,13 +546,36 @@ export class AccountingSyncService {
       throw new Error('Event crew assignment not found or unauthorized');
     }
 
+    if (assignment.voucherId) {
+      const linkedVoucher = await client.financialVoucher.findFirst({
+        where: {
+          id: assignment.voucherId,
+          tenantId,
+          deletedAt: null,
+        },
+        include: {
+          entries: {
+            include: { account: true },
+          },
+        },
+      });
+      if (linkedVoucher) {
+        return serializePrisma({
+          success: true,
+          message: 'Crew payout liability voucher already posted.',
+          voucher: linkedVoucher,
+          alreadySynced: true,
+        });
+      }
+    }
+
     const referenceId = `ASG-PAYOUT-${assignment.id}`;
 
     // 2. Idempotency Check
     const existingVoucher = await client.financialVoucher.findFirst({
       where: {
         tenantId,
-        referenceId,
+        referenceId: { in: [referenceId, `ASG-PAYOUT-${params.assignmentId}`] },
         deletedAt: null,
       },
       include: {
@@ -569,6 +622,8 @@ export class AccountingSyncService {
       client
     );
 
+    const crewDisplayName = assignment.freelancer?.name || assignment.user?.name || 'Crew Member';
+
     // 6. Post double-entry journal voucher
     const voucher = await AccountingService.createVoucher({
       tenantId,
@@ -576,7 +631,7 @@ export class AccountingSyncService {
       type: VoucherType.JOURNAL,
       date: new Date(),
       referenceId,
-      narration: `Accrued shoot payout for ${assignment.user?.name || 'Staff'} as ${assignment.role} on booking #${assignment.eventBooking.bookingNumber} (${assignment.eventBooking.title}).`,
+      narration: `Accrued shoot payout for ${crewDisplayName} as ${assignment.role} on booking #${assignment.eventBooking.bookingNumber} (${assignment.eventBooking.title}).`,
       entries: [
         {
           accountId: expenseAccount.id,
