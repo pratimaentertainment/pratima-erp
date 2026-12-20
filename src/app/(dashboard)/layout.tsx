@@ -10,6 +10,7 @@ import { TenantSplashScreen } from '@/components/layout/tenant-splash-screen';
 import { checkTenantLockStatus } from '@/services/billing/subscription-guard.service';
 import { SubscriptionLockScreen } from '@/components/billing/subscription-lock-screen';
 import { getActivePlatformBroadcast } from '@/actions/super-admin-governance.actions';
+import { BreadcrumbProvider } from '@/components/layout/Breadcrumbs';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -88,7 +89,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <AppContextProvider initialContext={context}>
       <AutoLogoutProvider>
         <TenantSplashScreen tenant={context?.tenant}>
-          <DashboardShell context={context} broadcast={broadcast}>{children}</DashboardShell>
+          <BreadcrumbProvider>
+            <DashboardShell context={context} broadcast={broadcast}>{children}</DashboardShell>
+          </BreadcrumbProvider>
         </TenantSplashScreen>
       </AutoLogoutProvider>
     </AppContextProvider>

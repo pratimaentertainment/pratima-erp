@@ -6,6 +6,7 @@ import { getActiveContext } from '@/lib/context';
 import { Prisma, FollowUpType, FollowUpStatus, FollowUpOutcome, Priority, ReminderStatus } from '@prisma/client';
 import { z } from 'zod';
 import { serializePrisma } from '@/lib/serialize';
+import { partitionLeadFollowUps } from '@/lib/utils/follow-up.utils';
 
 const CreateFollowUpSchema = z.object({
   leadId: z.string().uuid(),
@@ -110,7 +111,8 @@ export class FollowUpService {
     }
     
     const followUps = await FollowUpRepository.findByLeadId(tenantId, leadId);
-    return serializePrisma(followUps);
+    const { active, completed } = partitionLeadFollowUps(followUps);
+    return serializePrisma([...active, ...completed]);
   }
 
   static async create(payload: any) {
@@ -264,7 +266,7 @@ export class FollowUpService {
       const deleted = await FollowUpRepository.softDelete(tx, tenantId, id, userId);
 
       await this.logAction(tx, tenantId, userId, old.leadId, deleted.id, AUDIT_ACTIONS.DELETED, 'Follow-up was deleted.', old, null);
-      return true;
+      return { leadId: old.leadId };
     });
   }
 }

@@ -20,7 +20,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { format, formatDistanceToNow, isPast } from 'date-fns';
+import { format } from 'date-fns';
 import {
   Phone,
   MessageSquare,
@@ -33,17 +33,22 @@ import {
   Columns3,
   LayoutList,
   User as UserIcon,
-  Sparkles,
   RotateCcw,
-  Tag,
   X,
   ExternalLink,
   Flame,
   CalendarDays,
   Video,
   Mail,
-  Users
+  Users,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
+import {
+  isClosedLeadStatus,
+  sortActiveFollowUpsAsc,
+  sortCompletedFollowUpsDesc,
+} from '@/lib/utils/follow-up.utils';
 
 interface FollowUpRecord {
   id: string;
@@ -108,12 +113,47 @@ function cleanPhoneNumber(phone?: string | null): string {
   return digits;
 }
 
-export function FollowUpClient({ initialData }: { initialData: FollowUpDashboardData }) {
+const TYPE_FILTER_ITEMS = [
+  { value: 'ALL', label: 'Type: All' },
+  { value: 'CALL', label: 'Type: Call' },
+  { value: 'WHATSAPP', label: 'Type: WhatsApp' },
+  { value: 'EMAIL', label: 'Type: Email' },
+  { value: 'MEETING', label: 'Type: Meeting' },
+  { value: 'VIDEO_CALL', label: 'Type: Video Call' },
+];
+
+const PRIORITY_FILTER_ITEMS = [
+  { value: 'ALL', label: 'Priority: All' },
+  { value: 'URGENT', label: 'Priority: Urgent' },
+  { value: 'HIGH', label: 'Priority: High' },
+  { value: 'MEDIUM', label: 'Priority: Medium' },
+  { value: 'LOW', label: 'Priority: Low' },
+];
+
+export function FollowUpClient({
+  initialData,
+  referenceNowIso,
+}: {
+  initialData: FollowUpDashboardData;
+  referenceNowIso: string;
+}) {
   const [data, setData] = React.useState<FollowUpDashboardData>(initialData);
+  const [prevInitialData, setPrevInitialData] = React.useState<FollowUpDashboardData>(initialData);
   const [viewMode, setViewMode] = React.useState<'board' | 'list'>('board');
   const [searchQuery, setSearchQuery] = React.useState('');
   const [typeFilter, setTypeFilter] = React.useState<string>('ALL');
   const [priorityFilter, setPriorityFilter] = React.useState<string>('ALL');
+  const [showClosedLeads, setShowClosedLeads] = React.useState<boolean>(false);
+
+  if (initialData !== prevInitialData) {
+    setPrevInitialData(initialData);
+    setData(initialData);
+  }
+
+  const referenceNowMs = React.useMemo(() => {
+    const ms = Date.parse(referenceNowIso);
+    return Number.isFinite(ms) ? ms : 0;
+  }, [referenceNowIso]);
 
   // Dialog State: Quick Completion
   const [completeModalItem, setCompleteModalItem] = React.useState<FollowUpRecord | null>(null);
@@ -127,41 +167,94 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
   const [rescheduleReason, setRescheduleReason] = React.useState<string>('');
   const [isRescheduling, setIsRescheduling] = React.useState<boolean>(false);
 
+  // Count active follow-ups belonging to closed WON/LOST leads so hidden items are surfaced transparently
+  const hiddenClosedCount = React.useMemo(() => {
+    return [...data.overdue, ...data.today, ...data.upcoming].filter((item) =>
+      isClosedLeadStatus(item.lead?.status)
+    ).length;
+  }, [data.overdue, data.today, data.upcoming]);
+
+  const scopedOverdue = React.useMemo(() => {
+    const list = showClosedLeads
+      ? data.overdue
+      : data.overdue.filter((item) => !isClosedLeadStatus(item.lead?.status));
+    return sortActiveFollowUpsAsc(list);
+  }, [data.overdue, showClosedLeads]);
+
+  const scopedToday = React.useMemo(() => {
+    const list = showClosedLeads
+      ? data.today
+      : data.today.filter((item) => !isClosedLeadStatus(item.lead?.status));
+    return sortActiveFollowUpsAsc(list);
+  }, [data.today, showClosedLeads]);
+
+  const scopedUpcoming = React.useMemo(() => {
+    const list = showClosedLeads
+      ? data.upcoming
+      : data.upcoming.filter((item) => !isClosedLeadStatus(item.lead?.status));
+    return sortActiveFollowUpsAsc(list);
+  }, [data.upcoming, showClosedLeads]);
+
+  const scopedCompleted = React.useMemo(() => {
+    const list = showClosedLeads
+      ? data.completed
+      : data.completed.filter((item) => !isClosedLeadStatus(item.lead?.status));
+    return sortCompletedFollowUpsDesc(list);
+  }, [data.completed, showClosedLeads]);
+
+  const visibleStats = React.useMemo(
+    () => ({
+      totalPending: scopedOverdue.length + scopedToday.length + scopedUpcoming.length,
+      overdueCount: scopedOverdue.length,
+      todayCount: scopedToday.length,
+      upcomingCount: scopedUpcoming.length,
+    }),
+    [scopedOverdue.length, scopedToday.length, scopedUpcoming.length]
+  );
+
   // Active filter helper
-  const filterList = (list: FollowUpRecord[]) => {
-    return list.filter((item) => {
-      const q = searchQuery.toLowerCase().trim();
-      const customer = item.lead?.customer;
-      const customerName =
-        [customer?.firstName, customer?.lastName].filter(Boolean).join(' ').trim() ||
-        customer?.name ||
-        'Valued Client';
-      const phone = customer?.phone || '';
-      const email = customer?.email || '';
-      const leadCode = item.lead?.leadCode || '';
-      const assignedName = item.assignedTo?.name || item.lead?.assignedTo?.name || '';
-      const notes = item.notes || '';
+  const filterList = React.useCallback(
+    (list: FollowUpRecord[]) => {
+      return list.filter((item) => {
+        const q = searchQuery.toLowerCase().trim();
+        const customer = item.lead?.customer;
+        const customerName =
+          [customer?.firstName, customer?.lastName].filter(Boolean).join(' ').trim() ||
+          customer?.name ||
+          'Valued Client';
+        const phone = customer?.phone || '';
+        const email = customer?.email || '';
+        const leadCode = item.lead?.leadCode || '';
+        const assignedName = item.assignedTo?.name || item.lead?.assignedTo?.name || '';
+        const notes = item.notes || '';
 
-      const matchesSearch =
-        !q ||
-        customerName.toLowerCase().includes(q) ||
-        phone.toLowerCase().includes(q) ||
-        email.toLowerCase().includes(q) ||
-        leadCode.toLowerCase().includes(q) ||
-        assignedName.toLowerCase().includes(q) ||
-        notes.toLowerCase().includes(q);
+        const matchesSearch =
+          !q ||
+          customerName.toLowerCase().includes(q) ||
+          phone.toLowerCase().includes(q) ||
+          email.toLowerCase().includes(q) ||
+          leadCode.toLowerCase().includes(q) ||
+          assignedName.toLowerCase().includes(q) ||
+          notes.toLowerCase().includes(q);
 
-      const matchesType = typeFilter === 'ALL' || item.type === typeFilter;
-      const matchesPriority = priorityFilter === 'ALL' || item.priority === priorityFilter;
+        const matchesType = typeFilter === 'ALL' || item.type === typeFilter;
+        const matchesPriority = priorityFilter === 'ALL' || item.priority === priorityFilter;
 
-      return matchesSearch && matchesType && matchesPriority;
-    });
-  };
+        return matchesSearch && matchesType && matchesPriority;
+      });
+    },
+    [searchQuery, typeFilter, priorityFilter]
+  );
 
-  const filteredOverdue = React.useMemo(() => filterList(data.overdue), [data.overdue, searchQuery, typeFilter, priorityFilter]);
-  const filteredToday = React.useMemo(() => filterList(data.today), [data.today, searchQuery, typeFilter, priorityFilter]);
-  const filteredUpcoming = React.useMemo(() => filterList(data.upcoming), [data.upcoming, searchQuery, typeFilter, priorityFilter]);
-  const filteredCompleted = React.useMemo(() => filterList(data.completed), [data.completed, searchQuery, typeFilter, priorityFilter]);
+  const filteredOverdue = React.useMemo(() => filterList(scopedOverdue), [scopedOverdue, filterList]);
+  const filteredToday = React.useMemo(() => filterList(scopedToday), [scopedToday, filterList]);
+  const filteredUpcoming = React.useMemo(() => filterList(scopedUpcoming), [scopedUpcoming, filterList]);
+  const filteredCompleted = React.useMemo(() => filterList(scopedCompleted), [scopedCompleted, filterList]);
+
+  const displayTypeLabel =
+    TYPE_FILTER_ITEMS.find((t) => t.value === typeFilter)?.label || 'Type: All';
+  const displayPriorityLabel =
+    PRIORITY_FILTER_ITEMS.find((p) => p.value === priorityFilter)?.label || 'Priority: All';
 
   // Quick Complete Execution
   const handleQuickComplete = async (item: FollowUpRecord, outcome?: string, notes?: string) => {
@@ -224,11 +317,11 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
             const cleanUpcoming = d.upcoming.filter((f) => f.id !== updated.id);
 
             if (targetDate < todayStart) {
-              return { ...d, overdue: [...cleanOverdue, updated], today: cleanToday, upcoming: cleanUpcoming };
+              return { ...d, overdue: sortActiveFollowUpsAsc([...cleanOverdue, updated]), today: cleanToday, upcoming: cleanUpcoming };
             } else if (targetDate >= todayStart && targetDate <= todayEnd) {
-              return { ...d, overdue: cleanOverdue, today: [...cleanToday, updated], upcoming: cleanUpcoming };
+              return { ...d, overdue: cleanOverdue, today: sortActiveFollowUpsAsc([...cleanToday, updated]), upcoming: cleanUpcoming };
             } else {
-              return { ...d, overdue: cleanOverdue, today: cleanToday, upcoming: [...cleanUpcoming, updated] };
+              return { ...d, overdue: cleanOverdue, today: cleanToday, upcoming: sortActiveFollowUpsAsc([...cleanUpcoming, updated]) };
             }
           });
         }
@@ -286,8 +379,9 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
     const cleanPhone = cleanPhoneNumber(phone);
     const assignedName = item.assignedTo?.name || item.lead?.assignedTo?.name || 'Unassigned';
     const dateObj = new Date(item.followUpDate);
-
-    const isOverdueItem = category === 'overdue' || (category !== 'completed' && isPast(dateObj));
+    const isOverdueItem =
+      category === 'overdue' ||
+      (category !== 'completed' && Number.isFinite(dateObj.getTime()) && dateObj.getTime() < referenceNowMs);
 
     return (
       <div
@@ -342,6 +436,14 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
             <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-semibold">
               {item.lead?.status}
             </Badge>
+            {item.status === 'RESCHEDULED' && (
+              <Badge
+                variant="outline"
+                className="text-[10px] px-1.5 py-0 h-4 font-medium bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800"
+              >
+                Rescheduled
+              </Badge>
+            )}
             {item.lead?.package?.name && (
               <span className="text-[10px] text-muted-foreground truncate max-w-[120px]">
                 {item.lead.package.name}
@@ -437,7 +539,7 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
         <div className="p-4 rounded-xl border bg-card flex items-center justify-between shadow-xs">
           <div>
             <div className="text-xs text-muted-foreground font-medium">Pending Follow-ups</div>
-            <div className="text-2xl font-black text-foreground mt-0.5">{data.stats.totalPending}</div>
+            <div className="text-2xl font-black text-foreground mt-0.5">{visibleStats.totalPending}</div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
             <Clock className="w-5 h-5" />
@@ -451,7 +553,7 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
               <span>Overdue</span>
             </div>
             <div className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5">
-              {data.stats.overdueCount}
+              {visibleStats.overdueCount}
             </div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center font-bold">
@@ -466,7 +568,7 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
               <span>Due Today</span>
             </div>
             <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5">
-              {data.stats.todayCount}
+              {visibleStats.todayCount}
             </div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center font-bold">
@@ -477,7 +579,7 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
         <div className="p-4 rounded-xl border bg-card flex items-center justify-between shadow-xs">
           <div>
             <div className="text-xs text-muted-foreground font-medium">Upcoming</div>
-            <div className="text-2xl font-black text-foreground mt-0.5">{data.stats.upcomingCount}</div>
+            <div className="text-2xl font-black text-foreground mt-0.5">{visibleStats.upcomingCount}</div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center text-muted-foreground">
             <Calendar className="w-5 h-5" />
@@ -486,10 +588,10 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
       </div>
 
       {/* Control & Search Toolbar */}
-      <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center bg-card border rounded-xl p-4 shadow-xs">
-        <div className="flex flex-1 flex-wrap items-center gap-3 w-full sm:w-auto">
+      <div className="flex flex-col lg:flex-row gap-3 justify-between items-start lg:items-center bg-card border rounded-xl p-4 shadow-xs">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5 w-full lg:w-auto">
           {/* Search */}
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               placeholder="Search by client, phone, lead..."
@@ -508,33 +610,67 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
           </div>
 
           {/* Type Filter */}
-          <Select value={typeFilter} onValueChange={(val) => setTypeFilter(val || 'ALL')}>
-            <SelectTrigger className="w-[130px] h-9 text-xs">
-              <SelectValue placeholder="Type" />
+          <Select
+            value={typeFilter}
+            onValueChange={(val) => setTypeFilter(val || 'ALL')}
+            items={TYPE_FILTER_ITEMS}
+          >
+            <SelectTrigger className="w-[155px] h-9 text-xs">
+              <SelectValue placeholder="Type: All">{displayTypeLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Types</SelectItem>
-              <SelectItem value="CALL">Call</SelectItem>
-              <SelectItem value="WHATSAPP">WhatsApp</SelectItem>
-              <SelectItem value="EMAIL">Email</SelectItem>
-              <SelectItem value="MEETING">Meeting</SelectItem>
-              <SelectItem value="VIDEO_CALL">Video Call</SelectItem>
+              {TYPE_FILTER_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
 
           {/* Priority Filter */}
-          <Select value={priorityFilter} onValueChange={(val) => setPriorityFilter(val || 'ALL')}>
-            <SelectTrigger className="w-[130px] h-9 text-xs">
-              <SelectValue placeholder="Priority" />
+          <Select
+            value={priorityFilter}
+            onValueChange={(val) => setPriorityFilter(val || 'ALL')}
+            items={PRIORITY_FILTER_ITEMS}
+          >
+            <SelectTrigger className="w-[160px] h-9 text-xs">
+              <SelectValue placeholder="Priority: All">{displayPriorityLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Priorities</SelectItem>
-              <SelectItem value="URGENT">Urgent</SelectItem>
-              <SelectItem value="HIGH">High</SelectItem>
-              <SelectItem value="MEDIUM">Medium</SelectItem>
-              <SelectItem value="LOW">Low</SelectItem>
+              {PRIORITY_FILTER_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
+
+          {/* Show Closed Leads (WON/LOST) Toggle */}
+          <Button
+            type="button"
+            variant={showClosedLeads ? 'secondary' : 'outline'}
+            size="sm"
+            aria-pressed={showClosedLeads}
+            onClick={() => setShowClosedLeads((prev) => !prev)}
+            className="h-9 text-xs font-medium gap-1.5"
+          >
+            {showClosedLeads ? (
+              <Eye className="w-3.5 h-3.5 text-primary" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5 text-muted-foreground" />
+            )}
+            <span>Show Closed Leads (WON/LOST)</span>
+          </Button>
+
+          {!showClosedLeads && hiddenClosedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowClosedLeads(true)}
+              className="text-[11px] font-medium px-2.5 py-1 rounded-full border border-dashed bg-muted/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            >
+              {hiddenClosedCount} from WON/LOST leads hidden — click to view
+            </button>
+          )}
         </div>
 
         {/* View Switcher */}
@@ -702,6 +838,25 @@ export function FollowUpClient({ initialData }: { initialData: FollowUpDashboard
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {filteredUpcoming.map((item) => renderCard(item, 'upcoming'))}
+              </div>
+            )}
+          </div>
+
+          {/* Completed Section (Muted, Sorted by completedAt DESC) */}
+          <div className="space-y-3 border-t pt-5">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <h3 className="text-sm font-bold text-muted-foreground">
+                Completed Recently ({filteredCompleted.length})
+              </h3>
+            </div>
+            {filteredCompleted.length === 0 ? (
+              <div className="p-4 border rounded-xl text-center text-xs text-muted-foreground bg-muted/20">
+                No recently completed follow-ups.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 opacity-85">
+                {filteredCompleted.map((item) => renderCard(item, 'completed'))}
               </div>
             )}
           </div>

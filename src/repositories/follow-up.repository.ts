@@ -25,7 +25,7 @@ export class FollowUpRepository {
     const where: Prisma.FollowUpWhereInput = {
       tenantId,
       branchId,
-      status: 'PENDING',
+      status: { in: ['PENDING', 'RESCHEDULED'] },
       deletedAt: null,
       ...filters,
     };
@@ -45,7 +45,7 @@ export class FollowUpRepository {
     return prisma.followUp.findMany({
       where: { tenantId, leadId, deletedAt: null },
       include: { assignedTo: true },
-      orderBy: { followUpDate: 'desc' },
+      orderBy: { followUpDate: 'asc' },
     });
   }
 

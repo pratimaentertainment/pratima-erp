@@ -6,7 +6,12 @@ import { revalidatePath } from 'next/cache';
 export async function createFollowUp(data: any) {
   try {
     const followUp = await FollowUpService.create(data);
-    revalidatePath(`/leads/${data.leadId}`);
+    if (data?.leadId) {
+      revalidatePath(`/leads/${data.leadId}`);
+    }
+    revalidatePath('/leads');
+    revalidatePath('/operations/follow-ups');
+    revalidatePath('/dashboard');
     return { success: true, data: followUp };
   } catch (error: any) {
     return { success: false, error: error.message || 'Failed to create follow-up' };
@@ -16,7 +21,12 @@ export async function createFollowUp(data: any) {
 export async function updateFollowUp(id: string, data: any) {
   try {
     const followUp = await FollowUpService.update(id, data);
-    revalidatePath(`/leads/${followUp.leadId}`);
+    if (followUp?.leadId) {
+      revalidatePath(`/leads/${followUp.leadId}`);
+    }
+    revalidatePath('/leads');
+    revalidatePath('/operations/follow-ups');
+    revalidatePath('/dashboard');
     return { success: true, data: followUp };
   } catch (error: any) {
     return { success: false, error: error.message || 'Failed to update follow-up' };
@@ -25,7 +35,13 @@ export async function updateFollowUp(id: string, data: any) {
 
 export async function deleteFollowUp(id: string) {
   try {
-    await FollowUpService.softDelete(id);
+    const result = await FollowUpService.softDelete(id);
+    if (result?.leadId) {
+      revalidatePath(`/leads/${result.leadId}`);
+    }
+    revalidatePath('/leads');
+    revalidatePath('/operations/follow-ups');
+    revalidatePath('/dashboard');
     return { success: true };
   } catch (error: any) {
     return { success: false, error: error.message || 'Failed to delete follow-up' };
@@ -48,6 +64,7 @@ export async function markFollowUpCompleted(followUpId: string, outcome?: any, n
       revalidatePath(`/leads/${followUp.leadId}`);
     }
     revalidatePath('/leads');
+    revalidatePath('/operations/follow-ups');
     revalidatePath('/dashboard');
     return { success: true, data: followUp };
   } catch (error: any) {

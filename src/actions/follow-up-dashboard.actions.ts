@@ -78,7 +78,11 @@ export async function getCentralizedFollowUpsAction(): Promise<
         },
         assignedTo: true,
       },
-      orderBy: { completedAt: 'desc' },
+      orderBy: [
+        { completedAt: 'desc' },
+        { updatedAt: 'desc' },
+        { followUpDate: 'desc' },
+      ],
       take: 30,
     });
 
@@ -274,6 +278,7 @@ export async function rescheduleFollowUpQuickAction(
 
     revalidatePath('/operations/follow-ups');
     revalidatePath(`/leads/${existing.leadId}`);
+    revalidatePath('/leads');
     revalidatePath('/dashboard');
 
     return {
