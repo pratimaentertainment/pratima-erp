@@ -456,7 +456,7 @@ export class QuotationHandoffService {
               endDate,
               status: EventBookingStatus.CONFIRMED,
               journeyStatus: JourneyStatus.BOOKED,
-              location: quotation.functions?.[0]?.venue || null,
+              location: quotation.functions?.[0]?.venue || quotation.lead?.inquiry?.venue || null,
               notes: bookingNotes,
               ...(resolvedUserId ? { createdById: resolvedUserId } : {}),
             },
@@ -494,7 +494,7 @@ export class QuotationHandoffService {
                 eventDate: subEventDate,
                 startTime: '09:00',
                 endTime: '18:00',
-                locationVenue: func.venue || booking.location || null,
+                locationVenue: func.venue || booking.location || quotation.lead?.inquiry?.venue || null,
                 notes: `Function from Quotation: ${func.name}`,
               },
             });
@@ -510,7 +510,7 @@ export class QuotationHandoffService {
               eventDate: startDate,
               startTime: '09:00',
               endTime: '18:00',
-              locationVenue: booking.location || null,
+              locationVenue: booking.location || quotation.lead?.inquiry?.venue || null,
               notes: 'Primary event session created during quotation handoff',
             },
           });

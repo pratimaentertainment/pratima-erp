@@ -28,9 +28,14 @@ export interface SanitizedCrewPass {
     eventDate: string;
     startTime: string;
     endTime: string;
+    eventStartTime: string | null;
     locationVenue: string | null;
+    venueAddress: string | null;
+    googleMapsUrl: string | null;
+    crewReportingNote: string | null;
     notes: string | null;
   };
+  assignmentNotes: string | null;
   eventTitle: string;
   bookingNumber: string;
   role: string;
@@ -289,9 +294,14 @@ export async function verifyCrewPassPin(
         eventDate: subEvent.eventDate.toISOString(),
         startTime: subEvent.startTime,
         endTime: subEvent.endTime,
+        eventStartTime: subEvent.eventStartTime ?? null,
         locationVenue: subEvent.locationVenue,
+        venueAddress: subEvent.venueAddress ?? null,
+        googleMapsUrl: subEvent.googleMapsUrl ?? null,
+        crewReportingNote: subEvent.crewReportingNote ?? null,
         notes: subEvent.notes,
       },
+      assignmentNotes: assignment.notes ?? null,
       eventTitle: booking.title,
       bookingNumber: booking.bookingNumber,
       role: assignment.role.replace(/_/g, ' '),

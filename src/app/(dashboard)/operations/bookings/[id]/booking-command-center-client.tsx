@@ -81,7 +81,15 @@ import {
   unassignCrewFromSubEventAction,
   createProjectFreelancerAction,
   generateAndDispatchCallSheetAction,
+  updateSubEventVenueScheduleAction,
 } from '@/actions/shoot-logistics.actions';
+import {
+  buildGoogleMapsUrl,
+  formatTimeDisplay,
+  hasExplicitMapPin,
+  normalizeTo24HourTime,
+  sanitizeHttpsUrl,
+} from '@/lib/utils/sub-event-schedule';
 import { recordBookingRawBackupAndUnlockPayoutsAction } from '@/actions/data-ingestion.actions';
 import { createSelectionBoardAction } from '@/actions/selection.actions';
 import { ByosFolderUploader } from '@/components/gallery/byos-folder-uploader';
@@ -310,6 +318,20 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   const [newSubEventVenue, setNewSubEventVenue] = React.useState(booking.location || '');
   const [isCreatingSubEvent, setIsCreatingSubEvent] = React.useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = React.useState(false);
+
+  // Per-SubEvent Venue, Maps & Schedule Editor State (Single Source of Truth)
+  const [isEditingVenueSchedule, setIsEditingVenueSchedule] = React.useState(false);
+  const [editCallTime, setEditCallTime] = React.useState('09:00');
+  const [editPackUpTime, setEditPackUpTime] = React.useState('18:00');
+  const [editEventStartTime, setEditEventStartTime] = React.useState('');
+  const [editVenueName, setEditVenueName] = React.useState('');
+  const [editVenueAddress, setEditVenueAddress] = React.useState('');
+  const [editGoogleMapsUrl, setEditGoogleMapsUrl] = React.useState('');
+  const [editCrewReportingNote, setEditCrewReportingNote] = React.useState('');
+  const [showMuhuratField, setShowMuhuratField] = React.useState(false);
+  const [showAddressNoteFields, setShowAddressNoteFields] = React.useState(false);
+  const [alsoCopyReportingNote, setAlsoCopyReportingNote] = React.useState(true);
+  const [isSavingVenueSchedule, setIsSavingVenueSchedule] = React.useState(false);
 
   const customer = booking.customer || {};
   const customerName =
@@ -774,8 +796,9 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     setIsDispatchingCallSheet(true);
     try {
       const baseDate = subEvent.eventDate ? new Date(subEvent.eventDate) : new Date(booking.startDate);
-      if (subEvent.startTime && /^\d{1,2}:\d{2}/.test(String(subEvent.startTime).trim())) {
-        const [hh, mm] = String(subEvent.startTime).trim().split(':').map(Number);
+      const normalizedCall = normalizeTo24HourTime(subEvent.startTime);
+      if (normalizedCall && /^\d{2}:\d{2}$/.test(normalizedCall)) {
+        const [hh, mm] = normalizedCall.split(':').map(Number);
         if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
           baseDate.setHours(hh, mm, 0, 0);
         }
@@ -783,12 +806,20 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
       const reportingVenue =
         (subEvent.locationVenue || booking.location || 'Studio Location').trim() || 'Studio Location';
+      const resolvedMapsLink =
+        sanitizeHttpsUrl(subEvent.googleMapsUrl) ||
+        buildGoogleMapsUrl({
+          googleMapsUrl: subEvent.googleMapsUrl,
+          venue: subEvent.locationVenue || booking.location,
+          address: subEvent.venueAddress,
+        });
 
       const res = await generateAndDispatchCallSheetAction({
         bookingId: booking.id,
         subEventId: subEvent.id,
         callTime: baseDate.toISOString(),
         reportingVenue: reportingVenue.length >= 2 ? reportingVenue : 'Studio Location',
+        googleMapsLink: resolvedMapsLink,
         dressCode: 'All Black Professional',
       });
 
@@ -811,6 +842,89 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     } finally {
       setIsDispatchingCallSheet(false);
     }
+  };
+
+  const openVenueScheduleEditor = (subEvent: any) => {
+    setEditCallTime(normalizeTo24HourTime(subEvent.startTime) || '09:00');
+    setEditPackUpTime(normalizeTo24HourTime(subEvent.endTime) || '18:00');
+    setEditEventStartTime(normalizeTo24HourTime(subEvent.eventStartTime) || '');
+    setEditVenueName(subEvent.locationVenue || '');
+    setEditVenueAddress(subEvent.venueAddress || '');
+    setEditGoogleMapsUrl(subEvent.googleMapsUrl || '');
+    setEditCrewReportingNote(subEvent.crewReportingNote || '');
+    setShowMuhuratField(Boolean(subEvent.eventStartTime));
+    setShowAddressNoteFields(Boolean(subEvent.venueAddress || subEvent.crewReportingNote));
+    setIsEditingVenueSchedule(true);
+  };
+
+  const handleSaveVenueSchedule = async (e: React.FormEvent, subEventId: string) => {
+    e.preventDefault();
+    if (!editCallTime.trim() || !editPackUpTime.trim()) {
+      toast.error('Call Time and Pack-up Time are required.');
+      return;
+    }
+    if (editGoogleMapsUrl.trim() && !sanitizeHttpsUrl(editGoogleMapsUrl)) {
+      toast.error('Google Maps Link must start with https://');
+      return;
+    }
+
+    setIsSavingVenueSchedule(true);
+    try {
+      const res = await updateSubEventVenueScheduleAction({
+        subEventId,
+        callTime: editCallTime.trim(),
+        packUpTime: editPackUpTime.trim(),
+        eventStartTime: editEventStartTime.trim() || null,
+        venue: editVenueName.trim() || null,
+        address: editVenueAddress.trim() || null,
+        googleMapsUrl: editGoogleMapsUrl.trim() || null,
+        crewReportingNote: editCrewReportingNote.trim() || null,
+      });
+
+      if (!res.success) {
+        toast.error(res.error || 'Failed to save venue & schedule.');
+        return;
+      }
+
+      toast.success(res.message || 'Function venue & schedule updated.');
+      setIsEditingVenueSchedule(false);
+      router.refresh();
+    } catch (err: any) {
+      toast.error(err?.message || 'Error updating venue & schedule.');
+    } finally {
+      setIsSavingVenueSchedule(false);
+    }
+  };
+
+  const handleCopyPreviousFunctionVenue = (prevSubEvent: any) => {
+    if (!prevSubEvent) return;
+    setEditVenueName(prevSubEvent.locationVenue || '');
+    setEditVenueAddress(prevSubEvent.venueAddress || '');
+    setEditGoogleMapsUrl(prevSubEvent.googleMapsUrl || '');
+    if (alsoCopyReportingNote && prevSubEvent.crewReportingNote) {
+      setEditCrewReportingNote(prevSubEvent.crewReportingNote);
+    }
+    if (prevSubEvent.venueAddress || (alsoCopyReportingNote && prevSubEvent.crewReportingNote)) {
+      setShowAddressNoteFields(true);
+    }
+    toast.success(`Copied venue from "${prevSubEvent.name}"`);
+  };
+
+  const getCallSheetStatusForSubEvent = (subEvent: any) => {
+    const matchedCallSheet =
+      (booking.callSheets || []).find((cs: any) => cs.subEventId === subEvent.id) ||
+      (booking.callSheets || []).find((cs: any) => !cs.subEventId);
+
+    if (!matchedCallSheet) {
+      return { hasCallSheet: false, detailsChanged: false, matchedCallSheet: null };
+    }
+
+    const subUpdatedMs = subEvent.updatedAt ? new Date(subEvent.updatedAt).getTime() : 0;
+    const csRefTime = matchedCallSheet.updatedAt || matchedCallSheet.createdAt;
+    const csUpdatedMs = csRefTime ? new Date(csRefTime).getTime() : 0;
+    const detailsChanged = subUpdatedMs > 0 && csUpdatedMs > 0 && subUpdatedMs - csUpdatedMs > 2000;
+
+    return { hasCallSheet: true, detailsChanged, matchedCallSheet };
   };
 
   const invoice = booking.invoice;
@@ -1442,6 +1556,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 : '';
 
               return (
+                <div className="space-y-6">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                   {/* Left: Smart Next Actions Checklist */}
                   <Card className="lg:col-span-7 shadow-2xs">
@@ -1780,6 +1895,136 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     </Card>
                   </div>
                 </div>
+
+                {/* Read-Only Functions, Times & Venues Summary Card */}
+                {(() => {
+                  const functionsMissingDetails = subEvents.filter(
+                    (se: any) => !se.locationVenue || !se.startTime
+                  );
+                  return (
+                    <Card className="shadow-2xs">
+                      <CardHeader className="pb-3 border-b">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <MapPin className="w-4 h-4 text-primary" />
+                            <CardTitle className="text-sm font-bold">
+                              Functions, Times &amp; Venues ({subEvents.length})
+                            </CardTitle>
+                            {functionsMissingDetails.length > 0 && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                              >
+                                {functionsMissingDetails.length} function(s) need venue or call time
+                              </Badge>
+                            )}
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setActiveTab('crew')}
+                            className="h-7 text-xs gap-1"
+                          >
+                            <span>Manage in Crew Tab</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </Button>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="p-4">
+                        {subEvents.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">
+                            No sub-event functions added yet. Switch to Crew &amp; Freelancers to add functions.
+                          </p>
+                        ) : (
+                          <div className="divide-y">
+                            {subEvents.map((se: any) => {
+                              const mapUrl = buildGoogleMapsUrl({
+                                googleMapsUrl: se.googleMapsUrl,
+                                venue: se.locationVenue,
+                                address: se.venueAddress,
+                              });
+                              const csStatus = getCallSheetStatusForSubEvent(se);
+                              return (
+                                <div
+                                  key={se.id}
+                                  className="py-2.5 first:pt-0 last:pb-0 flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs"
+                                >
+                                  <div className="space-y-0.5 min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-semibold text-foreground">{se.name}</span>
+                                      <span className="text-muted-foreground">
+                                        {formatDate(se.eventDate, 'dd MMM yyyy')}
+                                      </span>
+                                      <Badge variant="secondary" className="font-mono text-[10px]">
+                                        {formatTimeDisplay(se.startTime) || se.startTime} –{' '}
+                                        {formatTimeDisplay(se.endTime) || se.endTime}
+                                      </Badge>
+                                      {se.eventStartTime && (
+                                        <Badge
+                                          variant="outline"
+                                          className="text-[10px] bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30"
+                                        >
+                                          Muhurat: {formatTimeDisplay(se.eventStartTime)}
+                                        </Badge>
+                                      )}
+                                      {csStatus.detailsChanged && (
+                                        <Badge
+                                          variant="outline"
+                                          className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                        >
+                                          Details Changed — Resend Call Sheet
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                                      <span className="flex items-center gap-1">
+                                        <MapPin className="w-3 h-3 shrink-0" />
+                                        {se.locationVenue || se.venueAddress ? (
+                                          <span>
+                                            {[se.locationVenue, se.venueAddress].filter(Boolean).join(' — ')}
+                                          </span>
+                                        ) : (
+                                          <span className="italic text-amber-600 dark:text-amber-400">
+                                            Venue not set yet
+                                          </span>
+                                        )}
+                                      </span>
+                                      {mapUrl && (
+                                        <a
+                                          href={mapUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary hover:underline"
+                                        >
+                                          <ExternalLink className="w-3 h-3" />
+                                          <span>{hasExplicitMapPin(se.googleMapsUrl) ? 'Open Map' : 'Search Venue'}</span>
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      setSelectedSubEventId(se.id);
+                                      setActiveTab('crew');
+                                      openVenueScheduleEditor(se);
+                                    }}
+                                    className="h-7 text-[11px] shrink-0 self-start md:self-center"
+                                  >
+                                    Edit Venue &amp; Time
+                                  </Button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })()}
+                </div>
               );
             })()}
           </TabsContent>
@@ -1891,7 +2136,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     key={se.id}
                     size="sm"
                     variant={selectedSubEventId === se.id ? 'default' : 'outline'}
-                    onClick={() => setSelectedSubEventId(se.id)}
+                    onClick={() => {
+                      setSelectedSubEventId(se.id);
+                      setIsEditingVenueSchedule(false);
+                    }}
                     className="text-xs h-7 px-3 font-medium"
                   >
                     {se.name} ({formatDate(se.eventDate, 'dd MMM')})
@@ -1912,62 +2160,326 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               </Button>
             </div>
 
-            {activeSubEvent && (
+            {activeSubEvent && (() => {
+              const activeIndex = subEvents.findIndex((s: any) => s.id === activeSubEvent.id);
+              const previousSubEvent = activeIndex > 0 ? subEvents[activeIndex - 1] : null;
+              const csStatus = getCallSheetStatusForSubEvent(activeSubEvent);
+              const activeMapsUrl = buildGoogleMapsUrl({
+                googleMapsUrl: activeSubEvent.googleMapsUrl,
+                venue: activeSubEvent.locationVenue,
+                address: activeSubEvent.venueAddress,
+              });
+
+              return (
               <div className="space-y-6">
                 {/* Function Header Banner */}
-                <div className="rounded-xl border bg-card p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-lg font-bold font-heading text-foreground">{activeSubEvent.name}</h2>
-                      <Badge variant="outline" className="text-[10px] font-semibold">
-                        {activeSubEvent.staffAssignments?.length || 0} Crew Assigned
-                      </Badge>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1.5 font-medium text-foreground">
-                        <Calendar className="w-3.5 h-3.5 text-primary" />
-                        {formatDate(activeSubEvent.eventDate, 'EEEE, dd MMMM yyyy')}
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                        {activeSubEvent.startTime} to {activeSubEvent.endTime}
-                      </span>
-                      {activeSubEvent.locationVenue && (
-                        <span className="flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-muted-foreground" />
-                          {activeSubEvent.locationVenue}
+                <div className="rounded-xl border bg-card p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-bold font-heading text-foreground">{activeSubEvent.name}</h2>
+                        <Badge variant="outline" className="text-[10px] font-semibold">
+                          {activeSubEvent.staffAssignments?.length || 0} Crew Assigned
+                        </Badge>
+                        {activeSubEvent.eventStartTime && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30"
+                          >
+                            Event / Muhurat: {formatTimeDisplay(activeSubEvent.eventStartTime)}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1.5 font-medium text-foreground">
+                          <Calendar className="w-3.5 h-3.5 text-primary" />
+                          {formatDate(activeSubEvent.eventDate, 'EEEE, dd MMMM yyyy')}
                         </span>
+                        <span className="flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                          Call {formatTimeDisplay(activeSubEvent.startTime) || activeSubEvent.startTime} – Pack-up{' '}
+                          {formatTimeDisplay(activeSubEvent.endTime) || activeSubEvent.endTime}
+                        </span>
+                        {(activeSubEvent.locationVenue || activeSubEvent.venueAddress) && (
+                          <span className="flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                            <span>
+                              {[activeSubEvent.locationVenue, activeSubEvent.venueAddress]
+                                .filter(Boolean)
+                                .join(' — ')}
+                            </span>
+                          </span>
+                        )}
+                        {activeMapsUrl && (
+                          <a
+                            href={activeMapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-primary font-semibold hover:underline"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>{hasExplicitMapPin(activeSubEvent.googleMapsUrl) ? 'Open Map' : 'Search Venue'}</span>
+                          </a>
+                        )}
+                      </div>
+                      {activeSubEvent.crewReportingNote && (
+                        <div className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-md px-2.5 py-1 inline-flex items-center gap-1.5 mt-1">
+                          <FileText className="w-3 h-3 shrink-0" />
+                          <span>
+                            <strong>Crew Note (Private):</strong> {activeSubEvent.crewReportingNote}
+                          </span>
+                        </div>
                       )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {csStatus.hasCallSheet && csStatus.detailsChanged && (
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30 gap-1"
+                        >
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>Details Changed — Resend Call Sheet</span>
+                        </Badge>
+                      )}
+                      {csStatus.hasCallSheet && !csStatus.detailsChanged && (
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1"
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Call Sheet Saved</span>
+                        </Badge>
+                      )}
+
+                      <Button
+                        type="button"
+                        variant={isEditingVenueSchedule ? 'secondary' : 'outline'}
+                        size="sm"
+                        onClick={() =>
+                          isEditingVenueSchedule
+                            ? setIsEditingVenueSchedule(false)
+                            : openVenueScheduleEditor(activeSubEvent)
+                        }
+                        className="text-xs h-8 gap-1.5"
+                      >
+                        <MapPin className="w-3.5 h-3.5 text-primary" />
+                        <span>{isEditingVenueSchedule ? 'Close Venue Editor' : 'Edit Venue & Time'}</span>
+                      </Button>
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isDispatchingCallSheet}
+                        onClick={() => handleDispatchCallSheet(activeSubEvent)}
+                        className="text-xs h-8 gap-1.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20 font-semibold"
+                      >
+                        {isDispatchingCallSheet ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isDispatchingCallSheet ? 'Saving Call Sheet...' : 'WhatsApp Call Sheet'}</span>
+                      </Button>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {((booking.callSheets || []).find((cs: any) => cs.subEventId === activeSubEvent.id) ||
-                      (booking.callSheets || []).find((cs: any) => !cs.subEventId)) && (
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1"
-                      >
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>Call Sheet Saved</span>
-                      </Badge>
-                    )}
-
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={isDispatchingCallSheet}
-                      onClick={() => handleDispatchCallSheet(activeSubEvent)}
-                      className="text-xs h-8 gap-1.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20 font-semibold"
+                  {/* Single Source of Truth: Edit Venue, Google Maps Pin & Timings Form */}
+                  {isEditingVenueSchedule && (
+                    <form
+                      onSubmit={(e) => handleSaveVenueSchedule(e, activeSubEvent.id)}
+                      className="pt-4 border-t space-y-4 animate-in fade-in-50 duration-150"
                     >
-                      {isDispatchingCallSheet ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Send className="w-3.5 h-3.5" />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                            Edit Venue, Maps Pin &amp; Schedule — {activeSubEvent.name}
+                          </h3>
+                          <p className="text-[11px] text-muted-foreground">
+                            Changes sync across Client Portal, Shoot Calendar, Customer Overview &amp; Crew Call Sheets.
+                          </p>
+                        </div>
+
+                        {previousSubEvent && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {previousSubEvent.crewReportingNote && (
+                              <label className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={alsoCopyReportingNote}
+                                  onChange={(e) => setAlsoCopyReportingNote(e.target.checked)}
+                                  className="rounded border-border"
+                                />
+                                <span>Include Crew Note</span>
+                              </label>
+                            )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleCopyPreviousFunctionVenue(previousSubEvent)}
+                              className="h-7 text-[11px] gap-1.5"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>Same Venue as Previous Function</span>
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-muted-foreground">
+                            Call Time (Team Arrival) *
+                          </label>
+                          <Input
+                            type="time"
+                            required
+                            value={editCallTime}
+                            onChange={(e) => setEditCallTime(e.target.value)}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-muted-foreground">
+                            Pack-up Time (Shoot End) *
+                          </label>
+                          <Input
+                            type="time"
+                            required
+                            value={editPackUpTime}
+                            onChange={(e) => setEditPackUpTime(e.target.value)}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-muted-foreground">
+                            Venue Name
+                          </label>
+                          <Input
+                            type="text"
+                            placeholder="e.g. Taj Lands End — Grand Ballroom"
+                            value={editVenueName}
+                            onChange={(e) => setEditVenueName(e.target.value)}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-muted-foreground">
+                            Google Maps Link (https://)
+                          </label>
+                          <Input
+                            type="url"
+                            placeholder="https://maps.app.goo.gl/..."
+                            value={editGoogleMapsUrl}
+                            onChange={(e) => setEditGoogleMapsUrl(e.target.value)}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Collapsible Optional Fields: Muhurat Time + Full Address & Private Crew Reporting Note */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setShowMuhuratField((v) => !v)}
+                          className="h-7 text-[11px] px-2.5 text-primary"
+                        >
+                          {showMuhuratField ? '− Hide Muhurat / Event Start Time' : '+ Event Start / Muhurat Time'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setShowAddressNoteFields((v) => !v)}
+                          className="h-7 text-[11px] px-2.5 text-primary"
+                        >
+                          {showAddressNoteFields
+                            ? '− Hide Address & Crew Reporting Note'
+                            : '+ Full Address & Crew Reporting Note'}
+                        </Button>
+                      </div>
+
+                      {showMuhuratField && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-muted/20 p-3 rounded-lg border">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">
+                              Event / Muhurat Time (Optional)
+                            </label>
+                            <Input
+                              type="time"
+                              value={editEventStartTime}
+                              onChange={(e) => setEditEventStartTime(e.target.value)}
+                              className="h-9 text-xs bg-background"
+                            />
+                          </div>
+                          <div className="sm:col-span-1 lg:col-span-3 flex items-center text-[11px] text-muted-foreground">
+                            Use when main ceremony/event starts after crew Call Time (shown clearly to clients on Client Portal).
+                          </div>
+                        </div>
                       )}
-                      <span>{isDispatchingCallSheet ? 'Saving Call Sheet...' : 'WhatsApp Call Sheet'}</span>
-                    </Button>
-                  </div>
+
+                      {showAddressNoteFields && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-muted/20 p-3 rounded-lg border">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-muted-foreground">
+                              Full Venue Address (Shared with Client &amp; Crew)
+                            </label>
+                            <textarea
+                              rows={2}
+                              placeholder="Street, landmark, city, pincode..."
+                              value={editVenueAddress}
+                              onChange={(e) => setEditVenueAddress(e.target.value)}
+                              className="w-full rounded-md border bg-background px-3 py-2 text-xs text-foreground resize-none focus:outline-none focus:ring-1 focus:ring-primary"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                              Crew Reporting Note (Private — visible on Crew Call Sheets only, hidden from Client Portal)
+                            </label>
+                            <textarea
+                              rows={2}
+                              placeholder="e.g. Service Gate 2 entry, power point near stage left, coordinator Rahul 98xxx..."
+                              value={editCrewReportingNote}
+                              onChange={(e) => setEditCrewReportingNote(e.target.value)}
+                              className="w-full rounded-md border border-amber-500/30 bg-background px-3 py-2 text-xs text-foreground resize-none focus:outline-none focus:ring-1 focus:ring-amber-500"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setIsEditingVenueSchedule(false)}
+                          disabled={isSavingVenueSchedule}
+                          className="h-8 text-xs"
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={isSavingVenueSchedule}
+                          className="h-8 text-xs font-semibold gap-1.5"
+                        >
+                          {isSavingVenueSchedule ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Check className="w-3.5 h-3.5" />
+                          )}
+                          <span>Save Venue &amp; Schedule</span>
+                        </Button>
+                      </div>
+                    </form>
+                  )}
                 </div>
 
                 {/* Crew Roster Card */}
@@ -2236,7 +2748,8 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   </CardContent>
                 </Card>
               </div>
-            )}
+              );
+            })()}
           </TabsContent>
 
           {/* TAB 2: CAMERA & GEAR */}

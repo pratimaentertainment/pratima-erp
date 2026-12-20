@@ -1941,12 +1941,16 @@ model SubEvent {
   eventBookingId String       @db.Uuid
   eventBooking   EventBooking @relation(fields: [eventBookingId], references: [id], onDelete: Cascade)
 
-  name          String
-  eventDate     DateTime
-  startTime     String
-  endTime       String
-  locationVenue String?
-  notes         String?
+  name              String
+  eventDate         DateTime
+  startTime         String
+  endTime           String
+  eventStartTime    String?
+  locationVenue     String?
+  venueAddress      String?
+  googleMapsUrl     String?
+  crewReportingNote String?
+  notes             String?
 
   shootStatus ShootStatus @default(SCHEDULED)
   completedAt DateTime?

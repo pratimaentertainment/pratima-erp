@@ -39,6 +39,11 @@ import {
   type CrewPassStatus,
   type SanitizedCrewPass,
 } from '@/actions/crew-portal.actions';
+import {
+  buildGoogleMapsUrl,
+  formatTimeDisplay,
+  hasExplicitMapPin,
+} from '@/lib/utils/sub-event-schedule';
 
 export interface CrewPassClientProps {
   token: string;
@@ -374,10 +379,16 @@ export function CrewPassClient({ token, preview }: CrewPassClientProps) {
               <div className="flex items-center gap-2 p-2.5 rounded-lg bg-muted/30">
                 <Clock className="w-4 h-4 text-primary shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-[10px] text-muted-foreground">Call Times</p>
+                  <p className="text-[10px] text-muted-foreground">Call / Pack-up</p>
                   <p className="font-bold text-foreground truncate">
-                    {subEvent.startTime} - {subEvent.endTime}
+                    {formatTimeDisplay(subEvent.startTime) || subEvent.startTime} –{' '}
+                    {formatTimeDisplay(subEvent.endTime) || subEvent.endTime}
                   </p>
+                  {subEvent.eventStartTime && (
+                    <p className="text-[10px] text-amber-700 dark:text-amber-300 font-medium truncate">
+                      Muhurat: {formatTimeDisplay(subEvent.eventStartTime)}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -435,22 +446,58 @@ export function CrewPassClient({ token, preview }: CrewPassClientProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-1 space-y-3">
-            <p className="text-sm font-bold text-foreground">
-              {subEvent.locationVenue || 'Studio / Location to be finalized'}
-            </p>
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-foreground">
+                {subEvent.locationVenue || 'Studio / Location to be finalized'}
+              </p>
+              {subEvent.venueAddress && (
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {subEvent.venueAddress}
+                </p>
+              )}
+            </div>
 
-            {subEvent.locationVenue && (
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                  subEvent.locationVenue
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs text-primary font-semibold hover:underline"
-              >
-                <span>Open in Google Maps</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+            {(() => {
+              const mapsHref = buildGoogleMapsUrl({
+                googleMapsUrl: subEvent.googleMapsUrl,
+                venue: subEvent.locationVenue,
+                address: subEvent.venueAddress,
+              });
+              if (!mapsHref) return null;
+              return (
+                <a
+                  href={mapsHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs text-primary font-semibold hover:underline"
+                >
+                  <span>
+                    {hasExplicitMapPin(subEvent.googleMapsUrl)
+                      ? 'Open Exact Pin in Google Maps'
+                      : 'Search Venue on Google Maps'}
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              );
+            })()}
+
+            {(subEvent.crewReportingNote || passData.assignmentNotes) && (
+              <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 space-y-1.5 text-xs">
+                <p className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>Crew Reporting Note</span>
+                </p>
+                {subEvent.crewReportingNote && (
+                  <p className="text-foreground/90 whitespace-pre-wrap leading-relaxed">
+                    {subEvent.crewReportingNote}
+                  </p>
+                )}
+                {passData.assignmentNotes && (
+                  <p className="text-muted-foreground whitespace-pre-wrap border-t border-amber-500/20 pt-1.5">
+                    Personal Note: {passData.assignmentNotes}
+                  </p>
+                )}
+              </div>
             )}
           </CardContent>
         </Card>

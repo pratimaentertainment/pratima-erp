@@ -35,6 +35,7 @@ import { formatDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
 import { hasPaymentDetails, normalizePaymentDetails } from '@/lib/validations/payment-details.schema';
+import { buildGoogleMapsUrl, formatTimeDisplay } from '@/lib/utils/sub-event-schedule';
 
 export interface ClientDashboardData {
   customer: {
@@ -85,7 +86,10 @@ export interface ClientDashboardData {
       eventDate: string;
       startTime: string;
       endTime: string | null;
+      eventStartTime?: string | null;
       location: string | null;
+      venueAddress?: string | null;
+      googleMapsUrl?: string | null;
     }>;
     activeSelectionId?: string | null;
     activeSelectionTitle?: string | null;
@@ -753,40 +757,91 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {activeBooking.subEvents.map((sub, idx) => (
-              <div
-                key={sub.id}
-                className="p-4 rounded-xl border border-border/80 bg-card/60 shadow-xs space-y-2 relative overflow-hidden"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-semibold text-sm text-foreground line-clamp-1">
-                    {sub.name}
-                  </span>
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground px-1.5 py-0.5 rounded-sm bg-muted">
-                    #{idx + 1}
-                  </span>
-                </div>
+            {activeBooking.subEvents.map((sub, idx) => {
+              const callDisplay = formatTimeDisplay(sub.startTime) || sub.startTime;
+              const packUpDisplay = formatTimeDisplay(sub.endTime);
+              const muhuratDisplay = formatTimeDisplay(sub.eventStartTime);
+              const mapsUrl = buildGoogleMapsUrl({
+                googleMapsUrl: sub.googleMapsUrl,
+                venue: sub.location,
+                address: sub.venueAddress,
+              });
 
-                <div className="space-y-1 text-xs text-muted-foreground">
-                  <div className="flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-primary" />
-                    <span>{formatDate(sub.eventDate, 'EEEE, MMMM dd, yyyy')}</span>
+              return (
+                <div
+                  key={sub.id}
+                  className="p-4 rounded-xl border border-border/80 bg-card/60 shadow-xs space-y-2.5 relative overflow-hidden flex flex-col justify-between"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-sm text-foreground line-clamp-1">
+                        {sub.name}
+                      </span>
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground px-1.5 py-0.5 rounded-sm bg-muted shrink-0">
+                        #{idx + 1}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <span>{formatDate(sub.eventDate, 'EEEE, MMMM dd, yyyy')}</span>
+                      </div>
+
+                      {muhuratDisplay && (
+                        <div className="flex items-center gap-1.5 text-foreground font-medium">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span>Event / Muhurat: {muhuratDisplay}</span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <span>
+                          Team Arrival: {callDisplay}
+                          {packUpDisplay ? ` – ${packUpDisplay}` : ''}
+                        </span>
+                      </div>
+
+                      {sub.location || sub.venueAddress ? (
+                        <div className="flex items-start gap-1.5 pt-0.5">
+                          <MapPin className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            {sub.location && (
+                              <p className="font-medium text-foreground line-clamp-1">{sub.location}</p>
+                            )}
+                            {sub.venueAddress && (
+                              <p className="text-[11px] text-muted-foreground line-clamp-2">
+                                {sub.venueAddress}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5 text-muted-foreground/80 italic pt-0.5">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          <span>Venue details will be updated soon</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-primary" />
-                    <span>
-                      {sub.startTime} {sub.endTime ? `- ${sub.endTime}` : ''}
-                    </span>
-                  </div>
-                  {sub.location && (
-                    <div className="flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-primary" />
-                      <span className="line-clamp-1">{sub.location}</span>
+
+                  {mapsUrl && (
+                    <div className="pt-2 border-t border-border/60">
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open in Google Maps</span>
+                      </a>
                     </div>
                   )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

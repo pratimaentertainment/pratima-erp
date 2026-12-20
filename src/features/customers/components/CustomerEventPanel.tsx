@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useTransition, useMemo } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import {
@@ -22,7 +23,14 @@ import {
   BadgeDollarSign,
   UserPlus,
   Briefcase,
+  ExternalLink,
+  Sparkles,
 } from 'lucide-react';
+import {
+  buildGoogleMapsUrl,
+  formatTimeDisplay,
+  hasExplicitMapPin,
+} from '@/lib/utils/sub-event-schedule';
 import { StaffAssignmentStatus, EmploymentType } from '@prisma/client';
 import {
   createSubEventAction,
@@ -78,7 +86,10 @@ export interface BookingSubEvent {
   eventDate: string | Date;
   startTime?: string | null;
   endTime?: string | null;
+  eventStartTime?: string | null;
   locationVenue?: string | null;
+  venueAddress?: string | null;
+  googleMapsUrl?: string | null;
   venue?: string | null;
   notes?: string | null;
   staffAssignments?: SubEventStaffAssignment[];
@@ -574,14 +585,23 @@ export function CustomerEventPanel({
                     </div>
                   </div>
 
-                  <Button
-                    size="sm"
-                    onClick={() => handleOpenAddSubEvent(booking)}
-                    className="gap-1.5 shadow-xs shrink-0"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Add Sub-Event
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Link
+                      href={`/operations/bookings/${booking.id}`}
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border text-xs font-medium bg-background hover:bg-muted transition-colors"
+                    >
+                      <span>Edit in Manage Project</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </Link>
+                    <Button
+                      size="sm"
+                      onClick={() => handleOpenAddSubEvent(booking)}
+                      className="gap-1.5 shadow-xs"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add Sub-Event
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
 
@@ -632,8 +652,18 @@ export function CustomerEventPanel({
                                   {sub.name}
                                 </h4>
                                 <Badge variant="secondary" className="font-mono text-[10px]">
-                                  {sub.startTime} - {sub.endTime}
+                                  {formatTimeDisplay(sub.startTime) || sub.startTime} –{' '}
+                                  {formatTimeDisplay(sub.endTime) || sub.endTime}
                                 </Badge>
+                                {sub.eventStartTime && (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-purple-50 text-purple-800 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 text-[10px] gap-1"
+                                  >
+                                    <Sparkles className="w-2.5 h-2.5" />
+                                    Muhurat: {formatTimeDisplay(sub.eventStartTime)}
+                                  </Badge>
+                                )}
 
                                 {subEventPayout > 0 && (
                                   <Badge
@@ -654,10 +684,33 @@ export function CustomerEventPanel({
                                     ? format(new Date(sub.eventDate), 'dd MMM yyyy')
                                     : 'Date Pending'}
                                 </span>
-                                {sub.locationVenue && (
-                                  <span className="flex items-center gap-1">
-                                    <MapPin className="w-3 h-3" />
-                                    {sub.locationVenue}
+                                {(sub.locationVenue || sub.venue || sub.venueAddress) && (
+                                  <span className="flex items-center gap-1.5 flex-wrap">
+                                    <MapPin className="w-3 h-3 shrink-0" />
+                                    <span>
+                                      {[sub.locationVenue || sub.venue, sub.venueAddress]
+                                        .filter(Boolean)
+                                        .join(' — ')}
+                                    </span>
+                                    {(() => {
+                                      const mapHref = buildGoogleMapsUrl({
+                                        googleMapsUrl: sub.googleMapsUrl,
+                                        venue: sub.locationVenue || sub.venue,
+                                        address: sub.venueAddress,
+                                      });
+                                      if (!mapHref) return null;
+                                      return (
+                                        <a
+                                          href={mapHref}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary hover:underline"
+                                        >
+                                          <ExternalLink className="w-3 h-3" />
+                                          {hasExplicitMapPin(sub.googleMapsUrl) ? 'Open Map' : 'Search Venue'}
+                                        </a>
+                                      );
+                                    })()}
                                   </span>
                                 )}
                                 {sub.notes && (

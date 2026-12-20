@@ -30,6 +30,11 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { CalendarEventDto } from '@/services/calendar/calendar.types';
+import {
+  buildGoogleMapsUrl,
+  formatTimeDisplay,
+  hasExplicitMapPin,
+} from '@/lib/utils/sub-event-schedule';
 
 interface EventDetailSheetProps {
   event: CalendarEventDto | null;
@@ -71,8 +76,16 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
 
   const timeDisplay =
     event.startTimeString && event.endTimeString
-      ? `${event.startTimeString} – ${event.endTimeString}`
-      : event.startTimeString || 'All Day Schedule';
+      ? `${formatTimeDisplay(event.startTimeString)} – ${formatTimeDisplay(event.endTimeString)}`
+      : event.startTimeString
+      ? formatTimeDisplay(event.startTimeString)
+      : 'All Day Schedule';
+
+  const mapsUrl = buildGoogleMapsUrl({
+    googleMapsUrl: event.googleMapsUrl,
+    venue: event.venue || event.location,
+    address: event.venueAddress,
+  });
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -118,8 +131,13 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
                 <Clock className="h-4 w-4" />
               </div>
               <div className="space-y-0.5">
-                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Timing</p>
+                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Call &amp; Pack-up Time</p>
                 <p className="text-sm font-medium">{timeDisplay}</p>
+                {event.eventStartTime && (
+                  <p className="text-xs text-muted-foreground">
+                    Event / Muhurat: {formatTimeDisplay(event.eventStartTime)}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -130,6 +148,20 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
               <div className="space-y-0.5">
                 <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Location / Venue</p>
                 <p className="text-sm font-medium">{event.venue || event.location || 'Venue not specified'}</p>
+                {event.venueAddress && (
+                  <p className="text-xs text-muted-foreground">{event.venueAddress}</p>
+                )}
+                {mapsUrl && (
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline pt-0.5"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>{hasExplicitMapPin(event.googleMapsUrl) ? 'Open Map' : 'Search Venue'}</span>
+                  </a>
+                )}
               </div>
             </div>
           </div>

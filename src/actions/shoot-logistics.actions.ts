@@ -21,6 +21,14 @@ import {
   type CheckoutGearInput,
   type CheckinGearInput,
 } from '@/actions/dispatch.actions';
+import { RoleService } from '@/services/role.service';
+import {
+  updateSubEventVenueScheduleSchema,
+  buildCrewCallSheetText,
+  buildGoogleMapsUrl,
+  sanitizeHttpsUrl,
+  type UpdateSubEventVenueScheduleInput,
+} from '@/lib/utils/sub-event-schedule';
 
 /**
  * Validates active tenant user session and retrieves user & tenant context.
@@ -800,6 +808,7 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
         customer: true,
         subEvents: {
           where: { deletedAt: null },
+          orderBy: [{ eventDate: 'asc' }, { startTime: 'asc' }],
           include: {
             staffAssignments: {
               where: { deletedAt: null },
@@ -850,6 +859,20 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
       'Pratima Photography Studio';
 
     const parsedCallTime = new Date(validated.callTime);
+    const targetSub = validated.subEventId
+      ? booking.subEvents.find((s) => s.id === validated.subEventId) || null
+      : booking.subEvents[0] || null;
+
+    const resolvedReportingVenue =
+      (validated.reportingVenue || targetSub?.locationVenue || booking.location || 'Studio Location').trim() ||
+      'Studio Location';
+    const resolvedMapsLink =
+      sanitizeHttpsUrl(validated.googleMapsLink) ||
+      buildGoogleMapsUrl({
+        googleMapsUrl: targetSub?.googleMapsUrl,
+        venue: targetSub?.locationVenue || resolvedReportingVenue,
+        address: targetSub?.venueAddress,
+      });
 
     // 2. Upsert CallSheet record
     const existingCallSheet = await prisma.callSheet.findFirst({
@@ -865,8 +888,8 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
         where: { id: existingCallSheet.id },
         data: {
           callTime: parsedCallTime,
-          reportingVenue: validated.reportingVenue.trim(),
-          googleMapsLink: validated.googleMapsLink?.trim() || null,
+          reportingVenue: resolvedReportingVenue,
+          googleMapsLink: resolvedMapsLink,
           dressCode: validated.dressCode?.trim() || 'All Black Professional',
           specialNotes: validated.specialNotes?.trim() || null,
           leadDirectorId: validated.leadDirectorId || null,
@@ -880,8 +903,8 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
           eventBookingId: booking.id,
           subEventId: validated.subEventId || null,
           callTime: parsedCallTime,
-          reportingVenue: validated.reportingVenue.trim(),
-          googleMapsLink: validated.googleMapsLink?.trim() || null,
+          reportingVenue: resolvedReportingVenue,
+          googleMapsLink: resolvedMapsLink,
           dressCode: validated.dressCode?.trim() || 'All Black Professional',
           specialNotes: validated.specialNotes?.trim() || null,
           leadDirectorId: validated.leadDirectorId || null,
@@ -890,7 +913,7 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
       });
     }
 
-    // 3. Compile Crew List with BYOG & Employment Types
+    // 3. Compile Crew List with BYOG, Employment Types, Assignment Notes & Magic Tokens
     interface CrewDetails {
       name: string;
       role: string;
@@ -898,14 +921,16 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
       employmentType: string | null;
       expectedGearList: string | null;
       isFreelancer: boolean;
+      assignmentNote: string | null;
+      magicToken: string | null;
+      assignedSubEvent: (typeof booking.subEvents)[number] | null;
     }
 
     const crewMap = new Map<string, CrewDetails>();
 
     // If sub-event specified, prioritize sub-event staff
-    if (validated.subEventId) {
-      const targetSub = booking.subEvents.find((s) => s.id === validated.subEventId);
-      targetSub?.staffAssignments.forEach((sa) => {
+    if (validated.subEventId && targetSub) {
+      targetSub.staffAssignments.forEach((sa) => {
         const crewPerson = sa.freelancer || sa.user;
         if (crewPerson) {
           crewMap.set(crewPerson.id, {
@@ -915,6 +940,9 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
             employmentType: sa.freelancer ? 'FREELANCE' : (sa.user?.employmentType || null),
             expectedGearList: sa.expectedGearList || null,
             isFreelancer: Boolean(sa.freelancerId || sa.freelancer),
+            assignmentNote: sa.notes || null,
+            magicToken: sa.magicToken || null,
+            assignedSubEvent: targetSub,
           });
         }
       });
@@ -930,11 +958,14 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
             employmentType: asg.freelancer ? 'FREELANCE' : (asg.user?.employmentType || null),
             expectedGearList: asg.expectedGearList || null,
             isFreelancer: Boolean(asg.freelancerId || asg.freelancer),
+            assignmentNote: asg.notes || null,
+            magicToken: null,
+            assignedSubEvent: targetSub,
           });
         }
       });
 
-      // Also include sub-event crew if not in top-level
+      // Also include sub-event crew if not in top-level (scoped to their first assigned function)
       booking.subEvents.forEach((sub) => {
         sub.staffAssignments.forEach((sa) => {
           const crewPerson = sa.freelancer || sa.user;
@@ -946,6 +977,9 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
               employmentType: sa.freelancer ? 'FREELANCE' : (sa.user?.employmentType || null),
               expectedGearList: sa.expectedGearList || null,
               isFreelancer: Boolean(sa.freelancerId || sa.freelancer),
+              assignmentNote: sa.notes || null,
+              magicToken: sa.magicToken || null,
+              assignedSubEvent: sub,
             });
           }
         });
@@ -955,7 +989,7 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
     const crewListFormatted =
       crewMap.size > 0
         ? Array.from(crewMap.values())
-            .map((c) => `  • *${c.role}:* ${c.name} (${c.phone || 'No Phone'})`)
+            .map((c) => `  • *${c.role.replace(/_/g, ' ')}:* ${c.name} (${c.phone || 'No Phone'})`)
             .join('\n')
         : '  • _No crew assigned yet_';
 
@@ -987,41 +1021,43 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
                   return t.startsWith('•') || t.startsWith('-') ? `    ${t}` : `    - ${t}`;
                 })
                 .join('\n');
-              return `  • *${c.name} (${c.role} - BYOG):*\n${items}`;
+              return `  • *${c.name} (${c.role.replace(/_/g, ' ')} - BYOG):*\n${items}`;
             })
             .join('\n')
         : null;
 
-    // 5. Construct Clean WhatsApp Markdown Template
+    // 5. Construct Shared Summary Call Sheet Message using SubEvent Single Source of Truth
     const clientName = `${booking.customer?.firstName || ''} ${booking.customer?.lastName || ''}`.trim() || 'Valued Client';
-    const clientPhone = booking.customer?.phone || 'N/A';
-    const shootDateFormatted = formatDate(booking.startDate, 'dd MMMM yyyy');
-    const callTimeFormatted = formatDateTime(parsedCallTime, 'hh:mm a (dd/MM/yyyy)');
+    const clientPhone = booking.customer?.phone || null;
+    const summaryDateFormatted = formatDate(targetSub?.eventDate || booking.startDate, 'dd MMMM yyyy');
+    const summaryGearBlock = [
+      byogSummaryFormatted ? `🎒 *REQUIRED GEAR TO BRING (BYOG):*\n${byogSummaryFormatted}` : '',
+      `📦 *STUDIO GEAR TO DISPATCH / COLLECT:*\n${gearListFormatted}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
 
-    const whatsappMessage = `🎬 *${studioName.toUpperCase()} — SHOOT CALL SHEET*
-━━━━━━━━━━━━━━━━━━━━━━━━
-📌 *Shoot / Event:* ${booking.title} (${booking.bookingNumber})
-👤 *Client Contact:* ${clientName} (${clientPhone})
-📅 *Shoot Date:* ${shootDateFormatted}
-⏰ *Exact Call Time:* ${callTimeFormatted}
-📍 *Reporting Venue:* ${callSheet.reportingVenue}
-🗺️ *GPS Navigation:* ${callSheet.googleMapsLink || 'Shared upon arrival'}
-👔 *Dress Code:* ${callSheet.dressCode || 'All Black Professional'}
-🎬 *Lead Director:* ${callSheet.leadDirector?.name || 'Studio Production Desk'}
-
-👥 *CREW ROSTER:*
-${crewListFormatted}
-${
-  byogSummaryFormatted
-    ? `\n🎒 *REQUIRED GEAR TO BRING (BYOG):*\n${byogSummaryFormatted}\n`
-    : ''
-}
-📦 *STUDIO GEAR TO DISPATCH / COLLECT:*
-${gearListFormatted}
-
-⚠️ *Notes:* ${callSheet.specialNotes || 'Arrive 30 mins prior to call time. Ensure dual card backups.'}
-━━━━━━━━━━━━━━━━━━━━━━━━
-_Generated via FRAMIQ Shoot Logistics_`;
+    const whatsappMessage = buildCrewCallSheetText({
+      studioName,
+      bookingTitle: booking.title,
+      bookingNumber: booking.bookingNumber,
+      clientName,
+      clientPhone,
+      functionName: targetSub?.name || booking.title,
+      shootDateFormatted: summaryDateFormatted,
+      callTime: targetSub?.startTime || formatDateTime(parsedCallTime, 'HH:mm'),
+      packUpTime: targetSub?.endTime || '18:00',
+      eventStartTime: targetSub?.eventStartTime || null,
+      venue: targetSub?.locationVenue || callSheet.reportingVenue,
+      venueAddress: targetSub?.venueAddress || null,
+      googleMapsUrl: targetSub?.googleMapsUrl || callSheet.googleMapsLink,
+      crewReportingNote: targetSub?.crewReportingNote || null,
+      crewRosterLines: crewListFormatted,
+      tailoredGearSection: summaryGearBlock,
+      specialNotes: callSheet.specialNotes,
+      dressCode: callSheet.dressCode,
+      leadDirectorName: callSheet.leadDirector?.name || null,
+    });
 
     // 6. Generate Direct Click-to-Chat WhatsApp URLs and log in DispatchLog
     const targetIds = validated.targetCrewUserIds && validated.targetCrewUserIds.length > 0
@@ -1029,6 +1065,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
       : Array.from(crewMap.keys());
 
     const directWhatsAppUrls: Array<{ userId: string; name: string; phone: string; url: string }> = [];
+    const appOrigin = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '');
 
     for (const userId of targetIds) {
       const crew = crewMap.get(userId);
@@ -1059,7 +1096,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
           .join('\n');
         tailoredGearSection += `🎒 *Required Gear to Bring (BYOG):*\n${byogLines}\n\n`;
       } else if (isFreelancer) {
-        tailoredGearSection += `🎒 *Required Gear to Bring (BYOG):*\n  - Standard professional ${crew.role} kit & backup cards\n\n`;
+        tailoredGearSection += `🎒 *Required Gear to Bring (BYOG):*\n  - Standard professional ${crew.role.replace(/_/g, ' ')} kit & backup cards\n\n`;
       }
 
       // Check if any studio gear was specifically assigned to this user
@@ -1077,26 +1114,38 @@ _Generated via FRAMIQ Shoot Logistics_`;
         tailoredGearSection += `📦 *Studio Gear to Collect:*\n${gearListFormatted}`;
       }
 
-      const recipientPersonalMessage = `🎬 *${studioName.toUpperCase()} — SHOOT CALL SHEET*
-━━━━━━━━━━━━━━━━━━━━━━━━
-📌 *Shoot / Event:* ${booking.title} (${booking.bookingNumber})
-👤 *Client Contact:* ${clientName} (${clientPhone})
-📅 *Shoot Date:* ${shootDateFormatted}
-⏰ *Exact Call Time:* ${callTimeFormatted}
-📍 *Reporting Venue:* ${callSheet.reportingVenue}
-🗺️ *GPS Navigation:* ${callSheet.googleMapsLink || 'Shared upon arrival'}
-👔 *Dress Code:* ${callSheet.dressCode || 'All Black Professional'}
-🎬 *Lead Director:* ${callSheet.leadDirector?.name || 'Studio Production Desk'}
-🎯 *Your Role:* ${crew.role}
+      const crewSub = crew.assignedSubEvent || targetSub;
+      const crewMagicUrl = crew.magicToken
+        ? appOrigin
+          ? `${appOrigin}/portal/crew/${crew.magicToken}`
+          : `/portal/crew/${crew.magicToken}`
+        : null;
 
-👥 *CREW ROSTER:*
-${crewListFormatted}
-
-${tailoredGearSection}
-
-⚠️ *Notes:* ${callSheet.specialNotes || 'Arrive 30 mins prior to call time. Ensure dual card backups.'}
-━━━━━━━━━━━━━━━━━━━━━━━━
-_Generated via FRAMIQ Shoot Logistics_`;
+      const recipientPersonalMessage = buildCrewCallSheetText({
+        studioName,
+        bookingTitle: booking.title,
+        bookingNumber: booking.bookingNumber,
+        clientName,
+        clientPhone,
+        functionName: crewSub?.name || booking.title,
+        shootDateFormatted: formatDate(crewSub?.eventDate || booking.startDate, 'dd MMMM yyyy'),
+        callTime: crewSub?.startTime || formatDateTime(parsedCallTime, 'HH:mm'),
+        packUpTime: crewSub?.endTime || '18:00',
+        eventStartTime: crewSub?.eventStartTime || null,
+        venue: crewSub?.locationVenue || callSheet.reportingVenue,
+        venueAddress: crewSub?.venueAddress || null,
+        googleMapsUrl: crewSub?.googleMapsUrl || callSheet.googleMapsLink,
+        crewReportingNote: crewSub?.crewReportingNote || null,
+        assignmentNote: crew.assignmentNote,
+        roleLabel: crew.role.replace(/_/g, ' '),
+        recipientName: crew.name,
+        crewRosterLines: crewListFormatted,
+        tailoredGearSection,
+        specialNotes: callSheet.specialNotes,
+        dressCode: callSheet.dressCode,
+        leadDirectorName: callSheet.leadDirector?.name || null,
+        magicLinkUrl: crewMagicUrl,
+      });
 
       const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(recipientPersonalMessage)}`;
       directWhatsAppUrls.push({
@@ -1128,6 +1177,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
     revalidatePath(`/operations/bookings/${booking.id}`);
     revalidatePath('/operations');
     revalidatePath('/dashboard');
+    revalidatePath('/portal');
 
     return {
       success: true,
@@ -1206,6 +1256,94 @@ export async function getUpcomingShootsAction() {
   } catch (error: any) {
     console.error('[GET_UPCOMING_SHOOTS_ERROR]', error);
     return { success: false, error: error?.message || 'Failed to fetch upcoming shoots' };
+  }
+}
+
+/**
+ * 7. Updates a single SubEvent's Venue, Google Maps Link, Call/Pack-up/Muhurat times,
+ * and private Crew Reporting Note as the single source of truth across Studio & Portals.
+ */
+export async function updateSubEventVenueScheduleAction(
+  input: UpdateSubEventVenueScheduleInput
+) {
+  try {
+    const { tenantId, userId, branchId } = await validateSession();
+
+    const hasPerm = await RoleService.hasAnyPermission(
+      userId,
+      [
+        { module: 'PROJECT', action: 'UPDATE' },
+        { module: 'PROJECT', action: 'MANAGE' },
+        { module: 'Projects', action: 'Update' },
+        { module: 'OPERATIONS', action: 'UPDATE' },
+        { module: 'OPERATIONS', action: 'MANAGE' },
+        { module: 'SHOOT', action: 'UPDATE' },
+      ],
+      branchId || undefined
+    );
+
+    if (!hasPerm) {
+      return {
+        success: false,
+        error: 'Unauthorized: You do not have permission to edit shoot venues or timings.',
+      };
+    }
+
+    const validated = updateSubEventVenueScheduleSchema.parse(input);
+
+    const existing = await prisma.subEvent.findFirst({
+      where: { id: validated.subEventId, tenantId, deletedAt: null },
+      include: {
+        eventBooking: {
+          select: { id: true, customerId: true },
+        },
+      },
+    });
+
+    if (!existing) {
+      return { success: false, error: 'Sub-event function not found or unauthorized.' };
+    }
+
+    const updated = await prisma.subEvent.update({
+      where: { id: existing.id },
+      data: {
+        startTime: validated.callTime,
+        endTime: validated.packUpTime,
+        eventStartTime: validated.eventStartTime,
+        locationVenue: validated.venue,
+        venueAddress: validated.address,
+        googleMapsUrl: validated.googleMapsUrl,
+        crewReportingNote: validated.crewReportingNote,
+      },
+    });
+
+    revalidatePath(`/operations/bookings/${existing.eventBookingId}`);
+    revalidatePath('/operations/bookings');
+    revalidatePath('/operations/dispatch');
+    revalidatePath('/operations/calendar');
+    revalidatePath('/customers');
+    if (existing.eventBooking?.customerId) {
+      revalidatePath(`/customers/${existing.eventBooking.customerId}`);
+    }
+    revalidatePath('/portal');
+
+    return {
+      success: true,
+      data: serializePrisma(updated),
+      message: 'Function venue & schedule updated.',
+    };
+  } catch (error: any) {
+    console.error('[UPDATE_SUB_EVENT_VENUE_SCHEDULE_ERROR]', error);
+    if (error instanceof z.ZodError) {
+      return {
+        success: false,
+        error: error.issues[0]?.message || 'Invalid venue or schedule details.',
+      };
+    }
+    return {
+      success: false,
+      error: error?.message || 'Failed to update function venue & schedule.',
+    };
   }
 }
 

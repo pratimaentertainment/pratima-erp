@@ -14,6 +14,7 @@ import {
   isSameDay,
   isToday,
 } from 'date-fns';
+import { buildGoogleMapsUrl, formatTimeDisplay } from '@/lib/utils/sub-event-schedule';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -526,7 +527,10 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
                         {event.startTimeString && (
                           <div className="flex items-center gap-1 text-xs text-muted-foreground bg-muted/30 px-2 py-1 rounded-lg shrink-0">
                             <Clock className="h-3 w-3 text-primary" />
-                            <span>{event.startTimeString}</span>
+                            <span>
+                              {formatTimeDisplay(event.startTimeString)}
+                              {event.endTimeString ? ` – ${formatTimeDisplay(event.endTimeString)}` : ''}
+                            </span>
                           </div>
                         )}
                       </div>
@@ -535,7 +539,28 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-muted-foreground pt-1 border-t">
                         <div className="flex items-center gap-1.5 truncate">
                           <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                          <span className="truncate">{event.venue || event.location || 'No venue'}</span>
+                          <span className="truncate">
+                            {event.venue || event.location || 'No venue'}
+                          </span>
+                          {(() => {
+                            const mapsUrl = buildGoogleMapsUrl({
+                              googleMapsUrl: event.googleMapsUrl,
+                              venue: event.venue || event.location,
+                              address: event.venueAddress,
+                            });
+                            if (!mapsUrl) return null;
+                            return (
+                              <a
+                                href={mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-[11px] font-semibold text-primary hover:underline shrink-0 ml-1"
+                              >
+                                Map
+                              </a>
+                            );
+                          })()}
                         </div>
 
                         {event.customer && (

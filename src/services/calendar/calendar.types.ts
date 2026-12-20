@@ -34,8 +34,11 @@ export interface CalendarEventDto {
   end: Date;
   startTimeString?: string;
   endTimeString?: string;
+  eventStartTime?: string | null;
   location?: string | null;
   venue?: string | null;
+  venueAddress?: string | null;
+  googleMapsUrl?: string | null;
   notes?: string | null;
   status?: string;
   journeyStatus?: string;

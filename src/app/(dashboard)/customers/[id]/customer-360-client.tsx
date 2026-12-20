@@ -42,6 +42,11 @@ import { generateOrResetPortalPinAction } from '@/actions/portal-auth.actions';
 import { purgeSelectionStorageAction } from '@/actions/selection.actions';
 import { formatMoney } from '@/lib/currency';
 import { toast } from 'sonner';
+import {
+  buildGoogleMapsUrl,
+  formatTimeDisplay,
+  hasExplicitMapPin,
+} from '@/lib/utils/sub-event-schedule';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -120,8 +125,11 @@ export interface CustomerEventBookingItem {
     eventDate: string | Date;
     startTime?: string | null;
     endTime?: string | null;
+    eventStartTime?: string | null;
     venue?: string | null;
     locationVenue?: string | null;
+    venueAddress?: string | null;
+    googleMapsUrl?: string | null;
     staffAssignments?: Array<{
       id: string;
       role?: string | null;
@@ -883,16 +891,25 @@ export function Customer360Client({
                         </div>
                       ))}
 
-                      {/* Event Bookings */}
+                      {/* Event Bookings (with Read-Only Functions & Venues Summary) */}
                       {eventBookings.slice(0, 3).map((b: CustomerEventBookingItem & { createdAt?: string | Date; endDate?: string | Date | null }) => (
-                        <div key={b.id} className="ml-6 relative">
+                        <div key={b.id} className="ml-6 relative space-y-2">
                           <span className="absolute -left-[31px] top-1 w-4 h-4 rounded-full bg-blue-100 text-blue-600 border border-blue-300 flex items-center justify-center">
                             <CalendarCheck2 className="w-2.5 h-2.5" />
                           </span>
                           <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
-                            <h4 className="text-sm font-semibold text-foreground">
-                              Event Booking Confirmed: {b.title}
-                            </h4>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-sm font-semibold text-foreground">
+                                Event Booking Confirmed: {b.title}
+                              </h4>
+                              <Link
+                                href={`/operations/bookings/${b.id}`}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                              >
+                                <span>Edit in Manage Project</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </Link>
+                            </div>
                             <span
                               className="text-xs text-muted-foreground"
                               suppressHydrationWarning
@@ -905,6 +922,70 @@ export function Customer360Client({
                             {format(new Date(b.startDate), 'PP')} to{' '}
                             {b.endDate ? format(new Date(b.endDate), 'PP') : 'N/A'}
                           </p>
+
+                          {b.subEvents && b.subEvents.length > 0 && (
+                            <div className="rounded-lg border bg-muted/20 p-2.5 space-y-2 mt-1.5">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Functions &amp; Venues ({b.subEvents.length})
+                              </div>
+                              <div className="space-y-1.5">
+                                {b.subEvents.map((se) => {
+                                  const mapHref = buildGoogleMapsUrl({
+                                    googleMapsUrl: se.googleMapsUrl,
+                                    venue: se.locationVenue || se.venue,
+                                    address: se.venueAddress,
+                                  });
+                                  const callText = formatTimeDisplay(se.startTime) || se.startTime || '—';
+                                  const packText = formatTimeDisplay(se.endTime) || se.endTime || '';
+                                  const muhuratText = formatTimeDisplay(se.eventStartTime);
+
+                                  return (
+                                    <div
+                                      key={se.id}
+                                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs bg-background/80 rounded-md px-2.5 py-2 border"
+                                    >
+                                      <div className="space-y-0.5 min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="font-semibold text-foreground">{se.name}</span>
+                                          <span className="text-[11px] text-muted-foreground">
+                                            {se.eventDate ? format(new Date(se.eventDate), 'dd MMM yyyy') : ''}
+                                          </span>
+                                          <span className="text-[11px] font-mono text-foreground/80">
+                                            {callText}{packText ? ` – ${packText}` : ''}
+                                          </span>
+                                          {muhuratText && (
+                                            <span className="text-[10px] px-1.5 py-0 rounded bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200/70">
+                                              Muhurat: {muhuratText}
+                                            </span>
+                                          )}
+                                        </div>
+                                        {(se.locationVenue || se.venue || se.venueAddress) && (
+                                          <div className="text-[11px] text-muted-foreground flex items-center gap-1 truncate">
+                                            <MapPin className="w-3 h-3 shrink-0" />
+                                            <span className="truncate">
+                                              {[se.locationVenue || se.venue, se.venueAddress].filter(Boolean).join(' — ')}
+                                            </span>
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      {mapHref && (
+                                        <a
+                                          href={mapHref}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline shrink-0"
+                                        >
+                                          <ExternalLink className="w-3 h-3" />
+                                          <span>{hasExplicitMapPin(se.googleMapsUrl) ? 'Open Map' : 'Search Venue'}</span>
+                                        </a>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
 

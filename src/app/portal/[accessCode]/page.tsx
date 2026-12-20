@@ -51,7 +51,19 @@ export default async function ClientPortalAccessCodePage({ params }: PageProps) 
         orderBy: { startDate: 'desc' },
         include: {
           subEvents: {
-            orderBy: { eventDate: 'asc' },
+            where: { deletedAt: null },
+            orderBy: [{ eventDate: 'asc' }, { startTime: 'asc' }],
+            select: {
+              id: true,
+              name: true,
+              eventDate: true,
+              startTime: true,
+              endTime: true,
+              eventStartTime: true,
+              locationVenue: true,
+              venueAddress: true,
+              googleMapsUrl: true,
+            },
           },
           clientSelections: {
             where: { deletedAt: null },
@@ -322,7 +334,10 @@ export default async function ClientPortalAccessCodePage({ params }: PageProps) 
             eventDate: s.eventDate.toISOString(),
             startTime: s.startTime,
             endTime: s.endTime,
+            eventStartTime: s.eventStartTime ?? null,
             location: s.locationVenue,
+            venueAddress: s.venueAddress ?? null,
+            googleMapsUrl: s.googleMapsUrl ?? null,
           })),
           activeSelectionId: activeSelection?.id || null,
           activeSelectionTitle: activeSelection?.title || null,
