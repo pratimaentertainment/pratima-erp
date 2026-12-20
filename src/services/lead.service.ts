@@ -8,6 +8,7 @@ import { getActiveContext } from '@/lib/context';
 import { Prisma, InquiryStatus, Priority, LeadStatus } from '@prisma/client';
 import { z } from 'zod';
 import { serializePrisma } from '@/lib/serialize';
+import { parseInquiryBudgetAmount } from '@/lib/utils/inquiry-budget';
 
 /**
  * Safely parses various budget formats into a single numeric expected revenue value.
@@ -15,46 +16,7 @@ import { serializePrisma } from '@/lib/serialize';
  * and ranges (e.g. "50,000 - 1,00,000" or "50k - 100k") by calculating the midpoint.
  */
 export function parseBudgetToExpectedRevenue(budgetInput?: any): number {
-  if (budgetInput === null || budgetInput === undefined) return 0;
-  if (typeof budgetInput === 'number') {
-    return isNaN(budgetInput) ? 0 : Math.max(0, budgetInput);
-  }
-  if (typeof budgetInput !== 'string') return 0;
-
-  const raw = budgetInput.trim();
-  if (!raw) return 0;
-
-  const parseToken = (str: string): number => {
-    let clean = str.replace(/[₹$,]/g, '').trim().toLowerCase();
-    let multiplier = 1;
-    if (clean.endsWith('cr') || clean.endsWith('crore') || clean.endsWith('crores')) {
-      multiplier = 10000000;
-      clean = clean.replace(/crores?|cr/g, '').trim();
-    } else if (clean.endsWith('l') || clean.endsWith('lac') || clean.endsWith('lakh') || clean.endsWith('lakhs')) {
-      multiplier = 100000;
-      clean = clean.replace(/lakhs?|lac|l/g, '').trim();
-    } else if (clean.endsWith('k')) {
-      multiplier = 1000;
-      clean = clean.replace(/k/g, '').trim();
-    }
-
-    const num = parseFloat(clean);
-    return isNaN(num) ? 0 : Math.max(0, num * multiplier);
-  };
-
-  if (raw.includes('-') || /\bto\b/i.test(raw)) {
-    const parts = raw.split(/[-–—]|\bto\b/i).map(s => s.trim()).filter(Boolean);
-    if (parts.length >= 2) {
-      const v1 = parseToken(parts[0]);
-      const v2 = parseToken(parts[1]);
-      if (v1 > 0 && v2 > 0) {
-        return Math.round((v1 + v2) / 2);
-      }
-      return v1 > 0 ? v1 : v2;
-    }
-  }
-
-  return parseToken(raw);
+  return parseInquiryBudgetAmount(budgetInput) ?? 0;
 }
 
 const CreateLeadSchema = z.object({
@@ -265,23 +227,25 @@ export class LeadService {
       // 2. Generate Lead Code
       const leadCode = await NumberSeriesService.getNextNumber(tx, tenantId, 'LEAD');
 
-      // Carry over details: Event Type, Target Date, Budget, Notes
+      // Carry over details: Event Type, Target Date, Venue, Budget, Source, Notes
       const carriedNotes = [
         inquiry.eventType ? `Event Type: ${inquiry.eventType}` : null,
         inquiry.eventDate ? `Target Date: ${inquiry.eventDate.toISOString().split('T')[0]}` : null,
+        inquiry.venue ? `Venue / City: ${inquiry.venue}` : null,
         inquiry.budgetRange ? `Budget: ${inquiry.budgetRange}` : null,
         inquiry.preferredContactTime ? `Preferred Contact: ${inquiry.preferredContactTime}` : null,
+        inquiry.source ? `Source: ${inquiry.source}` : null,
         inquiry.notes ? `Inquiry Notes: ${inquiry.notes}` : null,
         data.notes ? `Lead Notes: ${data.notes}` : null,
       ].filter(Boolean).join('\n');
 
-      // 3. Ensure Customer ID is valid and linked
+      // 3. Ensure Customer ID is valid and linked (syncing latest Inquiry contact details if unconfirmed)
       let customerId = inquiry.customerId;
       if (!customerId || !inquiry.customer) {
-        const rawName = ((inquiry as any).name || 'Client').trim();
+        const rawName = (inquiry.name || [inquiry.firstName, inquiry.lastName].filter(Boolean).join(' ') || 'Client').trim();
         const nameParts = rawName ? rawName.split(/\s+/) : ['Client'];
-        const fName = nameParts[0] || 'Client';
-        const lName = nameParts.slice(1).join(' ') || '';
+        const fName = inquiry.firstName || nameParts[0] || 'Client';
+        const lName = inquiry.lastName ?? (nameParts.slice(1).join(' ') || '');
 
         const customerCode = await NumberSeriesService.getNextNumber(tx, tenantId, 'CUSTOMER');
         const newCustomer = await tx.customer.create({
@@ -291,9 +255,9 @@ export class LeadService {
             customerCode,
             firstName: fName,
             lastName: lName,
-            phone: (inquiry as any).phone || null,
-            whatsapp: (inquiry as any).phone || null,
-            email: (inquiry as any).email || null,
+            phone: inquiry.phone || null,
+            whatsapp: inquiry.whatsapp || inquiry.phone || null,
+            email: inquiry.email || null,
             isConfirmed: false, // Unconfirmed prospect customer until quotation acceptance / advance payment
             createdById: userId,
           }
@@ -303,14 +267,24 @@ export class LeadService {
           where: { id: inquiry.id },
           data: { customerId }
         });
+      } else if (!inquiry.customer.isConfirmed) {
+        await tx.customer.update({
+          where: { id: inquiry.customer.id },
+          data: {
+            ...(inquiry.firstName ? { firstName: inquiry.firstName } : {}),
+            ...(inquiry.lastName !== null ? { lastName: inquiry.lastName } : {}),
+            ...(inquiry.phone ? { phone: inquiry.phone } : {}),
+            whatsapp: inquiry.whatsapp || inquiry.phone || inquiry.customer.whatsapp,
+            email: inquiry.email ?? inquiry.customer.email,
+          },
+        });
       }
 
-      // 4. Determine Expected Revenue: Explicit payload takes precedence, fallback to parsed inquiry budget
-      const rawBudget = (inquiry as any).budget ?? (inquiry as any).estimatedBudget ?? inquiry.budgetRange;
-      const parsedBudgetRevenue = parseBudgetToExpectedRevenue(rawBudget);
+      // 4. Determine Expected Revenue: Explicit payload takes precedence, fallback to parsed inquiry budget (including notes)
+      const parsedBudgetRevenue = parseInquiryBudgetAmount(inquiry.budgetRange, inquiry.notes) ?? 0;
       const mappedRevenue = data.expectedRevenue !== undefined && data.expectedRevenue !== null
         ? data.expectedRevenue
-        : (parsedBudgetRevenue > 0 ? parsedBudgetRevenue : (typeof rawBudget === 'number' && rawBudget > 0 ? rawBudget : 0));
+        : (parsedBudgetRevenue > 0 ? parsedBudgetRevenue : 0);
 
       // 5. Create Lead
       const lead = await LeadRepository.create(tx, {

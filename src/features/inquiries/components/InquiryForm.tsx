@@ -83,6 +83,7 @@ export function InquiryForm({
         : '',
       eventType: defaultEventType,
       otherEventType: defaultOtherEventType,
+      venue: initialData?.venue || '',
       preferredContactTime: initialData?.preferredContactTime || '',
       budgetRange: initialData?.budgetRange || '',
       leadSourceId: initialData?.leadSourceId || '',
@@ -121,20 +122,21 @@ export function InquiryForm({
           : data.eventType || undefined;
 
       const payload = {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        email: data.email || undefined,
-        phone: data.phone,
-        whatsapp: data.whatsapp || undefined,
+        firstName: data.firstName.trim(),
+        lastName: data.lastName.trim(),
+        email: data.email?.trim() || '',
+        phone: data.phone.trim(),
+        whatsapp: data.whatsapp?.trim() || '',
         inquiryDate: data.inquiryDate ? new Date(data.inquiryDate) : new Date(),
-        eventDate: data.eventDate ? new Date(data.eventDate) : undefined,
+        eventDate: data.eventDate ? new Date(data.eventDate) : (isEditing ? null : undefined),
         eventType: finalEventType,
-        preferredContactTime: data.preferredContactTime || undefined,
-        budgetRange: data.budgetRange || undefined,
-        leadSourceId: data.leadSourceId || undefined,
-        assignedToId: data.assignedToId || undefined,
+        venue: data.venue?.trim() || '',
+        preferredContactTime: data.preferredContactTime?.trim() || '',
+        budgetRange: data.budgetRange?.trim() || '',
+        leadSourceId: data.leadSourceId || '',
+        assignedToId: data.assignedToId || '',
         priority: data.priority,
-        notes: data.notes || undefined,
+        notes: data.notes?.trim() || '',
       };
 
       if (isEditing) {
@@ -177,7 +179,6 @@ export function InquiryForm({
           <Input
             id="firstName"
             placeholder="John"
-            disabled={isEditing}
             {...register('firstName')}
           />
           {errors.firstName && (
@@ -192,7 +193,6 @@ export function InquiryForm({
           <Input
             id="lastName"
             placeholder="Doe"
-            disabled={isEditing}
             {...register('lastName')}
           />
           {errors.lastName && (
@@ -207,7 +207,6 @@ export function InquiryForm({
           <Input
             id="phone"
             placeholder="+91 9876543210"
-            disabled={isEditing}
             {...register('phone')}
           />
           {errors.phone && (
@@ -220,7 +219,6 @@ export function InquiryForm({
           <Input
             id="whatsapp"
             placeholder="+91 9876543210"
-            disabled={isEditing}
             {...register('whatsapp')}
           />
           {errors.whatsapp && (
@@ -234,7 +232,6 @@ export function InquiryForm({
             id="email"
             type="email"
             placeholder="client@example.com"
-            disabled={isEditing}
             {...register('email')}
           />
           {errors.email && (
@@ -314,6 +311,30 @@ export function InquiryForm({
         )}
 
         <div className="space-y-1.5">
+          <Label htmlFor="venue">Venue / City</Label>
+          <Input
+            id="venue"
+            placeholder="e.g. Pune, Taj Lands End Mumbai"
+            {...register('venue')}
+          />
+          {errors.venue && (
+            <p className="text-xs text-destructive">{errors.venue.message}</p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="budgetRange">Estimated Budget (₹)</Label>
+          <Input
+            id="budgetRange"
+            placeholder="e.g. ₹85,000 or ₹1,00,000 - ₹1,50,000"
+            {...register('budgetRange')}
+          />
+          {errors.budgetRange && (
+            <p className="text-xs text-destructive">{errors.budgetRange.message}</p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
           <Label htmlFor="preferredContactTime">Preferred Contact Time</Label>
           <Input
             id="preferredContactTime"
@@ -324,18 +345,6 @@ export function InquiryForm({
             <p className="text-xs text-destructive">
               {errors.preferredContactTime.message}
             </p>
-          )}
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="budgetRange">Budget Range</Label>
-          <Input
-            id="budgetRange"
-            placeholder="e.g. ₹50,000 - ₹1,00,000"
-            {...register('budgetRange')}
-          />
-          {errors.budgetRange && (
-            <p className="text-xs text-destructive">{errors.budgetRange.message}</p>
           )}
         </div>
 

@@ -29,6 +29,7 @@ export interface ParsedMetaInquiry {
   phone: string;
   whatsapp: string;
   email: string | null;
+  venue: string | null;
   eventDate: Date | null;
   eventType: string | null;
   preferredContactTime: string | null;
@@ -267,6 +268,20 @@ export class MetaLeadService {
       }
     }
 
+    // 7b. Resolve Venue / City / Location (Fuzzy Match)
+    let venue: string | null = null;
+    for (const [key, val] of fieldMap.entries()) {
+      if (
+        key.includes('venue') ||
+        key.includes('city') ||
+        key.includes('location') ||
+        key.includes('destination')
+      ) {
+        venue = val;
+        break;
+      }
+    }
+
     // 8. Capture Any Unmapped Custom Questions
     const recognizedKeys = new Set([
       'first_name',
@@ -287,6 +302,11 @@ export class MetaLeadService {
       'event_date',
       'budget',
       'preferred_contact_time',
+      'venue',
+      'city',
+      'location',
+      'event_venue',
+      'event_location',
     ]);
 
     fieldMap.forEach((val, key) => {
@@ -304,6 +324,7 @@ export class MetaLeadService {
       phone: cleanPhone,
       whatsapp: cleanWhatsapp,
       email,
+      venue,
       eventDate,
       eventType,
       preferredContactTime,
@@ -428,6 +449,7 @@ export class MetaLeadService {
       customerWhatsapp: parsed.whatsapp,
       email: parsed.email,
       customerEmail: parsed.email,
+      venue: parsed.venue,
       inquiryDate: new Date(),
       eventDate: parsed.eventDate,
       eventType: parsed.eventType,

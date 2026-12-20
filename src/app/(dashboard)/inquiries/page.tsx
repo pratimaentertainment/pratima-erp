@@ -66,12 +66,14 @@ export default async function InquiriesPage() {
     select: { id: true, name: true, email: true }
   });
 
+  const referenceNowIso = new Date().toISOString();
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Inquiries</h1>
         <p className="text-muted-foreground mt-2">
-          Manage incoming leads and map them to customers.
+          Review incoming prospects, check budget &amp; venue details, contact on WhatsApp, and convert qualified inquiries to Leads.
         </p>
       </div>
 
@@ -80,6 +82,7 @@ export default async function InquiriesPage() {
         leadSources={activeLeadSources} 
         users={users} 
         currentUserId={currentUserId}
+        referenceNowIso={referenceNowIso}
       />
     </div>
   );

@@ -7,6 +7,7 @@ import { getActiveContext } from '@/lib/context';
 import { Prisma, Priority } from '@prisma/client';
 import { CreateInquiryInput, UpdateInquiryInput } from '@/schemas/inquiry.schema';
 import { serializePrisma } from '@/lib/serialize';
+import { parseInquiryBudgetAmount } from '@/lib/utils/inquiry-budget';
 
 export class InquiryService {
   static async validateSession(): Promise<{ tenantId: string; userId: string; branchId: string }> {
@@ -83,7 +84,7 @@ export class InquiryService {
     const inquiries = await InquiryRepository.findAll(tenantId, bId || undefined, includeConverted);
     const serialized = (inquiries || []).map((inquiry) => ({
       ...inquiry,
-      budget: null,
+      budget: parseInquiryBudgetAmount(inquiry.budgetRange, inquiry.notes),
       budgetRange: inquiry.budgetRange || null,
       lead: inquiry.lead
         ? {
@@ -117,7 +118,7 @@ export class InquiryService {
 
     const serialized = {
       ...inquiry,
-      budget: null,
+      budget: parseInquiryBudgetAmount(inquiry.budgetRange, inquiry.notes),
       budgetRange: inquiry.budgetRange || null,
       lead: (inquiry as unknown as { lead?: Record<string, unknown> | null })?.lead
         ? {
@@ -310,15 +311,54 @@ export class InquiryService {
     const { tenantId, userId } = await this.validateSession();
 
     return prisma.$transaction(async (tx) => {
-      const old = await tx.inquiry.findUnique({ where: { id, tenantId } });
+      const old = await tx.inquiry.findUnique({
+        where: { id, tenantId },
+        include: { customer: true },
+      });
       if (!old) throw new Error('Inquiry not found');
+
+      const nextFirstName =
+        typeof (data as any).firstName === 'string' && (data as any).firstName.trim()
+          ? (data as any).firstName.trim()
+          : old.firstName;
+      const nextLastName =
+        (data as any).lastName !== undefined
+          ? ((data as any).lastName ? String((data as any).lastName).trim() : null)
+          : old.lastName;
+      const nextFullName =
+        [nextFirstName, nextLastName].filter(Boolean).join(' ').trim() || old.name || null;
 
       const updated = await InquiryRepository.update(tenantId, id, {
         ...data,
+        ...(nextFirstName ? { firstName: nextFirstName } : {}),
+        ...((data as any).lastName !== undefined ? { lastName: nextLastName } : {}),
+        ...(nextFullName ? { name: nextFullName } : {}),
         updatedById: userId,
       });
 
       if (!updated) throw new Error('Failed to update inquiry');
+
+      // Keep unconfirmed prospect Customer synchronized when editing Inquiry contact details
+      if (old.customerId && old.customer && !old.customer.isConfirmed) {
+        const customerSync: Record<string, any> = {};
+        if (nextFirstName) customerSync.firstName = nextFirstName;
+        if ((data as any).lastName !== undefined) customerSync.lastName = nextLastName || '';
+        if ((data as any).phone) customerSync.phone = String((data as any).phone).trim();
+        if ((data as any).whatsapp !== undefined) {
+          customerSync.whatsapp = (data as any).whatsapp
+            ? String((data as any).whatsapp).trim()
+            : null;
+        }
+        if ((data as any).email !== undefined) {
+          customerSync.email = (data as any).email ? String((data as any).email).trim() : null;
+        }
+        if (Object.keys(customerSync).length > 0) {
+          await tx.customer.update({
+            where: { id: old.customerId },
+            data: customerSync,
+          });
+        }
+      }
 
       await this.logAction(tx, tenantId, userId, updated.id, 'INQUIRY_UPDATED', 'Inquiry details updated.', old, updated);
       return updated;

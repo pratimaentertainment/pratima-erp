@@ -23,6 +23,7 @@ export const inquiryFormSchema = z
     eventDate: z.string().optional().or(z.literal('')),
     eventType: z.string().optional().or(z.literal('')),
     otherEventType: z.string().optional().or(z.literal('')),
+    venue: z.string().optional().or(z.literal('')),
     preferredContactTime: z.string().optional().or(z.literal('')),
     budgetRange: z.string().optional().or(z.literal('')),
     leadSourceId: z.string().optional().or(z.literal('')),

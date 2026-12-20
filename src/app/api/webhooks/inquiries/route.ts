@@ -11,6 +11,7 @@ interface ExtractedWebhookInquiry {
   phone: string;
   whatsapp: string;
   email: string | null;
+  venue: string | null;
   eventDate: Date | null;
   eventType: string | null;
   preferredContactTime: string | null;
@@ -35,6 +36,7 @@ function extractGoogleAdsData(body: any): ExtractedWebhookInquiry {
   let email: string | null = null;
   let eventDate: Date | null = null;
   let eventType: string | null = null;
+  let venue: string | null = null;
   let preferredContactTime: string | null = null;
   let budgetRange: string | null = null;
   const extraQuestions: string[] = [];
@@ -71,6 +73,9 @@ function extractGoogleAdsData(body: any): ExtractedWebhookInquiry {
       }
     } else if (colId === 'EVENT_TYPE' || colName.includes('event') || colName.includes('service') || colName.includes('shoot')) {
       if (!eventType) eventType = val;
+      else extraQuestions.push(`${col.column_name || colId}: ${val}`);
+    } else if (colId === 'CITY' || colId === 'VENUE' || colId === 'LOCATION' || colName.includes('venue') || colName.includes('city') || colName.includes('location')) {
+      if (!venue) venue = val;
       else extraQuestions.push(`${col.column_name || colId}: ${val}`);
     } else if (colId === 'BUDGET' || colName.includes('budget') || colName.includes('price') || colName.includes('package')) {
       if (!budgetRange) budgetRange = val;
@@ -112,6 +117,7 @@ function extractGoogleAdsData(body: any): ExtractedWebhookInquiry {
     phone,
     whatsapp,
     email,
+    venue,
     eventDate,
     eventType,
     preferredContactTime,
@@ -135,6 +141,7 @@ function extractInquiryData(body: any): ExtractedWebhookInquiry {
       phone: '',
       whatsapp: '',
       email: null,
+      venue: null,
       eventDate: null,
       eventType: null,
       preferredContactTime: null,
@@ -244,6 +251,18 @@ function extractInquiryData(body: any): ExtractedWebhookInquiry {
     source.packageBudget ||
     null;
 
+  // Venue / City resolution
+  const rawVenue =
+    source.venue ||
+    source.eventVenue ||
+    source.event_venue ||
+    source.city ||
+    source.location ||
+    source.eventLocation ||
+    source.event_location ||
+    null;
+  const venue = rawVenue ? rawVenue.toString().trim() || null : null;
+
   // Notes / Message resolution
   const notes =
     source.notes ||
@@ -261,6 +280,7 @@ function extractInquiryData(body: any): ExtractedWebhookInquiry {
     phone,
     whatsapp,
     email,
+    venue,
     eventDate,
     eventType,
     preferredContactTime,
@@ -501,6 +521,7 @@ export async function POST(request: Request) {
       customerWhatsapp: extracted.whatsapp,
       email: extracted.email,
       customerEmail: extracted.email,
+      venue: extracted.venue,
       inquiryDate: new Date(),
       eventDate: extracted.eventDate,
       eventType: extracted.eventType,
