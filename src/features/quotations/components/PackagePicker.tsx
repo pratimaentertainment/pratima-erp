@@ -31,9 +31,9 @@ export interface PackagePickerItem {
   itemName: string;
   description?: string | null;
   quantity: number;
-  unitPrice: number;
+  unitPrice?: number | null;
   discountType: 'PERCENTAGE' | 'FIXED' | 'NONE';
-  discountValue: number;
+  discountValue?: number | null;
 }
 
 export interface PackagePickerProps {
@@ -69,24 +69,18 @@ export function PackagePicker({
   const [searchQuery, setSearchQuery] = React.useState('');
   const [selectedPackageId, setSelectedPackageId] = React.useState<string | null>(null);
 
-  // Fetch active packages on dialog open
+  // Fetch active packages when dialog opens
   const fetchPackages = React.useCallback(async () => {
     setLoading(true);
     try {
       const data = await getActivePackagesWithItemsAction(tenantId);
       setPackages(Array.isArray(data) ? data : []);
-    } catch (err: any) {
+    } catch {
       toast.error('Failed to load packages catalog.');
     } finally {
       setLoading(false);
     }
   }, [tenantId]);
-
-  React.useEffect(() => {
-    if (isOpen) {
-      fetchPackages();
-    }
-  }, [isOpen, fetchPackages]);
 
   // Filter packages by search query
   const filteredPackages = React.useMemo(() => {
@@ -114,9 +108,9 @@ export function PackagePicker({
           itemName: item.serviceComponent?.name || item.description || pkg.name,
           description: item.description || item.serviceComponent?.description || null,
           quantity: Math.max(1, Number(item.quantity) || 1),
-          unitPrice: isLumpSum ? 0 : Math.max(0, Number(item.priceOverride ?? item.unitPrice ?? 0)),
+          unitPrice: isLumpSum ? null : Math.max(0, Number(item.priceOverride ?? item.unitPrice ?? 0)),
           discountType: 'NONE',
-          discountValue: 0,
+          discountValue: null,
         });
         itemsAppendedCount++;
       });
@@ -129,9 +123,9 @@ export function PackagePicker({
           itemName: del.itemName,
           description: idx === 0 ? pkg.notes || null : null,
           quantity: Math.max(1, Number(del.quantity) || 1),
-          unitPrice: isLumpSum ? 0 : (idx === 0 ? Math.max(0, Number(pkg.basePrice) || 0) : 0),
+          unitPrice: isLumpSum ? null : (idx === 0 ? Math.max(0, Number(pkg.basePrice) || 0) : 0),
           discountType: 'NONE',
-          discountValue: 0,
+          discountValue: null,
         });
         itemsAppendedCount++;
       });
@@ -143,9 +137,9 @@ export function PackagePicker({
         itemName: pkg.name,
         description: pkg.notes || null,
         quantity: 1,
-        unitPrice: isLumpSum ? 0 : Math.max(0, Number(pkg.basePrice) || 0),
+        unitPrice: isLumpSum ? null : Math.max(0, Number(pkg.basePrice) || 0),
         discountType: 'NONE',
-        discountValue: 0,
+        discountValue: null,
       });
       itemsAppendedCount = 1;
     }
@@ -156,7 +150,13 @@ export function PackagePicker({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        setIsOpen(open);
+        if (open) void fetchPackages();
+      }}
+    >
       <DialogTrigger
         render={
           <Button

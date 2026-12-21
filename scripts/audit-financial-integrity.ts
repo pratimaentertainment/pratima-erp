@@ -3,7 +3,8 @@ import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 
-const connectionString = `${process.env.DATABASE_URL}`;
+const connectionString = `${process.env.DATABASE_URL || ''}`;
+const isLocalTarget = connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
 const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
@@ -22,6 +23,7 @@ const toPaise = (v: unknown): number => Math.round(toNum(v) * 100);
 async function runAudit() {
   console.log('=== FRAMIQ READ-ONLY FINANCIAL FORENSICS AUDIT ===');
   console.log('Timestamp:', new Date().toISOString());
+  console.log('Target Type:', isLocalTarget ? 'LOCAL_POSTGRES' : 'REMOTE_POSTGRES');
 
   // 1. Identify tenants without leaking connection strings
   const tenants = await prisma.tenant.findMany({
@@ -105,12 +107,12 @@ async function runAudit() {
           }
           if (q.eventBooking) {
             console.log(
-              `    Linked Booking: ${q.eventBooking.bookingNumber} (${q.eventBooking.id}) | status=${q.eventBooking.status}`
+              `    Linked Booking: ${q.eventBooking.bookingNumber} (${q.eventBooking.id}) | status=${q.eventBooking.status} | total=${toNum((q.eventBooking as any).totalAmount)} | advance=${toNum((q.eventBooking as any).advanceAmount)}`
             );
           }
           if (q.invoice) {
             console.log(
-              `    Linked Invoice: ${q.invoice.invoiceNumber} (${q.invoice.id}) | status=${q.invoice.status} | subtotal=${toNum(q.invoice.subtotal)} | discount=${toNum(q.invoice.discountAmount)} | tax=${toNum(q.invoice.taxAmount)} | grandTotal=${toNum(q.invoice.grandTotal)} | paid=${toNum(q.invoice.paidAmount)} | due=${toNum(q.invoice.balanceDue)}`
+              `    Linked Invoice: ${q.invoice.invoiceNumber} (${q.invoice.id}) | status=${q.invoice.status} | subtotal=${toNum(q.invoice.subtotal)} | discount=${toNum(q.invoice.discountAmount)} | cgst=${toNum((q.invoice as any).cgstAmount)} | sgst=${toNum((q.invoice as any).sgstAmount)} | igst=${toNum((q.invoice as any).igstAmount)} | tax=${toNum(q.invoice.taxAmount)} | roundOff=${toNum((q.invoice as any).roundOff)} | grandTotal=${toNum(q.invoice.grandTotal)} | paid=${toNum(q.invoice.paidAmount)} | due=${toNum(q.invoice.balanceDue)} | notes="${q.invoice.notes || ''}"`
             );
             for (const ii of q.invoice.items) {
               console.log(
@@ -119,7 +121,30 @@ async function runAudit() {
             }
             for (const p of q.invoice.payments) {
               console.log(
-                `      Payment (${p.receiptNumber}): amount=${toNum(p.amount)} | method=${p.paymentMethod} | status=${p.status} | deletedAt=${p.deletedAt}`
+                `      Payment (${p.id} / ${p.receiptNumber}): amount=${toNum(p.amount)} | method=${p.paymentMethod} | status=${p.status} | date=${p.paymentDate?.toISOString?.() || p.createdAt?.toISOString?.()} | deletedAt=${p.deletedAt}`
+              );
+            }
+            const refIds = [
+              `INV-${q.invoice.id}`,
+              ...(q.eventBooking ? [`BKG-ADV-${q.eventBooking.id}`] : []),
+              ...q.invoice.payments.map((p) => `PMT-${p.id}`),
+            ];
+            const linkedVouchers = await prisma.financialVoucher.findMany({
+              where: {
+                deletedAt: null,
+                OR: [
+                  { referenceId: { in: refIds } },
+                  { narration: { contains: q.invoice.invoiceNumber } },
+                ],
+              },
+              include: { entries: { include: { account: { select: { code: true, name: true } } } } },
+            });
+            for (const lv of linkedVouchers) {
+              const entrySummary = lv.entries
+                .map((e) => `${e.type} ${e.account?.code || ''}:${e.account?.name || ''}=${toNum(e.amount)}`)
+                .join(' | ');
+              console.log(
+                `      Voucher (${lv.voucherNumber} / ${lv.type}): ref=${lv.referenceId} | ${entrySummary}`
               );
             }
           }
@@ -276,7 +301,7 @@ async function runAudit() {
     }
 
     const expectedInvGrand =
-      toPaise(inv.subtotal) - toPaise(inv.discountAmount) + toPaise(inv.taxAmount);
+      toPaise(inv.subtotal) - toPaise(inv.discountAmount) + toPaise(inv.taxAmount) + toPaise((inv as any).roundOff);
     if (Math.abs(expectedInvGrand - toPaise(inv.grandTotal)) > 5) {
       anomalies.push(
         `[e.InvoiceTotals] ${label}: subtotal(${toNum(inv.subtotal)}) - disc(${toNum(inv.discountAmount)}) + tax(${toNum(inv.taxAmount)}) != grandTotal(${toNum(inv.grandTotal)})`
@@ -378,7 +403,8 @@ async function runAudit() {
     }
   }
 
-  console.log(`\nScanned: ${allQuotations.length} quotations, ${allInvoices.length} invoices, ${allVouchers.length} vouchers, ${packages.length} packages.`);
+  const totalPaymentsCount = await prisma.payment.count({ where: { deletedAt: null } });
+  console.log(`\nScanned: ${tenants.length} tenants, ${allQuotations.length} quotations, ${allInvoices.length} invoices, ${totalPaymentsCount} payments, ${allVouchers.length} vouchers, ${packages.length} packages.`);
   console.log(`\nAnomalies Found (${anomalies.length}):`);
   if (anomalies.length === 0) {
     console.log('  None');

@@ -48,12 +48,18 @@ export const quotationItemSchema = z.object({
   id: z.string().optional(),
   packageId: z.string().optional().nullable(),
   quotationFunctionId: z.string().optional().nullable(),
-  itemName: z.string().min(1, 'Item name is required'),
+  itemName: z.string().trim().min(1, 'Enter a service / item title (or remove this blank row)'),
   description: z.string().optional().nullable(),
   quantity: preprocessNumber(1).refine((n) => n >= 1, 'Quantity must be at least 1'),
-  unitPrice: preprocessNumber(0).refine((n) => n >= 0, 'Unit price cannot be negative'),
+  unitPrice: preprocessOptionalNumber().refine(
+    (n) => n === null || n === undefined || n >= 0,
+    'Unit price cannot be negative'
+  ),
   discountType: z.enum(['PERCENTAGE', 'FIXED', 'NONE']).default('NONE'),
-  discountValue: preprocessNumber(0).refine((n) => n >= 0, 'Discount value cannot be negative'),
+  discountValue: preprocessOptionalNumber().refine(
+    (n) => n === null || n === undefined || n >= 0,
+    'Discount value cannot be negative'
+  ),
 });
 
 export const quotationFormSchema = z.object({
@@ -64,7 +70,7 @@ export const quotationFormSchema = z.object({
   customerName: z.string().optional().nullable(),
   customerPhone: z.string().optional().nullable(),
   customerEmail: z.string().optional().nullable(),
-  title: z.string().min(1, 'Title is required').default('Photography Quotation'),
+  title: z.string().trim().min(1, 'Quotation subject / title is required'),
   validUntil: z.string().optional().nullable(),
   eventDate: z.string().optional().nullable(),
 
@@ -74,9 +80,15 @@ export const quotationFormSchema = z.object({
 
   items: z.array(quotationItemSchema).min(1, 'At least one line item is required'),
   pricingMode: z.enum(['ITEMIZED', 'LUMP_SUM']).default('ITEMIZED'),
-  lumpSumAmount: preprocessOptionalNumber(),
+  lumpSumAmount: preprocessOptionalNumber().refine(
+    (n) => n === null || n === undefined || n >= 0,
+    'Package amount cannot be negative'
+  ),
   discountType: z.enum(['PERCENTAGE', 'FIXED', 'NONE']).default('NONE'),
-  discountValue: preprocessNumber(0).refine((n) => n >= 0, 'Discount value cannot be negative'),
+  discountValue: preprocessOptionalNumber().refine(
+    (n) => n === null || n === undefined || n >= 0,
+    'Discount value cannot be negative'
+  ),
   taxRate: preprocessNumber(0).refine((n) => n >= 0 && n <= 100, 'Tax rate must be between 0% and 100%'),
   advanceRequired: preprocessOptionalNumber(),
   commitmentTenets: z.array(commitmentTenetSchema).max(10).optional().default([]),
@@ -84,6 +96,31 @@ export const quotationFormSchema = z.object({
   termsAndConditions: z.string().optional().nullable(),
   terms: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+}).superRefine((data, ctx) => {
+  if (data.pricingMode === 'ITEMIZED') {
+    data.items.forEach((item, index) => {
+      if (item.unitPrice === null || item.unitPrice === undefined || Number.isNaN(Number(item.unitPrice))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['items', index, 'unitPrice'],
+          message: 'Enter rate (or 0 if complimentary)',
+        });
+      }
+    });
+  } else if (data.pricingMode === 'LUMP_SUM') {
+    if (
+      data.lumpSumAmount === null ||
+      data.lumpSumAmount === undefined ||
+      Number.isNaN(Number(data.lumpSumAmount)) ||
+      Number(data.lumpSumAmount) <= 0
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['lumpSumAmount'],
+        message: 'Enter the total agreed package amount',
+      });
+    }
+  }
 });
 
 export type QuotationFormValues = z.infer<typeof quotationFormSchema>;

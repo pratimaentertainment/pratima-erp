@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { quotationFormSchema } from '../src/validations/quotation.schema';
 import {
   calculateDocumentPricing,
   assertFinancialTotalsMatch,
@@ -245,6 +246,53 @@ runTest('8. detectDocumentFinancialAnomaly catches legacy leak while clearing cl
   });
   assert.equal(code, 'LED-0001-R1');
   assert.equal(fromPaise(toPaise(123.456)), 123.46);
+});
+
+// 9. Quotation form empty-default & strict submit validation rules
+runTest('9. Quotation form schema rejects blank item title, missing ITEMIZED rate, and missing LUMP_SUM total without NaN', () => {
+  const baseLead = '11111111-1111-4111-8111-111111111111';
+
+  const blankItemRes = quotationFormSchema.safeParse({
+    leadId: baseLead,
+    title: 'Wedding Proposal',
+    pricingMode: 'ITEMIZED',
+    items: [{ itemName: '   ', quantity: 1, unitPrice: 5000 }],
+  });
+  assert.equal(blankItemRes.success, false);
+
+  const missingItemizedRateRes = quotationFormSchema.safeParse({
+    leadId: baseLead,
+    title: 'Wedding Proposal',
+    pricingMode: 'ITEMIZED',
+    items: [{ itemName: 'Candid Photography', quantity: 1, unitPrice: '' }],
+  });
+  assert.equal(missingItemizedRateRes.success, false);
+
+  const explicitZeroRateRes = quotationFormSchema.safeParse({
+    leadId: baseLead,
+    title: 'Wedding Proposal',
+    pricingMode: 'ITEMIZED',
+    items: [{ itemName: 'Complimentary Couple Portrait', quantity: 1, unitPrice: 0 }],
+  });
+  assert.equal(explicitZeroRateRes.success, true);
+
+  const missingLumpSumRes = quotationFormSchema.safeParse({
+    leadId: baseLead,
+    title: 'Wedding Package',
+    pricingMode: 'LUMP_SUM',
+    lumpSumAmount: '',
+    items: [{ itemName: 'Candid Photography', quantity: 1, unitPrice: null }],
+  });
+  assert.equal(missingLumpSumRes.success, false);
+
+  const validLumpSumRes = quotationFormSchema.safeParse({
+    leadId: baseLead,
+    title: 'Wedding Package',
+    pricingMode: 'LUMP_SUM',
+    lumpSumAmount: 55000,
+    items: [{ itemName: 'Candid Photography', quantity: 1, unitPrice: null }],
+  });
+  assert.equal(validLumpSumRes.success, true);
 });
 
 console.log('ALL FINANCIAL INTEGRITY REGRESSION TESTS PASSED.');

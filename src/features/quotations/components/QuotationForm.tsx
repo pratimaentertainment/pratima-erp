@@ -28,7 +28,9 @@ import {
   CheckCircle2,
   ShieldCheck,
   Award,
-  RotateCcw
+  RotateCcw,
+  HelpCircle,
+  Info,
 } from 'lucide-react';
 
 import { quotationFormSchema, type QuotationFormValues } from '@/validations/quotation.schema';
@@ -128,7 +130,7 @@ export function QuotationForm({
       customerName: lead?.customerName || initialValues?.customerName || '',
       customerPhone: lead?.customerPhone || initialValues?.customerPhone || '',
       customerEmail: lead?.customerEmail || initialValues?.customerEmail || null,
-      title: initialValues?.title || (lead?.customerName ? `Quotation for ${lead.customerName}` : 'Photography Quotation'),
+      title: initialValues?.title || '',
       validUntil: initialValues?.validUntil || defaultValidUntil,
       eventDate: initialValues?.eventDate || '',
 
@@ -147,37 +149,34 @@ export function QuotationForm({
         { name: 'Reception', date: initialValues?.eventDate || '', venue: '' },
       ],
 
-      // Section 3: Quotation Items
+      // Section 3: Quotation Items (genuinely blank in create mode — zero pre-filled sample text/prices)
       items: initialValues?.items && initialValues.items.length > 0 ? initialValues.items : [
         {
           packageId: null,
           quotationFunctionId: null,
-          itemName: 'Full Day Candid Wedding Photography',
-          description: '2 Senior Candid Photographers, 1 Traditional Videographer, 1 Drone Pilot',
+          itemName: '',
+          description: '',
           quantity: 1,
-          unitPrice: 0,
+          unitPrice: null,
           discountType: 'NONE',
-          discountValue: 0,
+          discountValue: null,
         },
       ],
 
       // Section 4: Deliverables & Upselling Limits
-      deliverables: initialValues?.deliverables && initialValues.deliverables.length > 0 ? initialValues.deliverables : [
-        { name: '40-Page Premium Leather Photobook', itemType: 'ALBUM', quantity: 1, basePageLimit: 40 },
-        { name: 'Cinematic 4K Wedding Highlight Video', itemType: 'VIDEO', quantity: 1, basePageLimit: null },
-      ],
+      deliverables: initialValues?.deliverables && initialValues.deliverables.length > 0 ? initialValues.deliverables : [],
 
       discountType: initialValues?.discountType || 'NONE',
-      discountValue: initialValues?.discountValue || 0,
+      discountValue: initialValues?.discountValue != null && Number(initialValues.discountValue) > 0 ? Number(initialValues.discountValue) : null,
       taxRate: initialValues?.taxRate ?? 0,
-      advanceRequired: initialValues?.advanceRequired !== undefined ? initialValues.advanceRequired : 20000,
+      advanceRequired: initialValues?.advanceRequired !== undefined ? initialValues.advanceRequired : null,
       commitmentTenets: initialValues?.commitmentTenets?.length
         ? initialValues.commitmentTenets
         : (defaultCommitmentTenets?.length
           ? defaultCommitmentTenets.map((t) => ({ ...t }))
           : DEFAULT_COMMITMENT_TENETS.map((t) => ({ ...t }))),
       showCommitmentTenets: initialValues?.showCommitmentTenets ?? true,
-      notes: initialValues?.notes || (lead ? `Prepared specifically for ${lead.customerName} (${lead.leadCode}).` : ''),
+      notes: initialValues?.notes || '',
       termsAndConditions: initialValues?.termsAndConditions || (initialValues as Record<string, unknown>)?.terms as string || '',
     },
   });
@@ -212,10 +211,6 @@ export function QuotationForm({
       form.setValue('customerName', chosen.customerName || '');
       form.setValue('customerPhone', chosen.customerPhone || '');
       form.setValue('customerEmail', chosen.customerEmail || null);
-      if (!form.getValues('title') || form.getValues('title').startsWith('Quotation for') || form.getValues('title') === 'Photography Quotation') {
-        form.setValue('title', `Quotation for ${chosen.customerName}`);
-      }
-      form.setValue('notes', `Prepared specifically for ${chosen.customerName} (${chosen.leadCode}).`);
     }
   };
 
@@ -321,7 +316,7 @@ export function QuotationForm({
     };
   }, [watchedItems, watchedPricingMode, watchedLumpSumAmount, watchedDiscountType, watchedDiscountValue, watchedTaxRate]);
 
-  // Standard Manual Entry: Add blank line item
+  // Standard Manual Entry: Add blank line item (no pre-filled 0 or placeholder text)
   const handleAddNewBlankItem = () => {
     appendItem({
       packageId: null,
@@ -329,10 +324,38 @@ export function QuotationForm({
       itemName: '',
       description: '',
       quantity: 1,
-      unitPrice: 0,
+      unitPrice: null,
       discountType: 'NONE',
-      discountValue: 0,
+      discountValue: null,
     });
+  };
+
+  const onInvalid = (errors: Record<string, any>) => {
+    if (errors?.title?.message) {
+      toast.error(errors.title.message);
+      return;
+    }
+    if (errors?.lumpSumAmount?.message) {
+      toast.error(errors.lumpSumAmount.message);
+      return;
+    }
+    if (Array.isArray(errors?.items)) {
+      for (const itemErr of errors.items) {
+        if (itemErr?.itemName?.message) {
+          toast.error(itemErr.itemName.message);
+          return;
+        }
+        if (itemErr?.unitPrice?.message) {
+          toast.error(itemErr.unitPrice.message);
+          return;
+        }
+        if (itemErr?.quantity?.message) {
+          toast.error(itemErr.quantity.message);
+          return;
+        }
+      }
+    }
+    toast.error('Please review highlighted fields before generating the quotation.');
   };
 
   const onSubmit = async (values: QuotationFormValues) => {
@@ -549,7 +572,7 @@ export function QuotationForm({
     : (mode === 'edit' ? 'Update Revision Draft' : mode === 'revise' ? `Save as Revision R${(revisionNumber || 1) + 1}` : 'Generate Quotation');
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+    <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-8">
       {/* Top Banner & Title */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-6">
         <div className="space-y-1">
@@ -728,12 +751,17 @@ export function QuotationForm({
             </CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-2 sm:col-span-3">
-                <Label htmlFor="title">Quotation Subject / Title</Label>
+                <Label htmlFor="title">Quotation Subject / Title *</Label>
                 <Input
                   id="title"
-                  placeholder="e.g. Wedding Photography & Cinematic Video Proposal"
+                  placeholder="e.g. Wedding Photography & Cinematic Film Proposal"
                   {...form.register('title')}
                 />
+                {form.formState.errors.title && (
+                  <p className="text-xs text-destructive font-medium">
+                    {form.formState.errors.title.message}
+                  </p>
+                )}
               </div>
 
               {/* Pricing Mode Toggle / Selector */}
@@ -754,9 +782,9 @@ export function QuotationForm({
                         (it) => Number(it?.unitPrice || 0) > 0 || Number(it?.discountValue || 0) > 0
                       );
                       currentItems.forEach((_, idx) => {
-                        form.setValue(`items.${idx}.unitPrice`, 0);
+                        form.setValue(`items.${idx}.unitPrice`, null);
                         form.setValue(`items.${idx}.discountType`, 'NONE');
-                        form.setValue(`items.${idx}.discountValue`, 0);
+                        form.setValue(`items.${idx}.discountValue`, null);
                       });
                       if (hadNonZero) {
                         toast.info('Switched to Lump-Sum mode: individual line-item rates cleared.');
@@ -769,10 +797,10 @@ export function QuotationForm({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ITEMIZED">
-                      Itemized (Show all prices)
+                      Item-Wise (Show all rates)
                     </SelectItem>
                     <SelectItem value="LUMP_SUM">
-                      Lump Sum (Hide individual prices)
+                      Lump-Sum (One total package price)
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -792,6 +820,16 @@ export function QuotationForm({
                   Valid Until
                 </Label>
                 <Input id="validUntil" type="date" {...form.register('validUntil')} className="h-9 text-xs" />
+              </div>
+
+              {/* Compact Mode Guide Strip */}
+              <div className="sm:col-span-3 rounded-lg border bg-muted/40 px-3 py-2 text-xs flex items-start gap-2 text-muted-foreground">
+                <Info className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                <span>
+                  {isLumpSum
+                    ? 'List all deliverables included in the package — leave row prices blank. Enter only the final agreed Package Amount on the right.'
+                    : 'Enter each service/deliverable with its own rate. Total calculates automatically from all rows.'}
+                </span>
               </div>
             </CardContent>
           </Card>
@@ -1165,17 +1203,36 @@ export function QuotationForm({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <p className="text-xs text-muted-foreground">
                     {isLumpSum
-                      ? 'Package bundle items. Individual line-item rates are hidden; quote is calculated via the lump sum amount.'
-                      : 'Specify services, rates, quantities, and map line items to individual functions.'}
+                      ? 'List all included services/deliverables. Leave row prices blank — enter only the agreed package total below or in the summary.'
+                      : 'Enter each service, days/units, and its unit rate (enter 0 only if complimentary).'}
                   </p>
                   <PackagePicker
                     append={appendItem}
                     tenantId={lead?.tenantId}
                     isLumpSum={isLumpSum}
+                    buttonLabel="Pick Package"
                     variant="outline"
                     size="sm"
                   />
                 </div>
+
+                <details className="rounded-lg border bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer font-medium text-foreground inline-flex items-center gap-1.5 select-none">
+                    <HelpCircle className="w-3.5 h-3.5 text-primary" />
+                    How to fill line items (3 quick steps)
+                  </summary>
+                  <ol className="mt-2 space-y-1 pl-5 list-decimal text-[11px] leading-relaxed">
+                    <li>
+                      <strong className="text-foreground">Step 1:</strong> Choose <strong className="text-foreground">Item-Wise</strong> (separate rate per service) or <strong className="text-foreground">Lump-Sum</strong> (one total package price).
+                    </li>
+                    <li>
+                      <strong className="text-foreground">Step 2:</strong> Fill each row manually or click <strong className="text-foreground">Pick Package</strong> to load a saved template.
+                    </li>
+                    <li>
+                      <strong className="text-foreground">Step 3:</strong> Review Discount, GST (if applicable), and Advance/Total before saving — grey placeholders are only guides and are never saved.
+                    </li>
+                  </ol>
+                </details>
 
                 <div className="rounded-md border overflow-x-auto">
                   <Table>
@@ -1205,7 +1262,7 @@ export function QuotationForm({
                             {/* Item Name & Description */}
                             <TableCell className="space-y-1.5">
                               <Input
-                                placeholder="Service name (e.g. Candid Photography)"
+                                placeholder="e.g. Candid Photography, Traditional Video, 12x36 Album"
                                 {...form.register(`items.${index}.itemName` as const)}
                                 className="h-9 text-sm"
                               />
@@ -1215,7 +1272,7 @@ export function QuotationForm({
                                 </p>
                               )}
                               <Textarea
-                                placeholder="Deliverables, crew size, timing..."
+                                placeholder="e.g. Full day coverage, 2 crew members, all soft copies, 2–3 min highlight reel"
                                 {...form.register(`items.${index}.description` as const)}
                                 className="text-xs min-h-[44px] resize-y"
                               />
@@ -1249,13 +1306,17 @@ export function QuotationForm({
                             </TableCell>
 
                             {/* Quantity */}
-                            <TableCell>
+                            <TableCell className="space-y-1">
                               <Input
                                 type="number"
                                 min="1"
+                                placeholder="1"
                                 {...form.register(`items.${index}.quantity` as const)}
                                 className="h-9 text-sm text-center"
                               />
+                              <p className="text-[10px] text-muted-foreground text-center">
+                                Days / units
+                              </p>
                             </TableCell>
 
                             {/* Conditional Rendering: Lump Sum vs Itemized */}
@@ -1271,19 +1332,39 @@ export function QuotationForm({
                             ) : (
                               <>
                                 {/* Unit Price */}
-                                <TableCell>
+                                <TableCell className="space-y-1">
                                   <div className="relative flex items-center">
                                     <span className="absolute left-3 text-xs font-semibold text-muted-foreground select-none pointer-events-none">
                                       ₹
                                     </span>
-                                    <Input
-                                      type="number"
-                                      min="0"
-                                      step="100"
-                                      {...form.register(`items.${index}.unitPrice` as const)}
-                                      className="h-9 text-sm pl-8 font-mono"
+                                    <Controller
+                                      control={form.control}
+                                      name={`items.${index}.unitPrice` as const}
+                                      render={({ field: priceField }) => (
+                                        <Input
+                                          type="number"
+                                          min="0"
+                                          step="100"
+                                          placeholder="e.g. 15000"
+                                          value={priceField.value ?? ''}
+                                          onChange={(e) =>
+                                            priceField.onChange(
+                                              e.target.value === '' ? null : Number(e.target.value)
+                                            )
+                                          }
+                                          className="h-9 text-sm pl-8 font-mono"
+                                        />
+                                      )}
                                     />
                                   </div>
+                                  <p className="text-[10px] text-muted-foreground">
+                                    0 for complimentary
+                                  </p>
+                                  {form.formState.errors.items?.[index]?.unitPrice && (
+                                    <p className="text-[11px] text-destructive font-medium">
+                                      {form.formState.errors.items[index]?.unitPrice?.message}
+                                    </p>
+                                  )}
                                 </TableCell>
 
                                 {/* Discount */}
@@ -1307,12 +1388,23 @@ export function QuotationForm({
 
                                     {currentItem.discountType && currentItem.discountType !== 'NONE' && (
                                       <div className="relative flex items-center flex-1">
-                                        <Input
-                                          type="number"
-                                          min="0"
-                                          {...form.register(`items.${index}.discountValue` as const)}
-                                          className="h-8 text-xs w-full pl-6 font-mono"
-                                          placeholder="0"
+                                        <Controller
+                                          control={form.control}
+                                          name={`items.${index}.discountValue` as const}
+                                          render={({ field: discField }) => (
+                                            <Input
+                                              type="number"
+                                              min="0"
+                                              value={discField.value ?? ''}
+                                              onChange={(e) =>
+                                                discField.onChange(
+                                                  e.target.value === '' ? null : Number(e.target.value)
+                                                )
+                                              }
+                                              className="h-8 text-xs w-full font-mono"
+                                              placeholder={currentItem.discountType === 'PERCENTAGE' ? 'e.g. 10' : 'e.g. 500'}
+                                            />
+                                          )}
                                         />
                                       </div>
                                     )}
@@ -1384,7 +1476,7 @@ export function QuotationForm({
                               type="number"
                               min="0"
                               step="500"
-                              placeholder="e.g. 150000"
+                              placeholder="e.g. 55000"
                               value={field.value ?? ''}
                               onChange={(e) =>
                                 field.onChange(
@@ -1396,6 +1488,14 @@ export function QuotationForm({
                           )}
                         />
                       </div>
+                      <p className="text-[10px] text-muted-foreground mt-1">
+                        Total agreed package price before discount/GST
+                      </p>
+                      {form.formState.errors.lumpSumAmount && (
+                        <p className="text-[11px] text-destructive font-medium mt-1">
+                          {form.formState.errors.lumpSumAmount.message}
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1417,9 +1517,10 @@ export function QuotationForm({
                     <PackagePicker
                       append={appendItem}
                       tenantId={lead?.tenantId}
+                      isLumpSum={isLumpSum}
                       variant="outline"
                       size="sm"
-                      buttonLabel="Catalog Package"
+                      buttonLabel="Pick Package"
                     />
 
                     <SaveAsPackageDialog
@@ -1816,7 +1917,7 @@ export function QuotationForm({
                             type="number"
                             min="0"
                             step="500"
-                            placeholder="Enter total package price"
+                            placeholder="e.g. 55000"
                             value={field.value ?? ''}
                             onChange={(e) =>
                               field.onChange(
@@ -1828,6 +1929,14 @@ export function QuotationForm({
                         )}
                       />
                     </div>
+                    <p className="text-[10px] text-muted-foreground">
+                      Total agreed package price before discount/GST
+                    </p>
+                    {form.formState.errors.lumpSumAmount && (
+                      <p className="text-[11px] text-destructive font-medium">
+                        {form.formState.errors.lumpSumAmount.message}
+                      </p>
+                    )}
                   </div>
 
                   {/* Overall Quotation Discount */}
@@ -1859,13 +1968,24 @@ export function QuotationForm({
                           <SelectItem value="FIXED">Flat ₹</SelectItem>
                         </SelectContent>
                       </Select>
-                      <Input
-                        type="number"
-                        min="0"
-                        disabled={watchedDiscountType === 'NONE'}
-                        {...form.register('discountValue')}
-                        className="h-8 text-xs font-mono"
-                        placeholder="0"
+                      <Controller
+                        control={form.control}
+                        name="discountValue"
+                        render={({ field }) => (
+                          <Input
+                            type="number"
+                            min="0"
+                            disabled={watchedDiscountType === 'NONE'}
+                            value={field.value ?? ''}
+                            onChange={(e) =>
+                              field.onChange(
+                                e.target.value === '' ? null : Number(e.target.value)
+                              )
+                            }
+                            className="h-8 text-xs font-mono"
+                            placeholder="e.g. 5000 or 10"
+                          />
+                        )}
                       />
                     </div>
                   </div>
@@ -1875,7 +1995,7 @@ export function QuotationForm({
                     <div className="flex justify-between text-xs">
                       <Label className="text-muted-foreground flex items-center gap-1">
                         <Percent className="w-3 h-3 text-muted-foreground" />
-                        Applicable GST / Tax Rate
+                        Applicable GST / Tax Rate (%)
                       </Label>
                       <span className="font-mono font-semibold">{formatMoney(calculation.taxAmount)}</span>
                     </div>
@@ -1889,13 +2009,16 @@ export function QuotationForm({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="0">0% (Exempt / Inclusive)</SelectItem>
+                        <SelectItem value="0">0% (Non-GST / Exempt)</SelectItem>
                         <SelectItem value="5">5% GST</SelectItem>
                         <SelectItem value="12">12% GST</SelectItem>
                         <SelectItem value="18">18% GST (Standard)</SelectItem>
                         <SelectItem value="28">28% GST</SelectItem>
                       </SelectContent>
                     </Select>
+                    <p className="text-[10px] text-muted-foreground">
+                      Leave 0 for non-GST bill
+                    </p>
                   </div>
 
                   {/* Advance Deposit */}
@@ -1988,13 +2111,24 @@ export function QuotationForm({
                           <SelectItem value="FIXED">Flat ₹</SelectItem>
                         </SelectContent>
                       </Select>
-                      <Input
-                        type="number"
-                        min="0"
-                        disabled={watchedDiscountType === 'NONE'}
-                        {...form.register('discountValue')}
-                        className="h-8 text-xs font-mono"
-                        placeholder="0"
+                      <Controller
+                        control={form.control}
+                        name="discountValue"
+                        render={({ field }) => (
+                          <Input
+                            type="number"
+                            min="0"
+                            disabled={watchedDiscountType === 'NONE'}
+                            value={field.value ?? ''}
+                            onChange={(e) =>
+                              field.onChange(
+                                e.target.value === '' ? null : Number(e.target.value)
+                              )
+                            }
+                            className="h-8 text-xs font-mono"
+                            placeholder="e.g. 5000 or 10"
+                          />
+                        )}
                       />
                     </div>
                   </div>
@@ -2004,7 +2138,7 @@ export function QuotationForm({
                     <div className="flex justify-between text-xs">
                       <Label className="text-muted-foreground flex items-center gap-1">
                         <Percent className="w-3 h-3 text-muted-foreground" />
-                        Applicable GST / Tax Rate
+                        Applicable GST / Tax Rate (%)
                       </Label>
                       <span className="font-mono font-semibold">{formatMoney(calculation.taxAmount)}</span>
                     </div>
@@ -2018,13 +2152,16 @@ export function QuotationForm({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="0">0% (Exempt)</SelectItem>
+                        <SelectItem value="0">0% (Non-GST / Exempt)</SelectItem>
                         <SelectItem value="5">5% GST</SelectItem>
                         <SelectItem value="12">12% GST</SelectItem>
                         <SelectItem value="18">18% GST (Standard)</SelectItem>
                         <SelectItem value="28">28% GST</SelectItem>
                       </SelectContent>
                     </Select>
+                    <p className="text-[10px] text-muted-foreground">
+                      Leave 0 for non-GST bill
+                    </p>
                   </div>
 
                   {/* Advance Deposit */}
