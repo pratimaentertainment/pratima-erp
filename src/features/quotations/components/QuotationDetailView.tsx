@@ -25,11 +25,13 @@ import { WorkflowProgress } from '@/components/workflow';
 import { 
   History, FileText, Download, Copy, Send, CheckCircle2, XCircle, 
   Activity, Shield, Paperclip, Printer, AlertTriangle, RefreshCw, Loader2,
-  CalendarCheck2, ShieldCheck
+  CalendarCheck2, ShieldCheck, Lock
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { formatMoney } from '@/lib/currency';
 import { formatDate } from '@/lib/date';
+import { detectDocumentFinancialAnomaly, normalizePricingMode } from '@/lib/finance/pricing-calculator';
 import { changeQuotationStatusAction, createRevisionAction } from '@/actions/quotation.actions';
 import { toast } from 'sonner';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
@@ -44,14 +46,20 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
   const [previewFile, setPreviewFile] = React.useState<FileRecord | null>(null);
   const [confirmBookingOpen, setConfirmBookingOpen] = React.useState(false);
 
-  // Status and Booking linkage flags
-  const isAccepted = data.status === 'ACCEPTED' || data.status === 'CONVERTED';
-  const canConfirmBooking = ['DRAFT', 'SENT', 'VIEWED'].includes(data.status) && !isAccepted;
-  const bookingId = data.eventBooking?.id || (data as any).bookingId;
-  const hasConfirmedBooking = isAccepted && !!bookingId;
-
   // 1. Resolve Dynamic Metadata
   const latestRev = data.latestRevision;
+  const pricingMode = normalizePricingMode(data.pricingMode || latestRev?.pricingMode);
+  const isLumpSum = pricingMode === 'LUMP_SUM';
+  const roundOff = Number(data.roundOff ?? latestRev?.roundOff ?? 0);
+
+  // Status and Booking linkage flags
+  const isAccepted = data.status === 'ACCEPTED' || data.status === 'CONVERTED' || data.status === 'WON';
+  const bookingId = data.eventBooking?.id || (data as any).bookingId;
+  const invoiceId = data.invoice?.id;
+  const hasConfirmedBooking = isAccepted && !!bookingId;
+  const isLocked = isAccepted || data.status === 'APPROVED' || hasConfirmedBooking || Boolean(invoiceId);
+  const canConfirmBooking = ['DRAFT', 'SENT', 'VIEWED'].includes(data.status) && !isLocked;
+
   const quoteNumber = data.quoteNumber || data.quotationNumber || (data.lead?.leadCode ? `${data.lead.leadCode}-R${latestRev?.revisionNumber || 1}` : `QT-${data.id?.slice(0, 8) || 'DRAFT'}`);
   
   const customerName = data.customerName || [data.lead?.customer?.firstName, data.lead?.customer?.lastName].filter(Boolean).join(' ').trim() || data.lead?.customer?.name || data.lead?.customerName || 'Valued Client';
@@ -74,6 +82,17 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
   const version = data.version || latestRev?.revisionNumber || 1;
   const items = data.items || latestRev?.items || [];
   const rawRevisions = data.revisions || (latestRev ? [latestRev] : []);
+
+  const financialAnomaly = detectDocumentFinancialAnomaly({
+    pricingMode,
+    lumpSumAmount: data.lumpSumAmount ?? latestRev?.lumpSumAmount,
+    subtotal,
+    discountAmount: totalDiscount,
+    taxAmount: totalTax,
+    roundOff,
+    grandTotal,
+    items,
+  });
 
   // Rejection reason resolution from quotation, latest revision, or notes
   const rejectionReason = 
@@ -128,9 +147,9 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
           itemName: item.itemName || 'Photography Service',
           description: item.description || null,
           quantity: Number(item.quantity) || 1,
-          unitPrice: Number(item.unitPrice) || 0,
-          itemDiscountType: item.itemDiscountType || 'NONE',
-          itemDiscountValue: Number(item.itemDiscountValue) || 0,
+          unitPrice: isLumpSum ? 0 : (Number(item.unitPrice) || 0),
+          itemDiscountType: isLumpSum ? 'NONE' : (item.itemDiscountType || 'NONE'),
+          itemDiscountValue: isLumpSum ? 0 : (Number(item.itemDiscountValue) || 0),
           lineItemType: item.lineItemType || 'STANDARD',
         })),
         discount: latestRev?.discountType && latestRev.discountType !== 'NONE' ? {
@@ -360,7 +379,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                 Confirm Booking
               </Button>
             )}
-            {hasConfirmedBooking && (
+            {bookingId && (
               <Button
                 type="button"
                 variant="outline"
@@ -372,11 +391,25 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                 View Booking
               </Button>
             )}
-            <ActionBar 
-              primaryActions={[
-                { id: 'edit', label: 'Edit / Revise', onClick: handleEdit }
-              ]} 
-            />
+            {invoiceId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => router.push('/finance/invoices')}
+                className="h-8 px-3.5 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                View Invoice ({data.invoice?.invoiceNumber})
+              </Button>
+            )}
+            {!isLocked && (
+              <ActionBar 
+                primaryActions={[
+                  { id: 'edit', label: 'Edit / Revise', onClick: handleEdit }
+                ]} 
+              />
+            )}
           </div>
         ),
         secondaryActions: (
@@ -412,21 +445,45 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
       sidebar={
         <EntitySidebar>
           <EntityInfoGrid title="Status Transitions">
-            <StateTransitionMenu
-              transitions={[
-                ...(canConfirmBooking ? [{
-                  id: 'confirm-booking',
-                  label: 'Confirm Booking',
-                  icon: <CalendarCheck2 className="h-4 w-4 text-emerald-600" />,
-                  onTransition: () => setConfirmBookingOpen(true),
-                  variant: 'success' as const,
-                  toState: 'Accepted',
-                }] : []),
-                { id: 'send', label: 'Mark Sent', icon: <Send className="h-4 w-4" />, onTransition: () => handleTransition('SENT'), toState: 'Sent' },
-                { id: 'approve', label: 'Approve', icon: <CheckCircle2 className="h-4 w-4" />, onTransition: () => handleTransition('APPROVED'), variant: 'success', toState: 'Approved' },
-                { id: 'reject', label: 'Reject', icon: <XCircle className="h-4 w-4" />, onTransition: () => handleTransition('REJECTED'), variant: 'danger', toState: 'Rejected' },
-              ]}
-            />
+            {isLocked ? (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-900 p-3 space-y-2 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-emerald-900 dark:text-emerald-200">
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Quotation Locked ({data.status})</span>
+                </div>
+                <p className="text-muted-foreground leading-relaxed">
+                  Accepted, booked, or invoiced quotations cannot be reverted or re-transitioned.
+                </p>
+                {bookingId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => router.push(`/operations/bookings/${bookingId}`)}
+                    className="w-full h-8 text-xs justify-start"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-600" />
+                    Open Project {data.eventBooking?.bookingNumber || ''}
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <StateTransitionMenu
+                transitions={[
+                  ...(canConfirmBooking ? [{
+                    id: 'confirm-booking',
+                    label: 'Confirm Booking',
+                    icon: <CalendarCheck2 className="h-4 w-4 text-emerald-600" />,
+                    onTransition: () => setConfirmBookingOpen(true),
+                    variant: 'success' as const,
+                    toState: 'Accepted',
+                  }] : []),
+                  ...(data.status !== 'SENT' ? [{ id: 'send', label: 'Mark Sent', icon: <Send className="h-4 w-4" />, onTransition: () => handleTransition('SENT'), toState: 'Sent' }] : []),
+                  { id: 'approve', label: 'Approve', icon: <CheckCircle2 className="h-4 w-4" />, onTransition: () => handleTransition('APPROVED'), variant: 'success' as const, toState: 'Approved' },
+                  ...(data.status !== 'REJECTED' ? [{ id: 'reject', label: 'Reject', icon: <XCircle className="h-4 w-4" />, onTransition: () => handleTransition('REJECTED'), variant: 'danger' as const, toState: 'Rejected' }] : []),
+                ]}
+              />
+            )}
           </EntityInfoGrid>
           
           <EntityInfoGrid title="Actions">
@@ -576,6 +633,29 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
 
                 <EntitySection title="Commercial Line Items">
                   <div className="border rounded-xl p-4 sm:p-6 bg-card space-y-6 shadow-sm">
+                    {isLumpSum && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="secondary" className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
+                            Lump-Sum Package Mode
+                          </Badge>
+                          <span className="text-xs text-muted-foreground">
+                            Individual item rates are included within the consolidated package total.
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {financialAnomaly.hasAnomaly && (
+                      <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-800 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                        <div>
+                          <p className="font-semibold">Legacy Financial Discrepancy Detected (Read-Only)</p>
+                          <p className="mt-0.5 opacity-90">{financialAnomaly.reason}</p>
+                        </div>
+                      </div>
+                    )}
+
                     {items.length === 0 ? (
                       <div className="py-6 text-center text-sm text-muted-foreground italic">
                         No individual line items detailed. Package-level billing applied.
@@ -609,12 +689,20 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                                     )}
                                   </td>
                                   <td className="py-3 px-3 text-center font-mono">{qty}</td>
-                                  <td className="py-3 px-3 text-right font-mono">{formatMoney(unitPrice, 'INR')}</td>
+                                  <td className="py-3 px-3 text-right font-mono">
+                                    {isLumpSum ? (
+                                      <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">Included</Badge>
+                                    ) : formatMoney(unitPrice, 'INR')}
+                                  </td>
                                   <td className="py-3 px-3 text-right font-mono text-muted-foreground">
-                                    {tax > 0 ? `+${formatMoney(tax, 'INR')}` : '₹0.00'}
+                                    {isLumpSum ? (
+                                      <span className="text-xs">Included</span>
+                                    ) : (tax > 0 ? `+${formatMoney(tax, 'INR')}` : '₹0.00')}
                                   </td>
                                   <td className="py-3 px-3 text-right font-mono font-bold text-foreground">
-                                    {formatMoney(total, 'INR')}
+                                    {isLumpSum ? (
+                                      <Badge variant="secondary" className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300">Included</Badge>
+                                    ) : formatMoney(total, 'INR')}
                                   </td>
                                 </tr>
                               );
@@ -627,7 +715,9 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                       subtotal={subtotal}
                       totalDiscount={totalDiscount}
                       totalTax={totalTax}
+                      roundOff={roundOff}
                       grandTotal={grandTotal}
+                      pricingMode={pricingMode}
                       currency="INR"
                     />
                   </div>

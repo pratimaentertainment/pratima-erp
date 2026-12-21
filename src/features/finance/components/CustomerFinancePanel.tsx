@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import {
@@ -8,6 +9,7 @@ import {
   CreditCard,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Clock,
   Plus,
   Calendar,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 import { PaymentMethod, InvoiceStatus } from '@prisma/client';
 import { formatMoney } from '@/lib/currency';
+import { detectDocumentFinancialAnomaly, normalizePricingMode, resolveQuotationCode } from '@/lib/finance/pricing-calculator';
 import { recordPaymentAction } from '@/actions/finance.actions';
 import { toast } from 'sonner';
 import { CreditNoteModal } from './CreditNoteModal';
@@ -473,10 +476,13 @@ export function CustomerFinancePanel({
                   <span>•</span>
                   <span>
                     Quote:{' '}
-                    <strong className="font-mono text-foreground">
-                      {activeInvoice.quotation.quotationCode ||
+                    <Link
+                      href={`/sales/quotations/${activeInvoice.quotation.id}`}
+                      className="font-mono font-semibold text-primary hover:underline"
+                    >
+                      {resolveQuotationCode(activeInvoice.quotation) ||
                         activeInvoice.quotation.id?.slice(0, 8)}
-                    </strong>
+                    </Link>
                   </span>
                 </>
               )}
@@ -549,54 +555,176 @@ export function CustomerFinancePanel({
         </div>
       )}
 
-      {/* Invoice Line Items (Collapsible / Summary) */}
-      {activeInvoice?.items && activeInvoice.items.length > 0 && (
-        <Card className="shadow-xs">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <FileText className="w-4 h-4 text-primary" />
-              Invoice Line Items ({activeInvoice.invoiceNumber})
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="rounded-lg border overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/40">
-                    <TableHead className="text-xs font-semibold">Item</TableHead>
-                    <TableHead className="text-xs font-semibold">Qty</TableHead>
-                    <TableHead className="text-xs font-semibold text-right">Unit Price</TableHead>
-                    <TableHead className="text-xs font-semibold text-right">Tax</TableHead>
-                    <TableHead className="text-xs font-semibold text-right">Total</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {activeInvoice.items.map((item: any) => (
-                    <TableRow key={item.id} className="hover:bg-muted/30">
-                      <TableCell className="text-xs font-medium">
-                        <div>{item.name}</div>
-                        {item.description && (
-                          <div className="text-[11px] text-muted-foreground">{item.description}</div>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-xs font-mono">{item.quantity}</TableCell>
-                      <TableCell className="text-xs text-right font-mono" suppressHydrationWarning>
-                        {formatMoney(Number(item.unitPrice))}
-                      </TableCell>
-                      <TableCell className="text-xs text-right font-mono text-muted-foreground" suppressHydrationWarning>
-                        +{formatMoney(Number(item.taxAmount || 0))}
-                      </TableCell>
-                      <TableCell className="text-xs text-right font-mono font-semibold" suppressHydrationWarning>
-                        {formatMoney(Number(item.totalPrice))}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {/* Invoice Line Items & Complete Financial Breakdown */}
+      {activeInvoice && (() => {
+        const linkedPricingMode = normalizePricingMode(
+          activeInvoice.quotation?.pricingMode ||
+            activeInvoice.quotation?.quotationRevisions?.[0]?.pricingMode
+        );
+        const isLumpSumInvoice = linkedPricingMode === 'LUMP_SUM';
+        const invSubtotal = Number(activeInvoice.subtotal || 0);
+        const invDiscount = Number(activeInvoice.discountAmount || 0);
+        const invCgst = Number(activeInvoice.cgstAmount || 0);
+        const invSgst = Number(activeInvoice.sgstAmount || 0);
+        const invIgst = Number(activeInvoice.igstAmount || 0);
+        const invTax = Number(activeInvoice.taxAmount || 0) || (invCgst + invSgst + invIgst);
+        const invRoundOff = Number(activeInvoice.roundOff || 0);
+        const invGrandTotal = Number(activeInvoice.grandTotal || 0);
+        const invPaid = Number(activeInvoice.paidAmount || 0);
+        const invBalance = Number(activeInvoice.balanceDue || 0);
+        const invAnomaly = detectDocumentFinancialAnomaly({
+          pricingMode: linkedPricingMode,
+          lumpSumAmount:
+            activeInvoice.quotation?.lumpSumAmount ??
+            activeInvoice.quotation?.quotationRevisions?.[0]?.lumpSumAmount,
+          subtotal: invSubtotal,
+          discountAmount: invDiscount,
+          taxAmount: invTax,
+          roundOff: invRoundOff,
+          grandTotal: invGrandTotal,
+          items: activeInvoice.items || [],
+        });
+
+        return (
+          <Card className="shadow-xs">
+            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <FileText className="w-4 h-4 text-primary" />
+                Invoice Line Items ({activeInvoice.invoiceNumber})
+              </CardTitle>
+              {isLumpSumInvoice && (
+                <Badge variant="secondary" className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  Lump-Sum Package
+                </Badge>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {invAnomaly.hasAnomaly && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-800 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                  <div>
+                    <p className="font-semibold">Legacy Invoice Discrepancy Notice</p>
+                    <p className="mt-0.5 opacity-90">{invAnomaly.reason}</p>
+                  </div>
+                </div>
+              )}
+
+              {activeInvoice.items && activeInvoice.items.length > 0 && (
+                <div className="rounded-lg border overflow-hidden">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-muted/40">
+                        <TableHead className="text-xs font-semibold">Item</TableHead>
+                        <TableHead className="text-xs font-semibold">Qty</TableHead>
+                        <TableHead className="text-xs font-semibold text-right">Unit Price</TableHead>
+                        <TableHead className="text-xs font-semibold text-right">Tax</TableHead>
+                        <TableHead className="text-xs font-semibold text-right">Total</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {activeInvoice.items.map((item: any) => (
+                        <TableRow key={item.id} className="hover:bg-muted/30">
+                          <TableCell className="text-xs font-medium">
+                            <div>{item.name}</div>
+                            {item.description && (
+                              <div className="text-[11px] text-muted-foreground">{item.description}</div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-xs font-mono">{item.quantity}</TableCell>
+                          <TableCell className="text-xs text-right font-mono" suppressHydrationWarning>
+                            {isLumpSumInvoice ? (
+                              <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground">Included</Badge>
+                            ) : formatMoney(Number(item.unitPrice))}
+                          </TableCell>
+                          <TableCell className="text-xs text-right font-mono text-muted-foreground" suppressHydrationWarning>
+                            {isLumpSumInvoice ? (
+                              <span>Included</span>
+                            ) : `+${formatMoney(Number(item.taxAmount || 0))}`}
+                          </TableCell>
+                          <TableCell className="text-xs text-right font-mono font-semibold" suppressHydrationWarning>
+                            {isLumpSumInvoice ? (
+                              <Badge variant="secondary" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300">Included</Badge>
+                            ) : formatMoney(Number(item.totalPrice))}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+
+              {/* Invoice Financial Summary Footer */}
+              <div className="ml-auto w-full max-w-sm rounded-lg border bg-muted/20 p-3.5 space-y-1.5 text-xs">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>{isLumpSumInvoice ? 'Package Amount (Lump-Sum)' : 'Subtotal'}</span>
+                  <span className="font-mono font-medium text-foreground" suppressHydrationWarning>
+                    {formatMoney(invSubtotal)}
+                  </span>
+                </div>
+                {invDiscount > 0 && (
+                  <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                    <span>Discount</span>
+                    <span className="font-mono font-medium" suppressHydrationWarning>
+                      -{formatMoney(invDiscount)}
+                    </span>
+                  </div>
+                )}
+                {invCgst > 0 && invSgst > 0 ? (
+                  <>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>CGST</span>
+                      <span className="font-mono" suppressHydrationWarning>+{formatMoney(invCgst)}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>SGST</span>
+                      <span className="font-mono" suppressHydrationWarning>+{formatMoney(invSgst)}</span>
+                    </div>
+                  </>
+                ) : invIgst > 0 ? (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>IGST</span>
+                    <span className="font-mono" suppressHydrationWarning>+{formatMoney(invIgst)}</span>
+                  </div>
+                ) : invTax > 0 ? (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>GST / Tax</span>
+                    <span className="font-mono" suppressHydrationWarning>+{formatMoney(invTax)}</span>
+                  </div>
+                ) : null}
+                {invRoundOff !== 0 && (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Round Off</span>
+                    <span className="font-mono" suppressHydrationWarning>
+                      {invRoundOff > 0 ? `+${formatMoney(invRoundOff)}` : formatMoney(invRoundOff)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold text-sm border-t pt-1.5">
+                  <span>Grand Total</span>
+                  <span className="font-mono text-foreground" suppressHydrationWarning>
+                    {formatMoney(invGrandTotal)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                  <span>Paid</span>
+                  <span className="font-mono font-semibold" suppressHydrationWarning>
+                    {formatMoney(invPaid)}
+                  </span>
+                </div>
+                <div className="flex justify-between font-bold border-t pt-1.5">
+                  <span>Balance Due</span>
+                  <span
+                    className={`font-mono ${invBalance > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}
+                    suppressHydrationWarning
+                  >
+                    {formatMoney(invBalance)}
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       {/* Payment Receipts History Table */}
       <Card className="shadow-xs">

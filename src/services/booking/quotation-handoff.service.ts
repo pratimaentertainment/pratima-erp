@@ -20,6 +20,10 @@ import {
 } from '@prisma/client';
 import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
 import bcrypt from 'bcryptjs';
+import {
+  calculateDocumentPricing,
+  resolveQuotationCode,
+} from '@/lib/finance/pricing-calculator';
 
 export class QuotationHandoffError extends Error {
   public readonly code: string;
@@ -341,14 +345,66 @@ export class QuotationHandoffService {
 
         // --- Step E: Create or Reuse Primary Invoice ---
         let invoice = quotation.invoice;
-        if (!invoice) {
-          const latestRev = quotation.quotationRevisions?.[0];
-          const items = latestRev?.items || [];
+        const latestRev = quotation.quotationRevisions?.[0];
+        const readableQuoteCode =
+          resolveQuotationCode({
+            id: quotation.id,
+            lead: quotation.lead,
+            quotationRevisions: latestRev ? [latestRev] : [],
+          }) || quotation.id.slice(0, 8);
 
-          const subtotal = latestRev?.subtotal ?? quotation.totalAmount;
-          const taxAmount = latestRev?.taxAmount ?? new Prisma.Decimal(0);
-          const discountAmount = latestRev?.discountAmount ?? new Prisma.Decimal(0);
-          const grandTotal = latestRev?.grandTotal ?? quotation.totalAmount;
+        if (!invoice) {
+          const items = latestRev?.items || [];
+          const isLumpSum = (latestRev?.pricingMode || quotation.pricingMode) === 'LUMP_SUM';
+          const lumpBase =
+            latestRev?.lumpSumAmount != null
+              ? Number(latestRev.lumpSumAmount)
+              : Number(latestRev?.grandTotal ?? quotation.totalAmount ?? 0);
+
+          const computedInvoicePricing = isLumpSum
+            ? calculateDocumentPricing({
+                mode: 'LUMP_SUM',
+                items: items.map((it) => ({
+                  quantity: it.quantity,
+                  unitPrice: 0,
+                  isBillable: it.lineItemType !== 'INFORMATION',
+                })),
+                lumpSumAmount: lumpBase,
+                discountType: latestRev?.discountType || 'NONE',
+                discountValue: latestRev?.discountValue ? Number(latestRev.discountValue) : 0,
+                taxRate:
+                  lumpBase > 0 && latestRev?.taxAmount && Number(latestRev.taxAmount) > 0
+                    ? Number(
+                        (
+                          (Number(latestRev.taxAmount) * 100) /
+                          Math.max(1, lumpBase - Number(latestRev.discountAmount || 0))
+                        ).toFixed(2)
+                      )
+                    : 0,
+                isInterState: false,
+                roundToNearestInt: true,
+              })
+            : null;
+
+          const subtotal = isLumpSum
+            ? new Prisma.Decimal(computedInvoicePricing!.subtotal)
+            : latestRev?.subtotal ?? quotation.totalAmount;
+          const taxAmount = isLumpSum
+            ? new Prisma.Decimal(computedInvoicePricing!.taxAmount)
+            : latestRev?.taxAmount ?? new Prisma.Decimal(0);
+          const discountAmount = isLumpSum
+            ? new Prisma.Decimal(computedInvoicePricing!.discountAmount)
+            : latestRev?.discountAmount ?? new Prisma.Decimal(0);
+          const grandTotal = isLumpSum
+            ? new Prisma.Decimal(computedInvoicePricing!.grandTotal)
+            : latestRev?.grandTotal ?? quotation.totalAmount;
+          const taxNum = Number(taxAmount || 0);
+          const cgstAmount = new Prisma.Decimal(
+            isLumpSum ? computedInvoicePricing!.cgstAmount : Number((taxNum / 2).toFixed(2))
+          );
+          const sgstAmount = new Prisma.Decimal(
+            isLumpSum ? computedInvoicePricing!.sgstAmount : Number((taxNum - Number((taxNum / 2).toFixed(2))).toFixed(2))
+          );
 
           const invoiceNumber = await NumberSeriesService.getNextNumber(
             tx,
@@ -372,12 +428,15 @@ export class QuotationHandoffService {
               subtotal,
               taxAmount,
               discountAmount,
+              cgstAmount,
+              sgstAmount,
+              igstAmount: new Prisma.Decimal(0),
               grandTotal,
               paidAmount: new Prisma.Decimal(0),
               balanceDue: grandTotal,
               issueDate,
               dueDate,
-              notes: `Auto-generated on quotation ${quotation.id.slice(0, 8)} acceptance`,
+              notes: `Auto-generated on quotation ${readableQuoteCode} acceptance`,
               ...(resolvedUserId ? { createdById: resolvedUserId } : {}),
               items: {
                 create: items.map((item) => ({
@@ -386,10 +445,10 @@ export class QuotationHandoffService {
                   name: item.itemName,
                   description: item.description,
                   quantity: item.quantity,
-                  unitPrice: item.unitPrice,
-                  taxAmount: item.calculatedTaxAmount,
-                  discountAmount: item.calculatedDiscountAmount,
-                  totalPrice: item.calculatedTotal,
+                  unitPrice: isLumpSum ? new Prisma.Decimal(0) : item.unitPrice,
+                  taxAmount: isLumpSum ? new Prisma.Decimal(0) : item.calculatedTaxAmount,
+                  discountAmount: isLumpSum ? new Prisma.Decimal(0) : item.calculatedDiscountAmount,
+                  totalPrice: isLumpSum ? new Prisma.Decimal(0) : item.calculatedTotal,
                 })),
               },
             },
@@ -431,7 +490,7 @@ export class QuotationHandoffService {
         const bookingTitle = `${eventType} - ${customerFullName}`;
         const bookingNotes =
           options.clientNotes?.trim() ||
-          `Confirmed via 1-Click Quotation Acceptance (${quotation.id.slice(0, 8)})`;
+          `Confirmed via 1-Click Quotation Acceptance (${readableQuoteCode})`;
 
         // --- Step G: Create or Link EventBooking ---
         let booking: EventBooking | null = quotation.eventBooking || null;

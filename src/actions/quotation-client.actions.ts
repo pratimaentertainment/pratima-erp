@@ -67,6 +67,7 @@ export async function getPublicQuotation(id: string): Promise<ActionResponse<Quo
       subtotal: dto.subtotal,
       totalDiscount: dto.totalDiscount,
       totalTax: dto.totalTax,
+      roundOff: dto.roundOff ?? 0,
       grandTotal: dto.grandTotal,
       currency: dto.currency,
       currencyCode: dto.currencyCode,

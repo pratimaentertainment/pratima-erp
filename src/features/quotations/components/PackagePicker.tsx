@@ -49,6 +49,7 @@ export interface PackagePickerProps {
   variant?: 'default' | 'outline' | 'secondary';
   size?: 'default' | 'sm' | 'lg';
   buttonLabel?: string;
+  isLumpSum?: boolean;
 }
 
 export function PackagePicker({
@@ -60,6 +61,7 @@ export function PackagePicker({
   variant = 'outline',
   size = 'sm',
   buttonLabel = 'Add from Package Catalog',
+  isLumpSum = false,
 }: PackagePickerProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
@@ -112,7 +114,7 @@ export function PackagePicker({
           itemName: item.serviceComponent?.name || item.description || pkg.name,
           description: item.description || item.serviceComponent?.description || null,
           quantity: Math.max(1, Number(item.quantity) || 1),
-          unitPrice: Math.max(0, Number(item.priceOverride ?? item.unitPrice ?? 0)),
+          unitPrice: isLumpSum ? 0 : Math.max(0, Number(item.priceOverride ?? item.unitPrice ?? 0)),
           discountType: 'NONE',
           discountValue: 0,
         });
@@ -127,7 +129,7 @@ export function PackagePicker({
           itemName: del.itemName,
           description: idx === 0 ? pkg.notes || null : null,
           quantity: Math.max(1, Number(del.quantity) || 1),
-          unitPrice: idx === 0 ? Math.max(0, Number(pkg.basePrice) || 0) : 0,
+          unitPrice: isLumpSum ? 0 : (idx === 0 ? Math.max(0, Number(pkg.basePrice) || 0) : 0),
           discountType: 'NONE',
           discountValue: 0,
         });
@@ -141,7 +143,7 @@ export function PackagePicker({
         itemName: pkg.name,
         description: pkg.notes || null,
         quantity: 1,
-        unitPrice: Math.max(0, Number(pkg.basePrice) || 0),
+        unitPrice: isLumpSum ? 0 : Math.max(0, Number(pkg.basePrice) || 0),
         discountType: 'NONE',
         discountValue: 0,
       });

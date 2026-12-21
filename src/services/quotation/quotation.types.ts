@@ -81,6 +81,10 @@ export interface CreateQuotationDto {
   }>;
   pricingMode?: 'ITEMIZED' | 'LUMP_SUM';
   lumpSumAmount?: number | Decimal | null;
+  taxRate?: number | null;
+  subTotal?: number | null;
+  taxAmount?: number | null;
+  grandTotal?: number | null;
   advanceRequired?: number | Decimal | null;
   commitmentTenets?: CommitmentTenet[] | null;
   showCommitmentTenets?: boolean;
@@ -96,6 +100,10 @@ export interface CreateRevisionDto {
   termsAndConditions?: string | null;
   pricingMode?: 'ITEMIZED' | 'LUMP_SUM';
   lumpSumAmount?: number | Decimal | null;
+  taxRate?: number | null;
+  subTotal?: number | null;
+  taxAmount?: number | null;
+  grandTotal?: number | null;
   advanceRequired?: number | Decimal | null;
   commitmentTenets?: CommitmentTenet[] | null;
   showCommitmentTenets?: boolean;
@@ -134,6 +142,10 @@ export interface UpdateRevisionDto {
   validUntil?: Date;
   pricingMode?: 'ITEMIZED' | 'LUMP_SUM';
   lumpSumAmount?: number | Decimal | null;
+  taxRate?: number | null;
+  subTotal?: number | null;
+  taxAmount?: number | null;
+  grandTotal?: number | null;
   advanceRequired?: number | Decimal | null;
   commitmentTenets?: CommitmentTenet[] | null;
   showCommitmentTenets?: boolean;
@@ -256,7 +268,22 @@ export interface QuotationDetailDto extends QuotationDto {
   subtotal?: number;
   totalDiscount?: number;
   totalTax?: number;
+  roundOff?: number;
   grandTotal?: number;
+  eventBooking?: {
+    id: string;
+    bookingNumber: string | null;
+    title: string | null;
+    status: string;
+  } | null;
+  invoice?: {
+    id: string;
+    invoiceNumber: string;
+    status: string;
+    grandTotal: number;
+    paidAmount: number;
+    balanceDue: number;
+  } | null;
   currencyCode?: string;
   currency?: string;
   version?: number;

@@ -37,9 +37,11 @@ import {
   Printer,
   Landmark,
   ArrowRight,
+  AlertTriangle,
 } from 'lucide-react';
 import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
 import { hasPaymentDetails } from '@/lib/validations/payment-details.schema';
+import { detectDocumentFinancialAnomaly, normalizePricingMode, resolveQuotationCode } from '@/lib/finance/pricing-calculator';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -173,6 +175,7 @@ export function InvoicesClient({
         const custName = `${inv.customer?.firstName || ''} ${inv.customer?.lastName || ''}`.toLowerCase();
         const company = (inv.customer?.companyName || '').toLowerCase();
         const quoteId = (inv.quotation?.id || '').toLowerCase();
+        const quoteCode = (resolveQuotationCode(inv.quotation) || '').toLowerCase();
         const phone = (inv.customer?.phone || '').toLowerCase();
 
         return (
@@ -180,6 +183,7 @@ export function InvoicesClient({
           custName.includes(q) ||
           company.includes(q) ||
           quoteId.includes(q) ||
+          quoteCode.includes(q) ||
           phone.includes(q)
         );
       }
@@ -573,9 +577,12 @@ export function InvoicesClient({
                           <TableCell className="font-mono text-xs font-bold text-primary">
                             <div>{inv.invoiceNumber}</div>
                             {inv.quotation && (
-                              <div className="text-[10px] text-muted-foreground font-mono font-normal">
-                                Quote #{inv.quotation.id?.slice(0, 8)}
-                              </div>
+                              <Link
+                                href={`/sales/quotations/${inv.quotation.id}`}
+                                className="text-[10px] text-muted-foreground hover:text-primary hover:underline font-mono font-normal block"
+                              >
+                                {resolveQuotationCode(inv.quotation) || `Quote #${inv.quotation.id?.slice(0, 8)}`}
+                              </Link>
                             )}
                           </TableCell>
 
@@ -856,10 +863,33 @@ export function InvoicesClient({
         <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto print:max-w-none print:border-none print:shadow-none">
           {selectedInvoiceForPrint && (() => {
             const inv = selectedInvoiceForPrint;
+            const linkedPricingMode = normalizePricingMode(
+              inv.quotation?.pricingMode || inv.quotation?.quotationRevisions?.[0]?.pricingMode
+            );
+            const isLumpSumInvoice = linkedPricingMode === 'LUMP_SUM';
+            const invSubtotal = Number(inv.subtotal || 0);
+            const invDiscount = Number(inv.discountAmount || 0);
+            const invCgst = Number(inv.cgstAmount || 0);
+            const invSgst = Number(inv.sgstAmount || 0);
+            const invIgst = Number(inv.igstAmount || 0);
+            const invTax = Number(inv.taxAmount || 0) || (invCgst + invSgst + invIgst);
+            const invRoundOff = Number(inv.roundOff || 0);
             const invGrandTotal = Number(inv.grandTotal || 0);
             const invPaid = Number(inv.paidAmount || 0);
             const invDue = Number(inv.balanceDue || 0);
             const invItems = Array.isArray(inv.items) ? inv.items : [];
+            const invAnomaly = detectDocumentFinancialAnomaly({
+              pricingMode: linkedPricingMode,
+              lumpSumAmount:
+                inv.quotation?.lumpSumAmount ??
+                inv.quotation?.quotationRevisions?.[0]?.lumpSumAmount,
+              subtotal: invSubtotal,
+              discountAmount: invDiscount,
+              taxAmount: invTax,
+              roundOff: invRoundOff,
+              grandTotal: invGrandTotal,
+              items: invItems,
+            });
 
             return (
               <div className="space-y-5 text-xs">
@@ -943,6 +973,16 @@ export function InvoicesClient({
                   )}
                 </div>
 
+                {invAnomaly.hasAnomaly && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-800 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2 print:hidden">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <div>
+                      <p className="font-semibold">Legacy Invoice Discrepancy Notice</p>
+                      <p className="mt-0.5 opacity-90">{invAnomaly.reason}</p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Line Items */}
                 {invItems.length > 0 && (
                   <div className="border rounded-lg overflow-hidden">
@@ -960,7 +1000,9 @@ export function InvoicesClient({
                             <td className="py-2 px-3">{item.description || item.name || 'Service'}</td>
                             <td className="py-2 px-3 text-right font-mono">{item.quantity ?? 1}</td>
                             <td className="py-2 px-3 text-right font-mono font-medium">
-                              {formatMoney(Number(item.totalPrice ?? item.unitPrice ?? 0))}
+                              {isLumpSumInvoice ? (
+                                <Badge variant="secondary" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200">Included</Badge>
+                              ) : formatMoney(Number(item.totalPrice ?? item.unitPrice ?? 0))}
                             </td>
                           </tr>
                         ))}
@@ -972,13 +1014,45 @@ export function InvoicesClient({
                 {/* Totals */}
                 <div className="p-3.5 rounded-xl border bg-muted/20 space-y-1.5">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Subtotal</span>
-                    <span className="font-mono">{formatMoney(Number(inv.subtotal || 0))}</span>
+                    <span className="text-muted-foreground">
+                      {isLumpSumInvoice ? 'Package Amount (Lump-Sum)' : 'Subtotal'}
+                    </span>
+                    <span className="font-mono">{formatMoney(invSubtotal)}</span>
                   </div>
-                  {Number(inv.taxAmount || 0) > 0 && (
+                  {invDiscount > 0 && (
+                    <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                      <span>Discount</span>
+                      <span className="font-mono">-{formatMoney(invDiscount)}</span>
+                    </div>
+                  )}
+                  {invCgst > 0 && invSgst > 0 ? (
+                    <>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">CGST</span>
+                        <span className="font-mono">+{formatMoney(invCgst)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">SGST</span>
+                        <span className="font-mono">+{formatMoney(invSgst)}</span>
+                      </div>
+                    </>
+                  ) : invIgst > 0 ? (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">IGST</span>
+                      <span className="font-mono">+{formatMoney(invIgst)}</span>
+                    </div>
+                  ) : invTax > 0 ? (
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">GST Tax</span>
-                      <span className="font-mono">{formatMoney(Number(inv.taxAmount || 0))}</span>
+                      <span className="font-mono">+{formatMoney(invTax)}</span>
+                    </div>
+                  ) : null}
+                  {invRoundOff !== 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Round Off</span>
+                      <span className="font-mono">
+                        {invRoundOff > 0 ? `+${formatMoney(invRoundOff)}` : formatMoney(invRoundOff)}
+                      </span>
                     </div>
                   )}
                   <div className="flex justify-between font-bold text-sm border-t pt-1.5">

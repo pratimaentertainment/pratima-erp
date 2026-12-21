@@ -12,6 +12,12 @@ import { QuotationMapper, PrismaQuotationDetail } from './quotation.mapper';
 import { QuotationNotFoundError, BusinessRuleError } from './quotation.errors';
 import { NumberSeriesService } from '../number-series.service';
 import { serializePrisma } from '@/lib/serialize';
+import {
+  assertFinancialTotalsMatch,
+  calculateDocumentPricing,
+  normalizePricingDiscountType,
+  normalizePricingMode,
+} from '@/lib/finance/pricing-calculator';
 
 const parseValidDate = (val: string | number | Date | null | undefined): Date | null => {
   if (!val) return null;
@@ -157,39 +163,80 @@ export class QuotationService {
     const loadedPackages = (await Promise.all(packagePromises)).filter((p): p is NonNullable<typeof p> => p !== null);
     QuotationValidators.validatePackageSelection(data.items, loadedPackages);
 
-    // 4. Price Calculation
-    // Map QuotationItemInput to generic PricingItemInput for the pricing engine
-    const pricingInputs: PricingItemInput[] = data.items.map(item => {
-      const pkg = loadedPackages.find(p => p.id === item.packageId);
-      const itemDiscountType = normalizeDiscountType(item.itemDiscountType || (item as unknown as { discountType?: DiscountType }).discountType);
-      const rawDiscountValue = item.itemDiscountValue ?? (item as unknown as { discountValue?: number | Prisma.Decimal }).discountValue ?? 0;
-      const itemDiscountValue = new Prisma.Decimal(rawDiscountValue);
+    // 4. Dual-Mode Integer-Paise Price Calculation (ITEMIZED vs LUMP_SUM)
+    const pricingMode = normalizePricingMode(data.pricingMode);
+    const isLumpSum = pricingMode === 'LUMP_SUM';
+    const normalizedQuoteDiscount = data.discount
+      ? {
+          ...data.discount,
+          discountType: normalizeDiscountType(data.discount.discountType),
+        }
+      : undefined;
 
-      return {
-        itemId: item.packageId,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        itemDiscountType,
-        itemDiscountValue,
-        taxPercentage: pkg?.taxRate?.percentage || null,
-        isBillable: item.lineItemType !== 'INFORMATION',
-      };
+    const calculated = calculateDocumentPricing({
+      mode: pricingMode,
+      items: data.items.map((item) => {
+        const pkg = loadedPackages.find((p) => p.id === item.packageId);
+        const itemDiscountType = normalizeDiscountType(
+          item.itemDiscountType || (item as unknown as { discountType?: DiscountType }).discountType
+        );
+        const rawDiscountValue =
+          item.itemDiscountValue ??
+          (item as unknown as { discountValue?: number | Prisma.Decimal }).discountValue ??
+          0;
+        return {
+          quantity: Number(item.quantity) || 1,
+          unitPrice: isLumpSum ? 0 : Number(item.unitPrice) || 0,
+          discountType: isLumpSum ? 'NONE' : itemDiscountType,
+          discountValue: isLumpSum ? 0 : Number(rawDiscountValue) || 0,
+          taxPercentage: isLumpSum
+            ? 0
+            : pkg?.taxRate?.percentage != null
+            ? Number(pkg.taxRate.percentage)
+            : null,
+          isBillable: item.lineItemType !== 'INFORMATION',
+        };
+      }),
+      lumpSumAmount: isLumpSum
+        ? data.lumpSumAmount != null
+          ? Number(data.lumpSumAmount)
+          : null
+        : null,
+      discountType: normalizedQuoteDiscount?.discountType || 'NONE',
+      discountValue:
+        normalizedQuoteDiscount?.discountValue != null
+          ? Number(normalizedQuoteDiscount.discountValue)
+          : 0,
+      taxRate: data.taxRate ?? 0,
+      roundToNearestInt: true,
     });
 
-    const normalizedQuoteDiscount = data.discount ? {
-      ...data.discount,
-      discountType: normalizeDiscountType(data.discount.discountType),
-    } : undefined;
+    assertFinancialTotalsMatch({
+      calculated,
+      submittedSubtotal: !isLumpSum ? data.subTotal : undefined,
+      submittedGrandTotal: data.grandTotal,
+    });
 
-    const pricingResult = PricingService.calculate(pricingInputs, normalizedQuoteDiscount);
-
-    const isLumpSum = data.pricingMode === 'LUMP_SUM';
-    const lumpSumDecimal = data.lumpSumAmount != null
-      ? new Prisma.Decimal(data.lumpSumAmount)
-      : null;
-    const finalGrandTotal = (isLumpSum && lumpSumDecimal != null)
-      ? lumpSumDecimal
-      : pricingResult.grandTotal;
+    const lumpSumDecimal =
+      isLumpSum && calculated.lumpSumAmount != null
+        ? new Prisma.Decimal(calculated.lumpSumAmount)
+        : null;
+    const finalGrandTotal = new Prisma.Decimal(calculated.grandTotal);
+    const pricingResult = {
+      currencyCode: 'INR',
+      subtotal: new Prisma.Decimal(calculated.subtotal),
+      discountAmount: new Prisma.Decimal(calculated.discountAmount),
+      taxAmount: new Prisma.Decimal(calculated.taxAmount),
+      roundOff: new Prisma.Decimal(calculated.roundOff),
+      grandTotal: finalGrandTotal,
+      items: calculated.items.map((ci) => ({
+        unitPrice: new Prisma.Decimal(ci.unitPrice),
+        calculatedSubtotal: new Prisma.Decimal(ci.calculatedSubtotal),
+        calculatedDiscountAmount: new Prisma.Decimal(ci.calculatedDiscountAmount),
+        calculatedTaxAmount: new Prisma.Decimal(ci.calculatedTaxAmount),
+        calculatedTotal: new Prisma.Decimal(ci.calculatedTotal),
+      })),
+    };
 
     // 5. Open Transaction
     const validUntilDate = parseValidDate(data.validUntil);
@@ -353,11 +400,11 @@ export class QuotationService {
                 description: finalDesc,
               },
               quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              itemDiscountType,
-              itemDiscountValue,
-              gstInclusive: Boolean(pkg?.taxRateId),
-              taxPercentage: pkg?.taxRate?.percentage || null,
+              unitPrice: isLumpSum ? new Prisma.Decimal(0) : item.unitPrice,
+              itemDiscountType: isLumpSum ? 'NONE' : itemDiscountType,
+              itemDiscountValue: isLumpSum ? new Prisma.Decimal(0) : itemDiscountValue,
+              gstInclusive: !isLumpSum && Boolean(pkg?.taxRateId),
+              taxPercentage: !isLumpSum ? (pkg?.taxRate?.percentage || null) : null,
               calculatedSubtotal: pricingItem.calculatedSubtotal,
               calculatedDiscountAmount: pricingItem.calculatedDiscountAmount,
               calculatedTaxAmount: pricingItem.calculatedTaxAmount,
@@ -474,8 +521,15 @@ export class QuotationService {
       throw new QuotationNotFoundError(`Quotation ${quotationId} not found`);
     }
 
-    // 2. Status Validation
-    QuotationValidators.validateRevisionCreation(quotationId, quotation.status as ServiceQuotationStatus);
+    // 2. Status Validation (Blocks revisions if ACCEPTED / CONVERTED / EXPIRED / Booked / Invoiced)
+    QuotationValidators.validateRevisionCreation(
+      quotationId,
+      quotation.status as ServiceQuotationStatus,
+      {
+        hasBooking: Boolean((quotation as any).eventBooking),
+        hasInvoice: Boolean((quotation as any).invoice),
+      }
+    );
 
     // 3. Fetch latest revision for fallback / deep cloning
     const latestRevision = await QuotationRepository.findLatestRevision(quotationId, ctx.tenantId, ctx.branchId);
@@ -540,31 +594,78 @@ export class QuotationService {
     const loadedPackages = (await Promise.all(packagePromises)).filter((p): p is NonNullable<typeof p> => p !== null);
     QuotationValidators.validatePackageSelection(itemsToProcess, loadedPackages);
 
-    // 5. Financial Recalculation
-    const pricingInputs: PricingItemInput[] = itemsToProcess.map(item => {
-      const pkg = loadedPackages.find(p => p.id === item.packageId);
-      return {
-        itemId: item.packageId,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        itemDiscountType: item.itemDiscountType,
-        itemDiscountValue: item.itemDiscountValue != null ? new Prisma.Decimal(item.itemDiscountValue) : undefined,
-        taxPercentage: pkg?.taxRate?.percentage || null,
-        isBillable: item.lineItemType !== 'INFORMATION',
-      };
+    // 5. Dual-Mode Integer-Paise Financial Recalculation
+    const isLumpSum = normalizePricingMode(data.pricingMode || latestRevision?.pricingMode || quotation.pricingMode) === 'LUMP_SUM';
+    const discountToUse =
+      data.discount !== undefined
+        ? data.discount
+        : latestRevision?.discountType && latestRevision.discountType !== 'NONE'
+        ? {
+            discountType: (latestRevision.discountType as DiscountType) || DiscountType.NONE,
+            discountValue: latestRevision.discountValue
+              ? new Prisma.Decimal(latestRevision.discountValue)
+              : new Prisma.Decimal(0),
+            couponCode: latestRevision.couponCode || undefined,
+          }
+        : undefined;
+
+    const rawLumpSumNum =
+      data.lumpSumAmount != null
+        ? Number(data.lumpSumAmount)
+        : latestRevision?.lumpSumAmount != null
+        ? Number(latestRevision.lumpSumAmount)
+        : quotation.lumpSumAmount != null
+        ? Number(quotation.lumpSumAmount)
+        : null;
+
+    const calculated = calculateDocumentPricing({
+      mode: isLumpSum ? 'LUMP_SUM' : 'ITEMIZED',
+      items: itemsToProcess.map((item) => {
+        const pkg = loadedPackages.find((p) => p.id === item.packageId);
+        return {
+          quantity: Number(item.quantity) || 1,
+          unitPrice: isLumpSum ? 0 : Number(item.unitPrice) || 0,
+          discountType: isLumpSum
+            ? 'NONE'
+            : normalizePricingDiscountType(
+                item.itemDiscountType || (item as unknown as { discountType?: string }).discountType
+              ),
+          discountValue: isLumpSum ? 0 : Number(item.itemDiscountValue ?? 0) || 0,
+          taxPercentage: isLumpSum
+            ? 0
+            : pkg?.taxRate?.percentage != null
+            ? Number(pkg.taxRate.percentage)
+            : null,
+          isBillable: item.lineItemType !== 'INFORMATION',
+        };
+      }),
+      lumpSumAmount: isLumpSum ? rawLumpSumNum : null,
+      discountType: discountToUse?.discountType || 'NONE',
+      discountValue:
+        discountToUse?.discountValue != null ? Number(discountToUse.discountValue) : 0,
+      taxRate: data.taxRate ?? 0,
+      roundToNearestInt: true,
     });
 
-    const discountToUse = data.discount !== undefined ? data.discount : (latestRevision?.discountType && latestRevision.discountType !== 'NONE' ? {
-      discountType: (latestRevision.discountType as DiscountType) || DiscountType.NONE,
-      discountValue: latestRevision.discountValue ? new Prisma.Decimal(latestRevision.discountValue) : new Prisma.Decimal(0),
-      couponCode: latestRevision.couponCode || undefined,
-    } : undefined);
+    assertFinancialTotalsMatch({ calculated });
 
-    const pricingResult = PricingService.calculate(pricingInputs, discountToUse);
-
-    const isLumpSum = (data.pricingMode || latestRevision?.pricingMode || quotation.pricingMode) === 'LUMP_SUM';
-    const lumpSumNum = data.lumpSumAmount != null ? Number(data.lumpSumAmount) : (latestRevision?.lumpSumAmount != null ? Number(latestRevision.lumpSumAmount) : null);
-    const finalGrandTotal = (isLumpSum && lumpSumNum != null && lumpSumNum > 0) ? new Prisma.Decimal(lumpSumNum) : pricingResult.grandTotal;
+    const lumpSumNum = isLumpSum ? calculated.lumpSumAmount : null;
+    const finalGrandTotal = new Prisma.Decimal(calculated.grandTotal);
+    const pricingResult = {
+      currencyCode: 'INR',
+      subtotal: new Prisma.Decimal(calculated.subtotal),
+      discountAmount: new Prisma.Decimal(calculated.discountAmount),
+      taxAmount: new Prisma.Decimal(calculated.taxAmount),
+      roundOff: new Prisma.Decimal(calculated.roundOff),
+      grandTotal: finalGrandTotal,
+      items: calculated.items.map((ci) => ({
+        unitPrice: new Prisma.Decimal(ci.unitPrice),
+        calculatedSubtotal: new Prisma.Decimal(ci.calculatedSubtotal),
+        calculatedDiscountAmount: new Prisma.Decimal(ci.calculatedDiscountAmount),
+        calculatedTaxAmount: new Prisma.Decimal(ci.calculatedTaxAmount),
+        calculatedTotal: new Prisma.Decimal(ci.calculatedTotal),
+      })),
+    };
 
     // 6. Transaction Boundary
     await prisma.$transaction(async (tx) => {
@@ -710,15 +811,15 @@ export class QuotationService {
                 description: finalDesc,
               },
               quantity: item.quantity ?? 1,
-              unitPrice: item.unitPrice ?? 0,
-              itemDiscountType: normalizeDiscountType(item.itemDiscountType || (item as unknown as { discountType?: DiscountType }).discountType),
-              itemDiscountValue: item.itemDiscountValue != null ? new Prisma.Decimal(item.itemDiscountValue) : new Prisma.Decimal(0),
-              gstInclusive: Boolean(pkg?.taxRateId),
-              taxPercentage: pkg?.taxRate?.percentage || null,
-              calculatedSubtotal: pricingItem?.calculatedSubtotal ?? new Prisma.Decimal(Number(item.quantity || 1) * Number(item.unitPrice || 0)),
-              calculatedDiscountAmount: pricingItem?.calculatedDiscountAmount ?? new Prisma.Decimal(0),
-              calculatedTaxAmount: pricingItem?.calculatedTaxAmount ?? new Prisma.Decimal(0),
-              calculatedTotal: pricingItem?.calculatedTotal ?? new Prisma.Decimal(Number(item.quantity || 1) * Number(item.unitPrice || 0)),
+              unitPrice: isLumpSum ? new Prisma.Decimal(0) : (item.unitPrice ?? 0),
+              itemDiscountType: isLumpSum ? 'NONE' : normalizeDiscountType(item.itemDiscountType || (item as unknown as { discountType?: DiscountType }).discountType),
+              itemDiscountValue: isLumpSum ? new Prisma.Decimal(0) : (item.itemDiscountValue != null ? new Prisma.Decimal(item.itemDiscountValue) : new Prisma.Decimal(0)),
+              gstInclusive: !isLumpSum && Boolean(pkg?.taxRateId),
+              taxPercentage: !isLumpSum ? (pkg?.taxRate?.percentage || null) : null,
+              calculatedSubtotal: pricingItem.calculatedSubtotal,
+              calculatedDiscountAmount: pricingItem.calculatedDiscountAmount,
+              calculatedTaxAmount: pricingItem.calculatedTaxAmount,
+              calculatedTotal: pricingItem.calculatedTotal,
               lineItemType: item.lineItemType || 'STANDARD',
               taxRate: pkg?.taxRate?.id ? { connect: { id: pkg.taxRate.id } } : undefined,
             };
@@ -799,8 +900,21 @@ export class QuotationService {
       throw new QuotationNotFoundError(`Revision ${revisionId} not found`);
     }
 
-    // Validate Immutability (Must be DRAFT)
+    // Validate Immutability (Must be DRAFT and root quotation must not be ACCEPTED/CONVERTED/booked/invoiced)
     QuotationValidators.validateRevisionEditable(revisionId, revision.status as ServiceQuotationStatus);
+    const parentQuote = await prisma.quotation.findUnique({
+      where: { id: revision.quotationId },
+      select: {
+        id: true,
+        status: true,
+        lumpSumAmount: true,
+        eventBooking: { select: { id: true } },
+        invoice: { select: { id: true } },
+      },
+    });
+    if (parentQuote) {
+      QuotationValidators.validateNotLocked(parentQuote);
+    }
 
     // Optimistic Locking Check
     const dbRev = await prisma.quotationRevision.findUnique({ where: { id: revisionId }, select: { updatedAt: true } });
@@ -814,14 +928,25 @@ export class QuotationService {
       }
     }
 
+    const isLumpSum = normalizePricingMode(data.pricingMode || revision.pricingMode) === 'LUMP_SUM';
     let pricingResult: import('../pricing/pricing.types').PricingResult | null = null;
     let loadedPackages: Array<NonNullable<Awaited<ReturnType<typeof PackageRepository.findById>>>> = [];
     let itemsToProcess = data.items;
 
-    // If items are not passed but discount is, use the existing snapshot items to recalculate
-    if (!itemsToProcess && data.discount) {
-      itemsToProcess = revision.items.map(i => ({
+    // If items are not passed but pricing parameters changed, use existing snapshot items to recalculate
+    if (
+      !itemsToProcess &&
+      (data.discount !== undefined ||
+        data.pricingMode !== undefined ||
+        data.lumpSumAmount !== undefined ||
+        data.taxRate !== undefined)
+    ) {
+      itemsToProcess = revision.items.map((i) => ({
         packageId: i.packageId,
+        quotationFunctionId:
+          ((i.snapshotExtra as Record<string, unknown>)?.functionReference as string) || null,
+        itemName: i.itemName,
+        description: i.description,
         quantity: i.quantity,
         unitPrice: new Prisma.Decimal(i.unitPrice),
         itemDiscountType: i.itemDiscountType || 'NONE',
@@ -830,7 +955,17 @@ export class QuotationService {
       }));
     }
 
-    // Fully recalculate if items (or discount-triggering items) exist
+    let resolvedLumpSumNum: number | null = isLumpSum
+      ? data.lumpSumAmount != null
+        ? Number(data.lumpSumAmount)
+        : revision.lumpSumAmount != null
+        ? Number(revision.lumpSumAmount)
+        : parentQuote?.lumpSumAmount != null
+        ? Number(parentQuote.lumpSumAmount)
+        : null
+      : null;
+
+    // Fully recalculate if items (or pricing-affecting changes) exist
     if (itemsToProcess) {
       for (const item of itemsToProcess) {
         if (!item.packageId) {
@@ -873,31 +1008,63 @@ export class QuotationService {
       loadedPackages = (await Promise.all(packagePromises)).filter((p): p is NonNullable<typeof p> => p !== null);
       QuotationValidators.validatePackageSelection(itemsToProcess, loadedPackages);
 
-      const pricingInputs: PricingItemInput[] = itemsToProcess.map(item => {
-        const pkg = loadedPackages.find(p => p.id === item.packageId);
-        return {
-          itemId: item.packageId,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          itemDiscountType: item.itemDiscountType,
-          itemDiscountValue: item.itemDiscountValue != null ? new Prisma.Decimal(item.itemDiscountValue) : undefined,
-          taxPercentage: pkg?.taxRate?.percentage || null,
-          isBillable: item.lineItemType !== 'INFORMATION',
-        };
-      });
-
       const discountToUse = data.discount !== undefined ? data.discount : {
         discountType: (revision.discountType as DiscountType) || DiscountType.NONE,
         discountValue: revision.discountValue ? new Prisma.Decimal(revision.discountValue) : new Prisma.Decimal(0),
         couponCode: revision.couponCode || undefined,
       };
 
-      pricingResult = PricingService.calculate(pricingInputs, discountToUse);
+      const calculated = calculateDocumentPricing({
+        mode: isLumpSum ? 'LUMP_SUM' : 'ITEMIZED',
+        items: itemsToProcess.map((item) => {
+          const pkg = loadedPackages.find((p) => p.id === item.packageId);
+          return {
+            quantity: Number(item.quantity) || 1,
+            unitPrice: isLumpSum ? 0 : Number(item.unitPrice) || 0,
+            discountType: isLumpSum
+              ? 'NONE'
+              : normalizePricingDiscountType(
+                  item.itemDiscountType || (item as unknown as { discountType?: string }).discountType
+                ),
+            discountValue: isLumpSum ? 0 : Number(item.itemDiscountValue ?? 0) || 0,
+            taxPercentage: isLumpSum
+              ? 0
+              : pkg?.taxRate?.percentage != null
+              ? Number(pkg.taxRate.percentage)
+              : null,
+            isBillable: item.lineItemType !== 'INFORMATION',
+          };
+        }),
+        lumpSumAmount: resolvedLumpSumNum,
+        discountType: discountToUse?.discountType || 'NONE',
+        discountValue:
+          discountToUse?.discountValue != null ? Number(discountToUse.discountValue) : 0,
+        taxRate: data.taxRate ?? 0,
+        roundToNearestInt: true,
+      });
+
+      assertFinancialTotalsMatch({ calculated });
+      resolvedLumpSumNum = isLumpSum ? calculated.lumpSumAmount : null;
+
+      pricingResult = {
+        currencyCode: 'INR',
+        subtotal: new Prisma.Decimal(calculated.subtotal),
+        discountAmount: new Prisma.Decimal(calculated.discountAmount),
+        taxAmount: new Prisma.Decimal(calculated.taxAmount),
+        roundOff: new Prisma.Decimal(calculated.roundOff),
+        grandTotal: new Prisma.Decimal(calculated.grandTotal),
+        items: calculated.items.map((ci, idx) => ({
+          itemId: ((data.items?.[idx] as { id?: string } | undefined)?.id) || `item-${idx}`,
+          calculatedSubtotal: new Prisma.Decimal(ci.calculatedSubtotal),
+          calculatedDiscountAmount: new Prisma.Decimal(ci.calculatedDiscountAmount),
+          calculatedTaxAmount: new Prisma.Decimal(ci.calculatedTaxAmount),
+          calculatedTotal: new Prisma.Decimal(ci.calculatedTotal),
+        })),
+      };
     }
 
-    const isLumpSum = (data.pricingMode || revision.pricingMode) === 'LUMP_SUM';
-    const lumpSumNum = data.lumpSumAmount != null ? Number(data.lumpSumAmount) : (revision.lumpSumAmount != null ? Number(revision.lumpSumAmount) : null);
-    const finalGrandTotal = (isLumpSum && lumpSumNum != null && lumpSumNum > 0) ? new Prisma.Decimal(lumpSumNum) : (pricingResult?.grandTotal ?? revision.grandTotal);
+    const lumpSumNum = resolvedLumpSumNum;
+    const finalGrandTotal = pricingResult ? pricingResult.grandTotal : revision.grandTotal;
 
     await prisma.$transaction(async (tx) => {
       // Update subjects if provided
@@ -1034,11 +1201,11 @@ export class QuotationService {
                   description: finalDesc,
                 },
                 quantity: item.quantity,
-                unitPrice: item.unitPrice,
-                itemDiscountType: normalizeDiscountType(item.itemDiscountType || (item as unknown as { discountType?: DiscountType }).discountType),
-                itemDiscountValue: item.itemDiscountValue != null ? new Prisma.Decimal(item.itemDiscountValue) : new Prisma.Decimal(0),
-                gstInclusive: Boolean(pkg?.taxRateId),
-                taxPercentage: pkg?.taxRate?.percentage || null,
+                unitPrice: isLumpSum ? new Prisma.Decimal(0) : item.unitPrice,
+                itemDiscountType: isLumpSum ? 'NONE' : normalizeDiscountType(item.itemDiscountType || (item as unknown as { discountType?: DiscountType }).discountType),
+                itemDiscountValue: isLumpSum ? new Prisma.Decimal(0) : (item.itemDiscountValue != null ? new Prisma.Decimal(item.itemDiscountValue) : new Prisma.Decimal(0)),
+                gstInclusive: !isLumpSum && Boolean(pkg?.taxRateId),
+                taxPercentage: !isLumpSum ? (pkg?.taxRate?.percentage || null) : null,
                 calculatedSubtotal: pricingItem.calculatedSubtotal,
                 calculatedDiscountAmount: pricingItem.calculatedDiscountAmount,
                 calculatedTaxAmount: pricingItem.calculatedTaxAmount,
@@ -1099,7 +1266,13 @@ export class QuotationService {
       throw new QuotationNotFoundError(`Quotation ${quotationId} not found`);
     }
 
-    // 1. Status Workflow Validation
+    // 1. Status Workflow & Lock Validation
+    QuotationValidators.validateNotLocked({
+      id: quotation.id,
+      status: quotation.status,
+      eventBooking: (quotation as any).eventBooking || null,
+      invoice: (quotation as any).invoice || null,
+    });
     QuotationValidators.validateStatusTransition(quotation.status as ServiceQuotationStatus, newStatus);
 
     // 2. Open Transaction

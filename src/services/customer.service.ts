@@ -262,7 +262,24 @@ export class CustomerService {
               where: { deletedAt: null },
               orderBy: { paymentDate: 'desc' },
             },
-            quotation: true,
+            quotation: {
+              include: {
+                lead: {
+                  select: {
+                    leadCode: true,
+                  },
+                },
+                quotationRevisions: {
+                  orderBy: { revisionNumber: 'desc' },
+                  take: 1,
+                  select: {
+                    revisionNumber: true,
+                    pricingMode: true,
+                    lumpSumAmount: true,
+                  },
+                },
+              },
+            },
             creditNotes: {
               where: { deletedAt: null },
               include: { items: true },
@@ -322,7 +339,24 @@ export class CustomerService {
               orderBy: { eventDate: 'asc' },
             },
             invoice: true,
-            quotation: true,
+            quotation: {
+              include: {
+                lead: {
+                  select: {
+                    leadCode: true,
+                  },
+                },
+                quotationRevisions: {
+                  orderBy: { revisionNumber: 'desc' },
+                  take: 1,
+                  select: {
+                    revisionNumber: true,
+                    pricingMode: true,
+                    lumpSumAmount: true,
+                  },
+                },
+              },
+            },
           },
           orderBy: { startDate: 'desc' },
         },

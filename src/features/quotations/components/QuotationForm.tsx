@@ -57,6 +57,7 @@ import {
 
 import { PackagePicker } from './PackagePicker';
 import { SaveAsPackageDialog } from './SaveAsPackageDialog';
+import { calculateDocumentPricing } from '@/lib/finance/pricing-calculator';
 
 export interface QuotationFormProps {
   lead?: {
@@ -154,7 +155,7 @@ export function QuotationForm({
           itemName: 'Full Day Candid Wedding Photography',
           description: '2 Senior Candid Photographers, 1 Traditional Videographer, 1 Drone Pilot',
           quantity: 1,
-          unitPrice: 50000,
+          unitPrice: 0,
           discountType: 'NONE',
           discountValue: 0,
         },
@@ -168,7 +169,7 @@ export function QuotationForm({
 
       discountType: initialValues?.discountType || 'NONE',
       discountValue: initialValues?.discountValue || 0,
-      taxRate: initialValues?.taxRate ?? 18,
+      taxRate: initialValues?.taxRate ?? 0,
       advanceRequired: initialValues?.advanceRequired !== undefined ? initialValues.advanceRequired : 20000,
       commitmentTenets: initialValues?.commitmentTenets?.length
         ? initialValues.commitmentTenets
@@ -279,72 +280,46 @@ export function QuotationForm({
 
   const isLumpSum = watchedPricingMode === 'LUMP_SUM';
 
-  // Calculation Engine
+  // Calculation Engine (Integer-Paise Canonical Calculator)
   const calculation = React.useMemo(() => {
-    let subTotal = 0;
-    let totalLineDiscounts = 0;
-
-    const computedRows = (watchedItems || []).map((item) => {
-      const qty = Math.max(1, Number(item?.quantity) || 1);
-      const price = Math.max(0, Number(item?.unitPrice) || 0);
-      const gross = qty * price;
-
-      let discountAmount = 0;
-      const dVal = Math.max(0, Number(item?.discountValue) || 0);
-
-      if (item?.discountType === 'PERCENTAGE') {
-        const pct = Math.min(100, dVal);
-        discountAmount = (gross * pct) / 100;
-      } else if (item?.discountType === 'FIXED') {
-        discountAmount = Math.min(gross, dVal);
-      }
-
-      discountAmount = Math.round(discountAmount * 100) / 100;
-      const rowTotal = Math.round(Math.max(0, gross - discountAmount) * 100) / 100;
-
-      subTotal += rowTotal;
-      totalLineDiscounts += discountAmount;
-
-      return {
-        gross,
-        discountAmount,
-        rowTotal,
-      };
-    });
-
-    let quoteDiscountAmount = 0;
-    const qDVal = Math.max(0, Number(watchedDiscountValue) || 0);
-    if (watchedDiscountType === 'PERCENTAGE') {
-      const pct = Math.min(100, qDVal);
-      quoteDiscountAmount = (subTotal * pct) / 100;
-    } else if (watchedDiscountType === 'FIXED') {
-      quoteDiscountAmount = Math.min(subTotal, qDVal);
-    }
-    quoteDiscountAmount = Math.round(quoteDiscountAmount * 100) / 100;
-
-    const taxableAmount = Math.max(0, subTotal - quoteDiscountAmount);
-    const taxRatePct = Math.max(0, Math.min(100, Number(watchedTaxRate) || 0));
-    const taxAmount = Math.round(((taxableAmount * taxRatePct) / 100) * 100) / 100;
-
-    // In Lump Sum mode, grandTotal is the entered lumpSumAmount (if set)
     const lumpSumNum = watchedLumpSumAmount != null && String(watchedLumpSumAmount) !== ''
       ? Number(watchedLumpSumAmount)
       : null;
 
-    const calculatedGrandTotal = Math.round((taxableAmount + taxAmount) * 100) / 100;
-    const grandTotal = isLumpSum && lumpSumNum != null ? lumpSumNum : calculatedGrandTotal;
-    const totalSavings = totalLineDiscounts + quoteDiscountAmount;
+    const computed = calculateDocumentPricing({
+      mode: watchedPricingMode,
+      lumpSumAmount: lumpSumNum ?? (watchedPricingMode === 'LUMP_SUM' ? 0 : null),
+      items: (watchedItems || []).map((item) => ({
+        quantity: Math.max(1, Number(item?.quantity) || 1),
+        unitPrice: Math.max(0, Number(item?.unitPrice) || 0),
+        discountType: (item?.discountType || 'NONE') as any,
+        discountValue: Math.max(0, Number(item?.discountValue) || 0),
+      })),
+      discountType: (watchedDiscountType || 'NONE') as any,
+      discountValue: Math.max(0, Number(watchedDiscountValue) || 0),
+      taxRate: Math.max(0, Math.min(100, Number(watchedTaxRate) || 0)),
+    });
+
+    const totalLineDiscounts = computed.items.reduce(
+      (sum, row) => sum + row.calculatedDiscountAmount,
+      0
+    );
 
     return {
-      computedRows,
-      subTotal,
-      quoteDiscountAmount,
-      taxableAmount,
-      taxAmount,
-      grandTotal,
-      totalSavings,
+      computedRows: computed.items.map((row) => ({
+        gross: row.calculatedSubtotal,
+        discountAmount: row.calculatedDiscountAmount,
+        rowTotal: row.calculatedTotal,
+      })),
+      subTotal: computed.subtotal,
+      quoteDiscountAmount: computed.discountAmount,
+      taxableAmount: computed.taxableAmount,
+      taxAmount: computed.taxAmount,
+      roundOff: computed.roundOff,
+      grandTotal: computed.grandTotal,
+      totalSavings: Math.round((totalLineDiscounts + computed.discountAmount) * 100) / 100,
     };
-  }, [watchedItems, watchedPricingMode, watchedLumpSumAmount, watchedDiscountType, watchedDiscountValue, watchedTaxRate, isLumpSum]);
+  }, [watchedItems, watchedPricingMode, watchedLumpSumAmount, watchedDiscountType, watchedDiscountValue, watchedTaxRate]);
 
   // Standard Manual Entry: Add blank line item
   const handleAddNewBlankItem = () => {
@@ -408,6 +383,23 @@ export function QuotationForm({
           description: (t.description || '').trim(),
         }));
 
+      const isLumpSumSubmit = (values.pricingMode || 'ITEMIZED') === 'LUMP_SUM';
+      const sanitizedItemsPayload = values.items.map((item) => ({
+        id: item.id,
+        packageId: item.packageId || null,
+        quotationFunctionId: item.quotationFunctionId || null,
+        itemName: item.itemName,
+        description: item.description || null,
+        quantity: Number(item.quantity) || 1,
+        unitPrice: isLumpSumSubmit ? 0 : (Number(item.unitPrice) || 0),
+        discountType: isLumpSumSubmit ? 'NONE' : (item.discountType || 'NONE'),
+        discountValue: isLumpSumSubmit ? 0 : (Number(item.discountValue) || 0),
+        itemDiscountType: isLumpSumSubmit ? 'NONE' : (item.discountType || 'NONE'),
+        itemDiscountValue: isLumpSumSubmit ? 0 : (Number(item.discountValue) || 0),
+        lineItemType: 'STANDARD',
+      }));
+      const cleanTaxRate = Math.max(0, Math.min(100, Number(values.taxRate) || 0));
+
       // 1. Handle Edit Draft Revision
       if ((mode === 'edit' || revisionId) && revisionId) {
         const updatePayload = {
@@ -420,26 +412,17 @@ export function QuotationForm({
           validUntil: values.validUntil ? new Date(values.validUntil) : undefined,
           pricingMode: values.pricingMode || 'ITEMIZED',
           lumpSumAmount: lumpSumVal,
+          taxRate: cleanTaxRate,
+          subTotal: calculation.subTotal,
+          taxAmount: calculation.taxAmount,
+          grandTotal: calculation.grandTotal,
           advanceRequired: cleanAdvanceRequired,
           commitmentTenets: cleanTenets,
           showCommitmentTenets: values.showCommitmentTenets ?? true,
           subjects: cleanSubjects,
           functions: cleanFunctions,
           deliverables: cleanDeliverables,
-          items: values.items.map((item) => ({
-            id: item.id,
-            packageId: item.packageId || null,
-            quotationFunctionId: item.quotationFunctionId || null,
-            itemName: item.itemName,
-            description: item.description || null,
-            quantity: Number(item.quantity) || 1,
-            unitPrice: Number(item.unitPrice) || 0,
-            discountType: item.discountType || 'NONE',
-            discountValue: Number(item.discountValue) || 0,
-            itemDiscountType: item.discountType || 'NONE',
-            itemDiscountValue: Number(item.discountValue) || 0,
-            lineItemType: 'STANDARD',
-          })),
+          items: sanitizedItemsPayload,
           discount: (values.discountType && values.discountType !== 'NONE') ? {
             discountType: values.discountType,
             discountValue: Number(values.discountValue) || 0,
@@ -474,26 +457,17 @@ export function QuotationForm({
           termsAndConditions: values.termsAndConditions || '',
           pricingMode: values.pricingMode || 'ITEMIZED',
           lumpSumAmount: lumpSumVal,
+          taxRate: cleanTaxRate,
+          subTotal: calculation.subTotal,
+          taxAmount: calculation.taxAmount,
+          grandTotal: calculation.grandTotal,
           advanceRequired: cleanAdvanceRequired,
           commitmentTenets: cleanTenets,
           showCommitmentTenets: values.showCommitmentTenets ?? true,
           subjects: cleanSubjects,
           functions: cleanFunctions,
           deliverables: cleanDeliverables,
-          items: values.items.map((item) => ({
-            id: item.id,
-            packageId: item.packageId || null,
-            quotationFunctionId: item.quotationFunctionId || null,
-            itemName: item.itemName,
-            description: item.description || null,
-            quantity: Number(item.quantity) || 1,
-            unitPrice: Number(item.unitPrice) || 0,
-            discountType: item.discountType || 'NONE',
-            discountValue: Number(item.discountValue) || 0,
-            itemDiscountType: item.discountType || 'NONE',
-            itemDiscountValue: Number(item.discountValue) || 0,
-            lineItemType: 'STANDARD',
-          })),
+          items: sanitizedItemsPayload,
           discount: (values.discountType && values.discountType !== 'NONE') ? {
             discountType: values.discountType,
             discountValue: Number(values.discountValue) || 0,
@@ -537,6 +511,8 @@ export function QuotationForm({
         customerEmail: lead?.customerEmail || values.customerEmail,
         pricingMode: values.pricingMode || 'ITEMIZED',
         lumpSumAmount: lumpSumVal,
+        taxRate: cleanTaxRate,
+        items: sanitizedItemsPayload,
         advanceRequired: cleanAdvanceRequired,
         commitmentTenets: cleanTenets,
         showCommitmentTenets: values.showCommitmentTenets ?? true,
@@ -769,7 +745,23 @@ export function QuotationForm({
                 <Select
                   value={watchedPricingMode}
                   onValueChange={(val) => {
-                    if (val) form.setValue('pricingMode', val as 'ITEMIZED' | 'LUMP_SUM');
+                    if (!val) return;
+                    const nextMode = val as 'ITEMIZED' | 'LUMP_SUM';
+                    form.setValue('pricingMode', nextMode);
+                    if (nextMode === 'LUMP_SUM') {
+                      const currentItems = form.getValues('items') || [];
+                      const hadNonZero = currentItems.some(
+                        (it) => Number(it?.unitPrice || 0) > 0 || Number(it?.discountValue || 0) > 0
+                      );
+                      currentItems.forEach((_, idx) => {
+                        form.setValue(`items.${idx}.unitPrice`, 0);
+                        form.setValue(`items.${idx}.discountType`, 'NONE');
+                        form.setValue(`items.${idx}.discountValue`, 0);
+                      });
+                      if (hadNonZero) {
+                        toast.info('Switched to Lump-Sum mode: individual line-item rates cleared.');
+                      }
+                    }
                   }}
                 >
                   <SelectTrigger id="pricingMode" className="h-9 text-xs">
@@ -1179,6 +1171,7 @@ export function QuotationForm({
                   <PackagePicker
                     append={appendItem}
                     tenantId={lead?.tenantId}
+                    isLumpSum={isLumpSum}
                     variant="outline"
                     size="sm"
                   />
@@ -1837,6 +1830,74 @@ export function QuotationForm({
                     </div>
                   </div>
 
+                  {/* Overall Quotation Discount */}
+                  <div className="space-y-2 pt-2 border-t">
+                    <div className="flex justify-between text-xs">
+                      <Label className="text-muted-foreground flex items-center gap-1">
+                        <Tag className="w-3 h-3 text-muted-foreground" />
+                        Overall Discount
+                      </Label>
+                      {calculation.quoteDiscountAmount > 0 && (
+                        <span className="font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
+                          -{formatMoney(calculation.quoteDiscountAmount)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <Select
+                        value={watchedDiscountType}
+                        onValueChange={(val) => {
+                          if (val) form.setValue('discountType', val as 'PERCENTAGE' | 'FIXED' | 'NONE');
+                        }}
+                      >
+                        <SelectTrigger className="h-8 text-xs w-[90px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="NONE">None</SelectItem>
+                          <SelectItem value="PERCENTAGE">% Pct</SelectItem>
+                          <SelectItem value="FIXED">Flat ₹</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        type="number"
+                        min="0"
+                        disabled={watchedDiscountType === 'NONE'}
+                        {...form.register('discountValue')}
+                        className="h-8 text-xs font-mono"
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+
+                  {/* GST / Tax Rate */}
+                  <div className="space-y-2 pt-2 border-t">
+                    <div className="flex justify-between text-xs">
+                      <Label className="text-muted-foreground flex items-center gap-1">
+                        <Percent className="w-3 h-3 text-muted-foreground" />
+                        Applicable GST / Tax Rate
+                      </Label>
+                      <span className="font-mono font-semibold">{formatMoney(calculation.taxAmount)}</span>
+                    </div>
+                    <Select
+                      value={String(watchedTaxRate)}
+                      onValueChange={(val) => {
+                        if (val != null) form.setValue('taxRate', Number(val));
+                      }}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="0">0% (Exempt / Inclusive)</SelectItem>
+                        <SelectItem value="5">5% GST</SelectItem>
+                        <SelectItem value="12">12% GST</SelectItem>
+                        <SelectItem value="18">18% GST (Standard)</SelectItem>
+                        <SelectItem value="28">28% GST</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
                   {/* Advance Deposit */}
                   <div className="space-y-1.5 pt-2 border-t">
                     <Label htmlFor="advLumpSum" className="text-xs text-muted-foreground">
@@ -1868,15 +1929,25 @@ export function QuotationForm({
                   </div>
 
                   {/* Grand Total */}
-                  <div className="pt-4 border-t-2 border-primary/20 space-y-2">
+                  <div className="pt-4 border-t-2 border-primary/20 space-y-1.5">
+                    {calculation.roundOff !== 0 && (
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>Round Off</span>
+                        <span className="font-mono">
+                          {calculation.roundOff > 0 ? `+${formatMoney(calculation.roundOff)}` : formatMoney(calculation.roundOff)}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between items-baseline">
                       <span className="text-sm font-bold text-foreground">Package Total</span>
                       <span className="text-2xl font-black text-primary font-mono tracking-tight">
-                        ₹{Number(form.watch('lumpSumAmount') || 0).toFixed(2)}
+                        {formatMoney(calculation.grandTotal)}
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground text-right">
-                      All-inclusive fixed package price
+                      {watchedTaxRate > 0 || calculation.quoteDiscountAmount > 0
+                        ? `Base ${formatMoney(calculation.subTotal)}${calculation.quoteDiscountAmount > 0 ? ` - Disc ${formatMoney(calculation.quoteDiscountAmount)}` : ''}${calculation.taxAmount > 0 ? ` + GST ${formatMoney(calculation.taxAmount)}` : ''}`
+                        : 'All-inclusive fixed package price'}
                     </p>
                   </div>
                 </div>
@@ -1988,6 +2059,14 @@ export function QuotationForm({
 
                   {/* Grand Total */}
                   <div className="pt-4 border-t-2 border-primary/20 space-y-2">
+                    {calculation.roundOff !== 0 && (
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>Round Off</span>
+                        <span className="font-mono">
+                          {calculation.roundOff > 0 ? `+${formatMoney(calculation.roundOff)}` : formatMoney(calculation.roundOff)}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between items-baseline">
                       <span className="text-sm font-bold text-foreground">Grand Total</span>
                       <span className="text-2xl font-black text-primary font-mono tracking-tight">

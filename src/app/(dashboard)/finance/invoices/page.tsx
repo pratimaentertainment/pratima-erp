@@ -106,7 +106,23 @@ async function InvoicesDataLoader({
         quotation: {
           select: {
             id: true,
+            pricingMode: true,
+            lumpSumAmount: true,
             totalAmount: true,
+            lead: {
+              select: {
+                leadCode: true,
+              },
+            },
+            quotationRevisions: {
+              orderBy: { revisionNumber: 'desc' },
+              take: 1,
+              select: {
+                revisionNumber: true,
+                pricingMode: true,
+                lumpSumAmount: true,
+              },
+            },
           },
         },
         items: true,

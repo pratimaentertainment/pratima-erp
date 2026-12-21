@@ -48,6 +48,24 @@ export class QuotationRepository {
       subjects: true,
       functions: true,
       deliverables: true,
+      eventBooking: {
+        select: {
+          id: true,
+          bookingNumber: true,
+          title: true,
+          status: true,
+        },
+      },
+      invoice: {
+        select: {
+          id: true,
+          invoiceNumber: true,
+          status: true,
+          grandTotal: true,
+          paidAmount: true,
+          balanceDue: true,
+        },
+      },
     };
 
     if (tenantId && branchId) {

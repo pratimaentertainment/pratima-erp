@@ -1,4 +1,5 @@
 import {
+  Prisma,
   Quotation,
   QuotationRevision,
   QuotationRevisionItem,
@@ -56,6 +57,20 @@ export type PrismaQuotationDetail = Quotation & {
   subjects?: QuotationEventSubject[];
   functions?: QuotationFunction[];
   deliverables?: QuotationDeliverable[];
+  eventBooking?: {
+    id: string;
+    bookingNumber: string;
+    title: string;
+    status: string;
+  } | null;
+  invoice?: {
+    id: string;
+    invoiceNumber: string;
+    status: string;
+    grandTotal: Prisma.Decimal | number;
+    paidAmount: Prisma.Decimal | number;
+    balanceDue: Prisma.Decimal | number;
+  } | null;
 };
 
 const toNum = (val: unknown): number => {
@@ -211,9 +226,28 @@ export class QuotationMapper {
     const subtotal = toNum(latestRevision?.subtotal ?? entity.totalAmount);
     const totalDiscount = toNum(latestRevision?.discountAmount ?? 0);
     const totalTax = toNum(latestRevision?.taxAmount ?? 0);
+    const roundOff = toNum(latestRevision?.roundOff ?? 0);
     const currency = latestRevision?.currencyCode || 'INR';
     const version = latestRevision?.revisionNumber || 1;
     const items = latestRevision?.items || [];
+    const mappedBooking = entity.eventBooking
+      ? {
+          id: entity.eventBooking.id,
+          bookingNumber: entity.eventBooking.bookingNumber,
+          title: entity.eventBooking.title,
+          status: entity.eventBooking.status,
+        }
+      : null;
+    const mappedInvoice = entity.invoice
+      ? {
+          id: entity.invoice.id,
+          invoiceNumber: entity.invoice.invoiceNumber,
+          status: entity.invoice.status,
+          grandTotal: toNum(entity.invoice.grandTotal),
+          paidAmount: toNum(entity.invoice.paidAmount),
+          balanceDue: toNum(entity.invoice.balanceDue),
+        }
+      : null;
     const clientSignature = entity.clientSignature || latestRevision?.clientSignature || null;
     const acceptedAt = entity.acceptedAt || latestRevision?.acceptedAt || null;
     const clientIpAddress = entity.clientIpAddress || latestRevision?.clientIpAddress || null;
@@ -240,7 +274,10 @@ export class QuotationMapper {
       subtotal,
       totalDiscount,
       totalTax,
+      roundOff,
       grandTotal,
+      eventBooking: mappedBooking,
+      invoice: mappedInvoice,
       currencyCode: currency,
       currency,
       version,

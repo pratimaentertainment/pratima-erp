@@ -22,12 +22,14 @@ import {
   BookOpen,
   Award,
   Heart,
-  FileText
+  FileText,
+  AlertTriangle
 } from 'lucide-react';
 import {
   resolveCommitmentTenets,
   type CommitmentTenet,
 } from '@/constants/commitment-tenets.constants';
+import { detectDocumentFinancialAnomaly, normalizePricingMode } from '@/lib/finance/pricing-calculator';
 import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
 import { normalizePaymentDetails } from '@/lib/validations/payment-details.schema';
 
@@ -193,17 +195,32 @@ export function PremiumQuotationDocument({
   const deliverables: any[] = Array.isArray(data.deliverables) ? data.deliverables.filter((d: any) => d && d.name) : [];
 
   // 7. Pricing Mode & Financials
-  const pricingMode = data.pricingMode || (rev as any)?.pricingMode || 'ITEMIZED';
+  const pricingMode = normalizePricingMode(data.pricingMode || (rev as any)?.pricingMode);
   const isLumpSum = pricingMode === 'LUMP_SUM';
   const rawLumpSum = data.lumpSumAmount != null ? Number(data.lumpSumAmount) : (rev as any)?.lumpSumAmount != null ? Number((rev as any).lumpSumAmount) : null;
 
-  const subtotal = Number(data.subtotal || data.subTotal || rev?.subtotal || 0);
-  const totalDiscount = Number(data.totalDiscount || data.discountAmount || rev?.discountAmount || 0);
-  const totalTax = Number(data.totalTax || data.taxAmount || rev?.taxAmount || 0);
-  const grandTotal = Number(data.grandTotal || data.totalAmount || rev?.totalAmount || rawLumpSum || 0);
-  const finalDisplayAmount = (isLumpSum && rawLumpSum != null) ? rawLumpSum : grandTotal;
+  const subtotal = Number(data.subtotal ?? data.subTotal ?? rev?.subtotal ?? 0);
+  const totalDiscount = Number(data.totalDiscount ?? data.discountAmount ?? rev?.discountAmount ?? 0);
+  const totalTax = Number(data.totalTax ?? data.taxAmount ?? rev?.taxAmount ?? 0);
+  const roundOff = Number(data.roundOff ?? (rev as any)?.roundOff ?? 0);
+  const grandTotal = Number(data.grandTotal ?? data.totalAmount ?? rev?.totalAmount ?? rawLumpSum ?? 0);
+  const finalDisplayAmount = grandTotal > 0 ? grandTotal : Number(rawLumpSum ?? 0);
   const rawAdvance = data.advanceRequired ?? (rev as any)?.advanceRequired;
   const advanceRequired = rawAdvance != null ? Number(rawAdvance) : Math.round(finalDisplayAmount * 0.5);
+
+  const financialAnomaly = detectDocumentFinancialAnomaly({
+    pricingMode,
+    lumpSumAmount: rawLumpSum,
+    subtotal,
+    discountAmount: totalDiscount,
+    taxAmount: totalTax,
+    roundOff,
+    grandTotal: finalDisplayAmount,
+    items: data.items || rev?.items || [],
+  });
+  const displayPackageBase = isLumpSum
+    ? (financialAnomaly.hasAnomaly && rawLumpSum != null ? rawLumpSum : (subtotal > 0 ? subtotal : finalDisplayAmount))
+    : subtotal;
 
   // 8. Showcase: Portfolio, Promo Video, Commitment & Craft Tenets
   const portfolioUrls: string[] = Array.isArray(data.portfolioUrls) && data.portfolioUrls.length > 0
@@ -832,33 +849,58 @@ export function PremiumQuotationDocument({
           {/* Right Column: Pricing Summary Card */}
           <div className="md:col-span-6 flex flex-col justify-start">
             <div className="space-y-2 text-xs">
-              {!isLumpSum ? (
-                <>
-                  <div className="flex justify-between py-1.5 text-slate-600 border-b border-slate-100">
-                    <span className="font-medium">Subtotal Amount:</span>
-                    <span className="font-semibold font-mono text-slate-800">{formatMoney(subtotal, 'INR')}</span>
-                  </div>
+              {!isPublic && financialAnomaly.hasAnomaly && (
+                <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 flex items-start gap-2 mb-2">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                  <span>{financialAnomaly.reason}</span>
+                </div>
+              )}
 
-                  {totalDiscount > 0 && (
-                    <div className="flex justify-between py-1.5 text-emerald-700 border-b border-slate-100">
-                      <span className="font-medium">Special Discount:</span>
-                      <span className="font-semibold font-mono">-{formatMoney(totalDiscount, 'INR')}</span>
-                    </div>
-                  )}
-
-                  {totalTax > 0 && (
-                    <div className="flex justify-between py-1.5 text-slate-600 border-b border-slate-100">
-                      <span className="font-medium">Applicable Taxes / GST:</span>
-                      <span className="font-semibold font-mono text-slate-800">+{formatMoney(totalTax, 'INR')}</span>
-                    </div>
-                  )}
-                </>
-              ) : (
+              {isLumpSum && (
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1 mb-2">
                   <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Package Scope</span>
                   <p className="text-xs text-slate-700">
-                    Complete bundled package including crew, multi-day coverage, fine art retouched deliverables, and aerial recording.
+                    Complete bundled package including all listed coverages and deliverables.
                   </p>
+                </div>
+              )}
+
+              <div className="flex justify-between py-1.5 text-slate-600 border-b border-slate-100">
+                <span className="font-medium">
+                  {isLumpSum ? 'Package Amount (Lump-Sum):' : 'Subtotal Amount:'}
+                </span>
+                <span className="font-semibold font-mono text-slate-800">{formatMoney(displayPackageBase, 'INR')}</span>
+              </div>
+
+              {totalDiscount > 0 && (
+                <div className="flex justify-between py-1.5 text-emerald-700 border-b border-slate-100">
+                  <span className="font-medium">Special Discount:</span>
+                  <span className="font-semibold font-mono">-{formatMoney(totalDiscount, 'INR')}</span>
+                </div>
+              )}
+
+              {totalDiscount > 0 && totalTax > 0 && (
+                <div className="flex justify-between py-1.5 text-slate-600 border-b border-slate-100">
+                  <span className="font-medium">Taxable Amount:</span>
+                  <span className="font-semibold font-mono text-slate-800">
+                    {formatMoney(Math.max(0, displayPackageBase - totalDiscount), 'INR')}
+                  </span>
+                </div>
+              )}
+
+              {totalTax > 0 && (
+                <div className="flex justify-between py-1.5 text-slate-600 border-b border-slate-100">
+                  <span className="font-medium">Applicable Taxes / GST:</span>
+                  <span className="font-semibold font-mono text-slate-800">+{formatMoney(totalTax, 'INR')}</span>
+                </div>
+              )}
+
+              {roundOff !== 0 && (
+                <div className="flex justify-between py-1.5 text-slate-500 border-b border-slate-100">
+                  <span className="font-medium">Round Off:</span>
+                  <span className="font-mono">
+                    {roundOff > 0 ? `+${formatMoney(roundOff, 'INR')}` : formatMoney(roundOff, 'INR')}
+                  </span>
                 </div>
               )}
 
@@ -871,7 +913,9 @@ export function PremiumQuotationDocument({
                   <span className="text-xs uppercase font-extrabold tracking-wider block text-slate-300">
                     {isLumpSum ? 'All-Inclusive Collection' : 'Grand Total'}
                   </span>
-                  <span className="text-[10px] text-slate-400 font-medium">All inclusive net investment</span>
+                  <span className="text-[10px] text-slate-400 font-medium">
+                    {totalTax > 0 ? 'Inclusive of applicable GST' : 'Net investment'}
+                  </span>
                 </div>
                 <div className="font-mono text-xl md:text-2xl font-black text-white">
                   {formatMoney(finalDisplayAmount, 'INR')}

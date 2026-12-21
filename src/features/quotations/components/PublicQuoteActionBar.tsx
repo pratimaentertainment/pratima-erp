@@ -96,9 +96,10 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
   const [isSubmittingChanges, setIsSubmittingChanges] = React.useState(false);
 
   const isLumpSum = (quotation as any)?.pricingMode === 'LUMP_SUM';
-  const grandTotal = (isLumpSum && (quotation as any)?.lumpSumAmount != null)
-    ? Number((quotation as any).lumpSumAmount)
-    : Number(quotation.grandTotal ?? quotation.totalAmount ?? 0);
+  const rawTotal = Number(quotation.grandTotal ?? quotation.totalAmount ?? 0);
+  const grandTotal = rawTotal > 0
+    ? rawTotal
+    : (isLumpSum && (quotation as any)?.lumpSumAmount != null ? Number((quotation as any).lumpSumAmount) : 0);
   const advanceRequired = quotation.advanceRequired != null
     ? Number(quotation.advanceRequired)
     : Math.round(grandTotal * 0.5);

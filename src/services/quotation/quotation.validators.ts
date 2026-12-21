@@ -115,12 +115,39 @@ export class QuotationValidators {
    * Business Rules: Cannot revise a quotation that is already CONVERTED or EXPIRED.
    * Possible Errors: BusinessRuleError (or specific transition error)
    */
-  public static validateRevisionCreation(quotationId: string, currentStatus: ServiceQuotationStatus): void {
-    if (currentStatus === 'CONVERTED') {
-      throw new BusinessRuleError(`Quotation ${quotationId} is already converted to a booking/project and cannot be revised.`);
+  public static validateRevisionCreation(
+    quotationId: string,
+    currentStatus: ServiceQuotationStatus,
+    options?: { hasBooking?: boolean; hasInvoice?: boolean }
+  ): void {
+    if (currentStatus === 'ACCEPTED' || currentStatus === 'CONVERTED' || options?.hasBooking || options?.hasInvoice) {
+      throw new BusinessRuleError(
+        `Quotation ${quotationId} is already accepted / linked to a Booking or Invoice and cannot be revised.`
+      );
     }
     if (currentStatus === 'EXPIRED') {
       throw new QuotationExpiredError(quotationId);
+    }
+  }
+
+  /**
+   * Blocks status mutations or edits once a quotation has been accepted/converted/invoiced.
+   */
+  public static validateNotLocked(quotation: {
+    id: string;
+    status: string;
+    eventBooking?: { id: string } | null;
+    invoice?: { id: string } | null;
+  }): void {
+    if (
+      quotation.status === 'ACCEPTED' ||
+      quotation.status === 'CONVERTED' ||
+      Boolean(quotation.eventBooking) ||
+      Boolean(quotation.invoice)
+    ) {
+      throw new BusinessRuleError(
+        `Quotation ${quotation.id} is locked because it is already ${quotation.status} or linked to a Booking/Invoice.`
+      );
     }
   }
 
