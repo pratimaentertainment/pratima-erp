@@ -388,32 +388,19 @@ export async function verifyDataAndTriggerPayoutAction(input: z.infer<typeof ver
         },
       });
 
-      // 3. Find matching assignment for the person who handed over the data
+      // 3. Find ALL matching assignments for the user who handed over raw media
       if (job.handedOverById) {
-        // A. Check sub-event specific StaffAssignment
-        let targetStaffAssignment = null;
-        if (job.subEventId) {
-          targetStaffAssignment = await tx.staffAssignment.findFirst({
-            where: {
-              subEventId: job.subEventId,
-              userId: job.handedOverById,
-              deletedAt: null,
-            },
-          });
-        }
+        const targetStaffAssignments = await tx.staffAssignment.findMany({
+          where: {
+            tenantId,
+            deletedAt: null,
+            userId: job.handedOverById,
+            ...(job.subEventId
+              ? { subEventId: job.subEventId }
+              : { subEvent: { eventBookingId: job.eventBookingId, deletedAt: null } }),
+          },
+        });
 
-        // B. Fallback to any staff assignment under this booking
-        if (!targetStaffAssignment) {
-          targetStaffAssignment = await tx.staffAssignment.findFirst({
-            where: {
-              subEvent: { eventBookingId: job.eventBookingId },
-              userId: job.handedOverById,
-              deletedAt: null,
-            },
-          });
-        }
-
-        // C. Check or create EventAssignment
         const targetEventAssignment = await tx.eventAssignment.findFirst({
           where: {
             eventBookingId: job.eventBookingId,
@@ -421,56 +408,71 @@ export async function verifyDataAndTriggerPayoutAction(input: z.infer<typeof ver
           },
         });
 
-        const effectiveAssignmentId = targetEventAssignment?.id || targetStaffAssignment?.id;
-        const alreadyHasVoucher = Boolean(targetStaffAssignment?.voucherId || targetEventAssignment?.voucherId);
+        if (targetStaffAssignments.length > 0) {
+          for (const sa of targetStaffAssignments) {
+            const payoutNum = Number(sa.payoutAmount ?? 0);
+            let resolvedVoucherId = sa.voucherId || null;
 
-        if (effectiveAssignmentId) {
-          // Trigger double-entry accounting voucher idempotently
-          if (!alreadyHasVoucher) {
+            if (!resolvedVoucherId && payoutNum > 0) {
+              try {
+                const res = await AccountingSyncService.syncFreelancerPayoutToAccounts({
+                  assignmentId: sa.id,
+                  assignmentType: 'STAFF',
+                  payoutAmount: payoutNum,
+                  tenantId,
+                  userId: currentUserId,
+                  tx,
+                });
+                voucherResult = res;
+                resolvedVoucherId = res?.voucher?.id || null;
+              } catch (accErr: any) {
+                console.warn('[ACC_SYNC_NOTICE]', accErr?.message);
+              }
+            }
+
+            await tx.staffAssignment.update({
+              where: { id: sa.id },
+              data: {
+                ...(sa.payoutStatus !== PayoutStatus.PAID
+                  ? { payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT }
+                  : {}),
+                ...(resolvedVoucherId && !sa.voucherId ? { voucherId: resolvedVoucherId } : {}),
+              },
+            });
+          }
+
+          if (targetEventAssignment && targetEventAssignment.payoutStatus !== PayoutStatus.PAID) {
+            await tx.eventAssignment.update({
+              where: { id: targetEventAssignment.id },
+              data: { payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT },
+            });
+          }
+        } else if (targetEventAssignment) {
+          let resolvedVoucherId = targetEventAssignment.voucherId || null;
+          if (!resolvedVoucherId && Number(targetEventAssignment.agreedPayment ?? 0) > 0) {
             try {
               voucherResult = await AccountingSyncService.syncFreelancerPayoutToAccounts({
-                assignmentId: effectiveAssignmentId,
+                assignmentId: targetEventAssignment.id,
+                assignmentType: 'EVENT',
                 tenantId,
                 userId: currentUserId,
                 tx,
               });
+              resolvedVoucherId = voucherResult?.voucher?.id || null;
             } catch (accErr: any) {
               console.warn('[ACC_SYNC_NOTICE]', accErr?.message);
-              // Non-fatal if agreed payout was 0 or already synced
             }
           }
 
-          const voucherId =
-            voucherResult?.voucher?.id ||
-            targetStaffAssignment?.voucherId ||
-            targetEventAssignment?.voucherId ||
-            null;
-
-          // Update StaffAssignment payoutStatus & voucherId (never downgrade PAID)
-          if (targetStaffAssignment) {
-            await tx.staffAssignment.update({
-              where: { id: targetStaffAssignment.id },
-              data: {
-                ...(targetStaffAssignment.payoutStatus !== PayoutStatus.PAID
-                  ? { payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT }
-                  : {}),
-                ...(voucherId ? { voucherId } : {}),
-              },
-            });
-          }
-
-          // Update EventAssignment payoutStatus & voucherId (never downgrade PAID)
-          if (targetEventAssignment) {
-            await tx.eventAssignment.update({
-              where: { id: targetEventAssignment.id },
-              data: {
-                ...(targetEventAssignment.payoutStatus !== PayoutStatus.PAID
-                  ? { payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT }
-                  : {}),
-                ...(voucherId ? { voucherId } : {}),
-              },
-            });
-          }
+          await tx.eventAssignment.update({
+            where: { id: targetEventAssignment.id },
+            data: {
+              ...(targetEventAssignment.payoutStatus !== PayoutStatus.PAID
+                ? { payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT }
+                : {}),
+              ...(resolvedVoucherId ? { voucherId: resolvedVoucherId } : {}),
+            },
+          });
         }
       }
 
@@ -675,13 +677,14 @@ export async function recordBookingRawBackupAndUnlockPayoutsAction(
             continue;
           }
 
-          const payoutNum = Number(sa.payoutAmount ?? matchingEv?.agreedPayment ?? 0);
-          let resolvedVoucherId = sa.voucherId || matchingEv?.voucherId || null;
+          const payoutNum = Number(sa.payoutAmount ?? 0);
+          let resolvedVoucherId = sa.voucherId || null;
 
           if (!resolvedVoucherId && payoutNum > 0) {
             try {
               const accRes = await AccountingSyncService.syncFreelancerPayoutToAccounts({
-                assignmentId: matchingEv?.id || sa.id,
+                assignmentId: sa.id,
+                assignmentType: 'STAFF',
                 tenantId,
                 userId: currentUserId,
                 payoutAmount: payoutNum,
@@ -702,7 +705,7 @@ export async function recordBookingRawBackupAndUnlockPayoutsAction(
             where: { id: sa.id },
             data: {
               payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT,
-              ...(resolvedVoucherId ? { voucherId: resolvedVoucherId } : {}),
+              ...(resolvedVoucherId && !sa.voucherId ? { voucherId: resolvedVoucherId } : {}),
             },
           });
 
@@ -711,7 +714,6 @@ export async function recordBookingRawBackupAndUnlockPayoutsAction(
               where: { id: matchingEv.id },
               data: {
                 payoutStatus: PayoutStatus.ELIGIBLE_FOR_PAYMENT,
-                ...(resolvedVoucherId ? { voucherId: resolvedVoucherId } : {}),
               },
             });
           }
@@ -734,6 +736,7 @@ export async function recordBookingRawBackupAndUnlockPayoutsAction(
             try {
               const accRes = await AccountingSyncService.syncFreelancerPayoutToAccounts({
                 assignmentId: ea.id,
+                assignmentType: 'EVENT',
                 tenantId,
                 userId: currentUserId,
                 payoutAmount: payoutNum,

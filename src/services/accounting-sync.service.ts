@@ -3,6 +3,13 @@ import { auth } from '@/auth';
 import { serializePrisma } from '@/lib/serialize';
 import { AccountingService } from './accounting.service';
 import {
+  assertFiniteNonNegative,
+  calculateReceiptSettlementPaise,
+  fromPaise,
+  resolveStaffAccrualPlan,
+  toPaise,
+} from '@/lib/finance/pricing-calculator';
+import {
   VoucherType,
   EntryType,
   AccountType,
@@ -21,6 +28,7 @@ export interface SyncBookingAdvanceParams {
 
 export interface SyncFreelancerPayoutParams {
   assignmentId: string;
+  assignmentType?: 'STAFF' | 'EVENT';
   payoutAmount?: number | string | null;
   tenantId?: string;
   userId?: string;
@@ -175,14 +183,22 @@ export class AccountingSyncService {
     }
 
     const client = params.tx || prisma;
-    const amountNum =
-      typeof params.amount === 'number'
+    const rawAmount =
+      typeof params.amount === 'number' || typeof params.amount === 'string'
         ? params.amount
-        : Number(params.amount.toString());
-
-    if (isNaN(amountNum) || amountNum <= 0) {
-      throw new Error('Payment amount must be greater than zero to post a financial voucher.');
-    }
+        : params.amount.toString();
+    const settled = calculateReceiptSettlementPaise({
+      amount: rawAmount,
+      settleAmount:
+        params.settleAmount !== undefined && params.settleAmount !== null
+          ? params.settleAmount.toString()
+          : null,
+      surplusAmount:
+        params.surplusAmount !== undefined && params.surplusAmount !== null
+          ? params.surplusAmount.toString()
+          : null,
+    });
+    const amountNum = settled.amount;
 
     const referenceId = `PMT-${params.paymentId}`;
 
@@ -220,9 +236,9 @@ export class AccountingSyncService {
       client
     );
 
-    // 3. Resolve Credit Entries & Double-Entry Allocation
+    // 3. Resolve Credit Entries & Double-Entry Allocation (Integer-Paise Exact)
     const creditEntries: Array<{ accountId: string; type: EntryType; amount: number }> = [];
-    const surplusNum = params.surplusAmount ? Math.max(0, Number(params.surplusAmount)) : 0;
+    const surplusNum = settled.surplusAmount;
 
     if (params.invoiceId) {
       // Invoice Settlement: Credits Accounts Receivable (1100) and routes any surplus to Client Excess (2080)
@@ -233,12 +249,7 @@ export class AccountingSyncService {
         client
       );
 
-      let settleNum =
-        params.settleAmount !== undefined && params.settleAmount !== null
-          ? Number(params.settleAmount)
-          : amountNum - surplusNum;
-
-      if (settleNum < 0) settleNum = 0;
+      const settleNum = settled.settleAmount;
 
       if (surplusNum > 0) {
         const surplusAccount = await this.getOrCreateTargetAccount(
@@ -379,14 +390,15 @@ export class AccountingSyncService {
       });
     }
 
-    // 3. Resolve Amount
-    let finalAmount = 0;
+    // 3. Resolve Amount (Integer-Paise Exact)
+    let rawAdvance = 0;
     if (params.advanceAmount !== undefined && params.advanceAmount !== null) {
-      finalAmount = Number(params.advanceAmount);
+      rawAdvance = assertFiniteNonNegative(params.advanceAmount, 'advanceAmount');
     } else if (booking.invoice?.paidAmount) {
-      finalAmount = Number(booking.invoice.paidAmount);
+      rawAdvance = assertFiniteNonNegative(booking.invoice.paidAmount.toString(), 'paidAmount');
     }
 
+    const finalAmount = fromPaise(toPaise(rawAdvance));
     if (finalAmount <= 0) {
       throw new Error('Advance amount must be greater than zero to post a financial voucher.');
     }
@@ -442,11 +454,12 @@ export class AccountingSyncService {
   }
 
   /**
-   * Synchronizes agreed freelancer / crew payouts into accounts when dispatch duties are finalized.
+   * Synchronizes agreed freelancer / crew payouts into accounts when dispatch duties or raw backups are verified.
    * Generates a JOURNAL Voucher:
    *   DEBIT:  Freelancer & Crew Shooting Fees (Expense)
    *   CREDIT: Freelancer & Crew Payouts Payable (Liability)
-   * Enforces strict idempotency via referenceId: "ASG-PAYOUT-{assignmentId}".
+   * Supports per-SubEvent `StaffAssignment` (`ASG-STAFF-{id}`) so multi-subevent bookings accrue the full sum,
+   * while remaining backward-compatible with legacy `ASG-PAYOUT-{eventAssignmentId}` vouchers.
    */
   static async syncFreelancerPayoutToAccounts(params: SyncFreelancerPayoutParams) {
     const { tenantId, userId } = await this.resolveSession({
@@ -460,47 +473,30 @@ export class AccountingSyncService {
 
     const client = params.tx || prisma;
 
-    // 1. Fetch assignment details (support either EventAssignment or StaffAssignment ID)
-    let assignment = await client.eventAssignment.findFirst({
-      where: {
-        id: params.assignmentId,
-        eventBooking: { tenantId, deletedAt: null },
-      },
-      include: {
-        user: true,
-        freelancer: true,
-        eventBooking: true,
-      },
-    });
-
-    if (!assignment) {
-      const staffAsg = await client.staffAssignment.findFirst({
-        where: {
-          id: params.assignmentId,
-          tenantId,
-          deletedAt: null,
-        },
-        include: {
-          user: true,
-          freelancer: true,
-          subEvent: {
-            include: { eventBooking: true },
-          },
-        },
-      });
-
-      if (staffAsg?.voucherId) {
-        const linkedVoucher = await client.financialVoucher.findFirst({
-          where: {
-            id: staffAsg.voucherId,
-            tenantId,
-            deletedAt: null,
-          },
-          include: {
-            entries: {
-              include: { account: true },
+    // 1A. Resolve StaffAssignment directly when assignmentType === 'STAFF' or fallback lookup matches StaffAssignment
+    const staffAsg =
+      params.assignmentType !== 'EVENT'
+        ? await client.staffAssignment.findFirst({
+            where: {
+              id: params.assignmentId,
+              tenantId,
+              deletedAt: null,
             },
-          },
+            include: {
+              user: true,
+              freelancer: true,
+              subEvent: {
+                include: { eventBooking: true },
+              },
+            },
+          })
+        : null;
+
+    if (staffAsg && staffAsg.subEvent?.eventBooking) {
+      if (staffAsg.voucherId) {
+        const linkedVoucher = await client.financialVoucher.findFirst({
+          where: { id: staffAsg.voucherId, tenantId, deletedAt: null },
+          include: { entries: { include: { account: true } } },
         });
         if (linkedVoucher) {
           return serializePrisma({
@@ -512,35 +508,174 @@ export class AccountingSyncService {
         }
       }
 
-      if (staffAsg && staffAsg.subEvent?.eventBooking) {
-        const crewMatchFilter = staffAsg.freelancerId
-          ? { freelancerId: staffAsg.freelancerId }
-          : { userId: staffAsg.userId };
+      const personFilter = staffAsg.freelancerId
+        ? { freelancerId: staffAsg.freelancerId }
+        : staffAsg.userId
+        ? { userId: staffAsg.userId }
+        : null;
 
-        let evAsg = await client.eventAssignment.findFirst({
+      const siblingStaff = personFilter
+        ? await client.staffAssignment.findMany({
+            where: {
+              tenantId,
+              deletedAt: null,
+              role: staffAsg.role,
+              ...personFilter,
+              subEvent: {
+                eventBookingId: staffAsg.subEvent.eventBookingId,
+                deletedAt: null,
+              },
+            },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, payoutAmount: true, voucherId: true },
+          })
+        : [{ id: staffAsg.id, payoutAmount: staffAsg.payoutAmount, voucherId: staffAsg.voucherId }];
+
+      const existingStaffVoucher = await client.financialVoucher.findFirst({
+        where: {
+          tenantId,
+          deletedAt: null,
+          referenceId: { in: [`ASG-STAFF-${staffAsg.id}`, `ASG-PAYOUT-${staffAsg.id}`] },
+        },
+        include: { entries: { include: { account: true } } },
+      });
+
+      let legacyEventVoucher: { id: string; totalDebitAmount: number } | null = null;
+      let legacyVoucherFull: any = null;
+      if (!existingStaffVoucher && personFilter) {
+        const matchingEv = await client.eventAssignment.findFirst({
           where: {
             eventBookingId: staffAsg.subEvent.eventBookingId,
             role: staffAsg.role,
-            ...crewMatchFilter,
+            ...personFilter,
           },
-          include: { user: true, freelancer: true, eventBooking: true },
+          select: { id: true, voucherId: true },
         });
-
-        if (!evAsg) {
-          evAsg = await client.eventAssignment.create({
-            data: {
-              eventBookingId: staffAsg.subEvent.eventBookingId,
-              userId: staffAsg.userId,
-              freelancerId: staffAsg.freelancerId,
-              role: staffAsg.role,
-              agreedPayment: staffAsg.payoutAmount,
+        if (matchingEv) {
+          legacyVoucherFull = await client.financialVoucher.findFirst({
+            where: {
+              tenantId,
+              deletedAt: null,
+              OR: [
+                ...(matchingEv.voucherId ? [{ id: matchingEv.voucherId }] : []),
+                { referenceId: `ASG-PAYOUT-${matchingEv.id}` },
+              ],
             },
-            include: { user: true, freelancer: true, eventBooking: true },
+            include: { entries: { include: { account: true } } },
+          });
+          if (legacyVoucherFull) {
+            const totalDebitPaise = legacyVoucherFull.entries
+              .filter((e: any) => e.type === EntryType.DEBIT)
+              .reduce((acc: number, e: any) => acc + toPaise(e.amount.toString()), 0);
+            legacyEventVoucher = {
+              id: legacyVoucherFull.id,
+              totalDebitAmount: fromPaise(totalDebitPaise),
+            };
+          }
+        }
+      }
+
+      const resolvedInputPayout =
+        params.payoutAmount !== undefined && params.payoutAmount !== null
+          ? params.payoutAmount.toString()
+          : staffAsg.payoutAmount?.toString() ?? '0';
+
+      const plan = resolveStaffAccrualPlan({
+        staffAssignment: {
+          id: staffAsg.id,
+          payoutAmount: resolvedInputPayout,
+          voucherId: staffAsg.voucherId,
+        },
+        siblingStaffAssignments: siblingStaff.map((s) => ({
+          id: s.id,
+          payoutAmount: s.payoutAmount?.toString() ?? '0',
+          voucherId: s.voucherId,
+        })),
+        existingStaffVoucherId: existingStaffVoucher?.id || null,
+        legacyEventVoucher,
+      });
+
+      if (plan.action === 'ZERO_PAYOUT') {
+        throw new Error('Agreed payout amount must be greater than zero to post a crew expense voucher.');
+      }
+
+      if (plan.action === 'SKIP_ALREADY_SYNCED' || plan.action === 'LINK_EXISTING_VOUCHER') {
+        const voucherToLink =
+          existingStaffVoucher?.id === plan.existingVoucherId
+            ? existingStaffVoucher
+            : legacyVoucherFull;
+
+        if (!staffAsg.voucherId && plan.existingVoucherId) {
+          await client.staffAssignment.update({
+            where: { id: staffAsg.id },
+            data: { voucherId: plan.existingVoucherId },
           });
         }
-        assignment = evAsg;
+
+        return serializePrisma({
+          success: true,
+          message: 'Crew payout liability voucher already posted.',
+          voucher: voucherToLink || { id: plan.existingVoucherId },
+          alreadySynced: true,
+        });
       }
+
+      const expenseAccount = await this.getOrCreateTargetAccount(
+        tenantId,
+        { code: '5010', preferredNameKeyword: 'Freelancer & Crew Shooting Fees' },
+        AccountType.EXPENSE,
+        client
+      );
+      const payableAccount = await this.getOrCreateTargetAccount(
+        tenantId,
+        { code: '2020', preferredNameKeyword: 'Freelancer & Crew Payouts Payable' },
+        AccountType.LIABILITY,
+        client
+      );
+
+      const crewDisplayName = staffAsg.freelancer?.name || staffAsg.user?.name || 'Crew Member';
+      const voucher = await AccountingService.createVoucher({
+        tenantId,
+        userId,
+        type: VoucherType.JOURNAL,
+        date: new Date(),
+        referenceId: plan.referenceId,
+        narration: `Accrued shoot payout for ${crewDisplayName} (${staffAsg.role}) on booking #${staffAsg.subEvent.eventBooking.bookingNumber} — ${staffAsg.subEvent.name}.`,
+        entries: [
+          { accountId: expenseAccount.id, type: EntryType.DEBIT, amount: plan.payoutAmount },
+          { accountId: payableAccount.id, type: EntryType.CREDIT, amount: plan.payoutAmount },
+        ],
+        tx: params.tx,
+      });
+
+      await client.staffAssignment.update({
+        where: { id: staffAsg.id },
+        data: { voucherId: voucher.id },
+      });
+
+      return serializePrisma({
+        success: true,
+        message: `Crew fee liability voucher ${voucher.voucherNumber} posted successfully.`,
+        voucher,
+        alreadySynced: false,
+      });
     }
+
+    // 1B. Standalone EventAssignment path
+    const assignment =
+      params.assignmentType !== 'STAFF'
+        ? await client.eventAssignment.findFirst({
+            where: {
+              id: params.assignmentId,
+              eventBooking: { tenantId, deletedAt: null },
+            },
+            include: {
+              user: true,
+              freelancer: true,
+              eventBooking: true,
+            },
+          })
+        : null;
 
     if (!assignment) {
       throw new Error('Event crew assignment not found or unauthorized');
@@ -586,6 +721,12 @@ export class AccountingSyncService {
     });
 
     if (existingVoucher) {
+      if (!assignment.voucherId) {
+        await client.eventAssignment.update({
+          where: { id: assignment.id },
+          data: { voucherId: existingVoucher.id },
+        });
+      }
       return serializePrisma({
         success: true,
         message: 'Crew payout liability voucher already posted.',
@@ -594,13 +735,14 @@ export class AccountingSyncService {
       });
     }
 
-    // 3. Resolve payout amount
-    let finalPayout = 0;
-    if (params.payoutAmount !== undefined && params.payoutAmount !== null) {
-      finalPayout = Number(params.payoutAmount);
-    } else if (assignment.agreedPayment) {
-      finalPayout = Number(assignment.agreedPayment);
-    }
+    // 3. Resolve payout amount (Integer-Paise Exact)
+    const rawPayout =
+      params.payoutAmount !== undefined && params.payoutAmount !== null
+        ? assertFiniteNonNegative(params.payoutAmount, 'payoutAmount')
+        : assignment.agreedPayment
+        ? assertFiniteNonNegative(assignment.agreedPayment.toString(), 'agreedPayment')
+        : 0;
+    const finalPayout = fromPaise(toPaise(rawPayout));
 
     if (finalPayout <= 0) {
       throw new Error('Agreed payout amount must be greater than zero to post a crew expense voucher.');
@@ -645,6 +787,11 @@ export class AccountingSyncService {
         },
       ],
       tx: params.tx,
+    });
+
+    await client.eventAssignment.update({
+      where: { id: assignment.id },
+      data: { voucherId: voucher.id },
     });
 
     return serializePrisma({

@@ -15,17 +15,70 @@ import {
 } from '@prisma/client';
 import { AccountingService } from '@/services/accounting.service';
 import { AccountingSyncService } from '@/services/accounting-sync.service';
+import { RoleService } from '@/services/role.service';
+import { calculateTdsBreakdownPaise } from '@/lib/finance/pricing-calculator';
 import { z } from 'zod';
+
+const AUTHORIZED_PAYOUT_ROLES = new Set([
+  'SUPER_ADMIN',
+  'TENANT_OWNER',
+  'STUDIO_OWNER',
+  'OWNER',
+  'TENANT_ADMIN',
+  'ADMIN',
+  'FINANCE',
+  'FINANCE_MANAGER',
+  'ACCOUNTANT',
+]);
+
+function normalizeRoleKey(role: string | null | undefined): string {
+  return String(role || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_');
+}
 
 async function validateSession() {
   const session = await auth();
   const user = session?.user as any;
-  if (!user?.tenantId) {
+  if (!user?.tenantId || !user?.id) {
     throw new Error('Unauthorized: No active tenant session');
   }
+
+  const userId = user.id as string;
+  const tenantId = user.tenantId as string;
+
+  const sessionRole = normalizeRoleKey(user.role);
+  let authorized = AUTHORIZED_PAYOUT_ROLES.has(sessionRole);
+
+  if (!authorized) {
+    const dbRoles = await prisma.userRole.findMany({
+      where: { userId, user: { tenantId, deletedAt: null } },
+      include: { role: { select: { name: true, isSystem: true } } },
+    });
+    authorized = dbRoles.some(
+      (ur) =>
+        ur.role.isSystem === true || AUTHORIZED_PAYOUT_ROLES.has(normalizeRoleKey(ur.role.name))
+    );
+  }
+
+  if (!authorized) {
+    const perms = await RoleService.getEffectivePermissions(userId);
+    authorized = perms.some(
+      (p) =>
+        ['finance', 'payouts', 'payout', 'vouchers', 'accounting'].includes(
+          String(p.module || '').toLowerCase()
+        )
+    );
+  }
+
+  if (!authorized) {
+    throw new Error('Forbidden: Payouts & Crew Bank Details require Owner, Admin, or Finance access.');
+  }
+
   return {
-    tenantId: user.tenantId as string,
-    userId: user.id as string,
+    tenantId,
+    userId,
   };
 }
 
@@ -123,6 +176,7 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
             id: true,
             name: true,
             phone: true,
+            whatsapp: true,
             panNumber: true,
             specialty: true,
           },
@@ -187,6 +241,7 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
             id: true,
             name: true,
             phone: true,
+            whatsapp: true,
             panNumber: true,
             specialty: true,
           },
@@ -250,22 +305,80 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
     }
 
     // 5. Merge and format unified pending payout items
+    // Note: model Freelancer in schema.prisma stores contact + PAN only (no native bank/UPI columns).
+    // If a tenant-scoped User record shares the same phone or PAN, enrich bank/UPI cleanly without crossing tenants.
+    const freelancerPhones = Array.from(
+      new Set(
+        [...staffAssignments, ...eventAssignments]
+          .map((a) => a.freelancer?.phone?.trim())
+          .filter((v): v is string => Boolean(v))
+      )
+    );
+    const freelancerPans = Array.from(
+      new Set(
+        [...staffAssignments, ...eventAssignments]
+          .map((a) => a.freelancer?.panNumber?.trim().toUpperCase())
+          .filter((v): v is string => Boolean(v))
+      )
+    );
+
+    const matchingUserBankProfiles =
+      freelancerPhones.length > 0 || freelancerPans.length > 0
+        ? await prisma.user.findMany({
+            where: {
+              tenantId,
+              deletedAt: null,
+              OR: [
+                ...(freelancerPhones.length > 0 ? [{ phone: { in: freelancerPhones } }] : []),
+                ...(freelancerPans.length > 0 ? [{ panNumber: { in: freelancerPans } }] : []),
+              ],
+            },
+            select: {
+              email: true,
+              phone: true,
+              panNumber: true,
+              bankAccountNumber: true,
+              bankIfsc: true,
+              bankName: true,
+              accountHolderName: true,
+              upiId: true,
+            },
+          })
+        : [];
+
+    const buildFreelancerRecipient = (fl: {
+      id: string;
+      name: string;
+      phone: string | null;
+      panNumber: string | null;
+    }) => {
+      const cleanPhone = fl.phone?.trim();
+      const cleanPan = fl.panNumber?.trim().toUpperCase();
+      const matchedUser = matchingUserBankProfiles.find(
+        (u) =>
+          (cleanPhone && u.phone?.trim() === cleanPhone) ||
+          (cleanPan && u.panNumber?.trim().toUpperCase() === cleanPan)
+      );
+
+      return {
+        id: fl.id,
+        name: fl.name,
+        email: matchedUser?.email ?? null,
+        phone: fl.phone,
+        panNumber: fl.panNumber || matchedUser?.panNumber || null,
+        bankAccountNumber: matchedUser?.bankAccountNumber ?? null,
+        bankIfsc: matchedUser?.bankIfsc ?? null,
+        bankName: matchedUser?.bankName ?? null,
+        accountHolderName: matchedUser?.accountHolderName ?? null,
+        upiId: matchedUser?.upiId ?? null,
+      };
+    };
+
     const unifiedList: PendingPayoutItem[] = [];
 
     for (const sa of staffAssignments) {
       const recipient = sa.freelancer
-        ? {
-            id: sa.freelancer.id,
-            name: sa.freelancer.name,
-            email: null,
-            phone: sa.freelancer.phone,
-            panNumber: sa.freelancer.panNumber,
-            bankAccountNumber: null,
-            bankIfsc: null,
-            bankName: null,
-            accountHolderName: null,
-            upiId: null,
-          }
+        ? buildFreelancerRecipient(sa.freelancer)
         : (sa.user || {
             id: 'unassigned',
             name: 'Unassigned Crew',
@@ -296,18 +409,7 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
 
     for (const ea of eventAssignments) {
       const recipient = ea.freelancer
-        ? {
-            id: ea.freelancer.id,
-            name: ea.freelancer.name,
-            email: null,
-            phone: ea.freelancer.phone,
-            panNumber: ea.freelancer.panNumber,
-            bankAccountNumber: null,
-            bankIfsc: null,
-            bankName: null,
-            accountHolderName: null,
-            upiId: null,
-          }
+        ? buildFreelancerRecipient(ea.freelancer)
         : (ea.user || {
             id: 'unassigned',
             name: 'Unassigned Crew',
@@ -445,9 +547,8 @@ export async function disburseFreelancerPayoutAction(
         throw new Error('Agreed payout amount must be greater than zero to disburse.');
       }
 
-      // 4. Calculate Statutory TDS (Section 194J / 194C / 206AA)
-      let tdsRate = 0;
-      let tdsAmount = 0;
+      // 4. Calculate Statutory TDS in Integer Paise (Section 194J / 194C / 206AA)
+      let rawTdsRate = 0;
       let appliedSection: TdsSection = TdsSection.NONE;
 
       if (isTdsEnabled && validated.tdsSection !== TdsSection.NONE) {
@@ -457,27 +558,32 @@ export async function disburseFreelancerPayoutAction(
         const hasPan = Boolean(crewUser?.panNumber && crewUser.panNumber.trim().length === 10);
 
         if (!hasPan) {
-          tdsRate = 20.0;
+          rawTdsRate = 20.0;
         } else {
           switch (validated.tdsSection) {
             case TdsSection.SEC_194J_PROFESSIONAL:
-              tdsRate = 10.0;
+              rawTdsRate = 10.0;
               break;
             case TdsSection.SEC_194J_TECHNICAL:
-              tdsRate = 2.0;
+              rawTdsRate = 2.0;
               break;
             case TdsSection.SEC_194C_CONTRACTOR:
-              tdsRate = 1.0;
+              rawTdsRate = 1.0;
               break;
             default:
-              tdsRate = 0;
+              rawTdsRate = 0;
           }
         }
-
-        tdsAmount = Math.round(grossAmount * (tdsRate / 100) * 100) / 100;
       }
 
-      const netPayableAmount = Math.round((grossAmount - tdsAmount) * 100) / 100;
+      const tdsBreakdown = calculateTdsBreakdownPaise({
+        grossAmount,
+        tdsRate: rawTdsRate,
+      });
+      grossAmount = tdsBreakdown.grossAmount;
+      const tdsRate = tdsBreakdown.tdsRate;
+      const tdsAmount = tdsBreakdown.tdsAmount;
+      const netPayableAmount = tdsBreakdown.netPayableAmount;
 
       // 5. Update Assignment record
       const updateData = {

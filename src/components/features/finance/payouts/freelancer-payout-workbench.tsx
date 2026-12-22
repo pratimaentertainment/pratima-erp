@@ -54,6 +54,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { TdsSection, AccountType } from '@prisma/client';
+import { calculateTdsBreakdownPaise } from '@/lib/finance/pricing-calculator';
 import {
   PendingPayoutItem,
   disburseFreelancerPayoutAction,
@@ -214,14 +215,13 @@ export function FreelancerPayoutWorkbench({
       }
     }
 
-    const tds = Math.round(gross * (rate / 100) * 100) / 100;
-    const net = Math.round((gross - tds) * 100) / 100;
+    const breakdown = calculateTdsBreakdownPaise({ grossAmount: gross, tdsRate: rate });
 
     return {
-      gross,
-      tdsRate: rate,
-      tdsAmount: tds,
-      netPayable: net,
+      gross: breakdown.grossAmount,
+      tdsRate: breakdown.tdsRate,
+      tdsAmount: breakdown.tdsAmount,
+      netPayable: breakdown.netPayableAmount,
       isMissingPan: !hasPan,
     };
   }, [selectedPayout, selectedTdsSection, isTdsEnabled]);

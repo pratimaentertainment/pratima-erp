@@ -481,3 +481,179 @@ export function resolveQuotationCode(quotation?: {
   }
   return quotation.id ? `QT-${quotation.id.slice(0, 8)}` : null;
 }
+
+/**
+ * Integer-paise TDS withholding calculation guaranteeing `tdsAmount + netPayableAmount === grossAmount` within 0 paise.
+ */
+export function calculateTdsBreakdownPaise(params: {
+  grossAmount: number | string;
+  tdsRate: number;
+}): {
+  grossAmount: number;
+  tdsRate: number;
+  tdsAmount: number;
+  netPayableAmount: number;
+  grossPaise: number;
+  tdsPaise: number;
+  netPayablePaise: number;
+} {
+  const grossNum = assertFiniteNonNegative(params.grossAmount, 'grossAmount');
+  const grossPaise = toPaise(grossNum);
+  if (grossPaise <= 0) {
+    throw new Error('Gross payout amount must be greater than zero.');
+  }
+
+  const rateNum = clampTaxRate(params.tdsRate);
+  const tdsPaise = rateNum > 0 ? Math.round((grossPaise * rateNum) / 100) : 0;
+  const netPayablePaise = grossPaise - tdsPaise;
+
+  if (tdsPaise < 0 || netPayablePaise < 0 || tdsPaise + netPayablePaise !== grossPaise) {
+    throw new Error('TDS calculation invariant failed: gross != tds + net.');
+  }
+
+  return {
+    grossAmount: fromPaise(grossPaise),
+    tdsRate: rateNum,
+    tdsAmount: fromPaise(tdsPaise),
+    netPayableAmount: fromPaise(netPayablePaise),
+    grossPaise,
+    tdsPaise,
+    netPayablePaise,
+  };
+}
+
+/**
+ * Integer-paise receipt settlement allocation guaranteeing `settleAmount + surplusAmount === amount` within 0 paise.
+ */
+export function calculateReceiptSettlementPaise(params: {
+  amount: number | string;
+  settleAmount?: number | string | null;
+  surplusAmount?: number | string | null;
+}): {
+  amount: number;
+  settleAmount: number;
+  surplusAmount: number;
+  amountPaise: number;
+  settlePaise: number;
+  surplusPaise: number;
+} {
+  const amountNum = assertFiniteNonNegative(params.amount, 'paymentAmount');
+  const amountPaise = toPaise(amountNum);
+  if (amountPaise <= 0) {
+    throw new Error('Payment amount must be greater than zero to post a financial voucher.');
+  }
+
+  const surplusNum =
+    params.surplusAmount !== undefined && params.surplusAmount !== null && params.surplusAmount !== ''
+      ? assertFiniteNonNegative(params.surplusAmount, 'surplusAmount')
+      : 0;
+  const surplusPaise = toPaise(surplusNum);
+
+  let settlePaise: number;
+  if (params.settleAmount !== undefined && params.settleAmount !== null && params.settleAmount !== '') {
+    const settleNum = assertFiniteNonNegative(params.settleAmount, 'settleAmount');
+    settlePaise = toPaise(settleNum);
+    if (settlePaise + surplusPaise !== amountPaise) {
+      throw new Error(
+        `Receipt settlement mismatch: settleAmount (${fromPaise(settlePaise)}) + surplusAmount (${fromPaise(surplusPaise)}) != amount (${fromPaise(amountPaise)}).`
+      );
+    }
+  } else {
+    settlePaise = amountPaise - surplusPaise;
+    if (settlePaise < 0) {
+      throw new Error(
+        `Surplus amount (${fromPaise(surplusPaise)}) cannot exceed payment amount (${fromPaise(amountPaise)}).`
+      );
+    }
+  }
+
+  return {
+    amount: fromPaise(amountPaise),
+    settleAmount: fromPaise(settlePaise),
+    surplusAmount: fromPaise(surplusPaise),
+    amountPaise,
+    settlePaise,
+    surplusPaise,
+  };
+}
+
+export type StaffAccrualDecision =
+  | { action: 'SKIP_ALREADY_SYNCED'; existingVoucherId: string }
+  | { action: 'ZERO_PAYOUT' }
+  | { action: 'LINK_EXISTING_VOUCHER'; existingVoucherId: string }
+  | { action: 'POST_VOUCHER'; referenceId: string; payoutAmount: number; payoutPaise: number };
+
+/**
+ * Pure planner determining whether a StaffAssignment needs a new accrual voucher (`ASG-STAFF-{id}`),
+ * already has its own voucher, or safely links to an un-claimed legacy `ASG-PAYOUT-{eventAssignmentId}` voucher.
+ * Guarantees full combined accrual across multiple SubEvents on one booking without double-posting historical rows.
+ */
+export function resolveStaffAccrualPlan(params: {
+  staffAssignment: {
+    id: string;
+    payoutAmount: number | string | null;
+    voucherId?: string | null;
+  };
+  siblingStaffAssignments: Array<{
+    id: string;
+    payoutAmount: number | string | null;
+    voucherId?: string | null;
+  }>;
+  existingStaffVoucherId?: string | null;
+  legacyEventVoucher?: {
+    id: string;
+    totalDebitAmount: number | string;
+  } | null;
+}): StaffAccrualDecision {
+  const { staffAssignment, siblingStaffAssignments, existingStaffVoucherId, legacyEventVoucher } = params;
+
+  if (staffAssignment.voucherId) {
+    return { action: 'SKIP_ALREADY_SYNCED', existingVoucherId: staffAssignment.voucherId };
+  }
+
+  const rawPayout = staffAssignment.payoutAmount;
+  const payoutNum = rawPayout != null && rawPayout !== '' ? assertFiniteNonNegative(rawPayout, 'payoutAmount') : 0;
+  const payoutPaise = toPaise(payoutNum);
+  if (payoutPaise <= 0) {
+    return { action: 'ZERO_PAYOUT' };
+  }
+
+  if (existingStaffVoucherId) {
+    return { action: 'LINK_EXISTING_VOUCHER', existingVoucherId: existingStaffVoucherId };
+  }
+
+  if (legacyEventVoucher) {
+    const legacyId = legacyEventVoucher.id;
+    const legacyDebitPaise = toPaise(legacyEventVoucher.totalDebitAmount);
+    const alreadyClaimedByOther = siblingStaffAssignments.some(
+      (sib) => sib.id !== staffAssignment.id && sib.voucherId === legacyId
+    );
+
+    if (!alreadyClaimedByOther) {
+      const totalSiblingPaise = siblingStaffAssignments.reduce((acc, sib) => {
+        const val = sib.payoutAmount != null && sib.payoutAmount !== '' ? Number(sib.payoutAmount) : 0;
+        return acc + (Number.isFinite(val) && val > 0 ? toPaise(val) : 0);
+      }, 0);
+
+      // Single-sub-event historical booking OR legacy voucher already accrued the full combined total
+      if (siblingStaffAssignments.length <= 1 || legacyDebitPaise >= totalSiblingPaise) {
+        return { action: 'LINK_EXISTING_VOUCHER', existingVoucherId: legacyId };
+      }
+
+      // Multi-sub-event partial legacy voucher: let the earliest matching unclaimed sibling adopt it
+      const firstClaimant = siblingStaffAssignments.find(
+        (sib) => toPaise(sib.payoutAmount ?? 0) === legacyDebitPaise
+      );
+      if (firstClaimant && firstClaimant.id === staffAssignment.id) {
+        return { action: 'LINK_EXISTING_VOUCHER', existingVoucherId: legacyId };
+      }
+    }
+  }
+
+  return {
+    action: 'POST_VOUCHER',
+    referenceId: `ASG-STAFF-${staffAssignment.id}`,
+    payoutAmount: fromPaise(payoutPaise),
+    payoutPaise,
+  };
+}
