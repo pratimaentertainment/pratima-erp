@@ -40,6 +40,13 @@ import { cn } from '@/lib/utils';
 import { GmbPhoto, GmbReview } from '@/services/marketing/gmb.service';
 import { StorefrontGmbGallery } from '@/components/storefront/storefront-gmb-gallery';
 import { StorefrontGmbReviews } from '@/components/storefront/storefront-gmb-reviews';
+import { StorefrontFaq } from '@/components/storefront/storefront-faq';
+import {
+  buildStorefrontTrustMetrics,
+  mapServiceToEventType,
+  mergeStorefrontReviews,
+  resolveStorefrontFaqs,
+} from '@/lib/storefront/phase2-helpers';
 import {
   resolveStorefrontConfig,
   type StorefrontConfig,
@@ -177,6 +184,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
   const [inquiryPreferredTime, setInquiryPreferredTime] = useState('Anytime');
   const [inquiryNotes, setInquiryNotes] = useState('');
   const [selectedPackage, setSelectedPackage] = useState<string | null>(null);
+  const [autoSelectedEventHint, setAutoSelectedEventHint] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inquiryError, setInquiryError] = useState<string | null>(null);
   const [otherEventTypeError, setOtherEventTypeError] = useState<string | null>(null);
@@ -242,13 +250,33 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
     setMobileMenuOpen(false);
     const el = document.getElementById(sectionId);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
     }
     if (focusFirstName) {
       window.setTimeout(() => {
         firstNameInputRef.current?.focus({ preventScroll: true });
       }, 450);
     }
+  };
+
+  const handleSelectServiceCard = (pkg: StorefrontPackage) => {
+    const mapped = mapServiceToEventType(pkg.categoryName, pkg.name);
+    setSelectedPackage(pkg.name);
+    setInquiryEventType(mapped.eventType);
+    setInquiryOtherEventType(mapped.otherEventType);
+    setOtherEventTypeError(null);
+    setAutoSelectedEventHint(
+      mapped.eventType === 'Other' && mapped.otherEventType
+        ? `Other (${mapped.otherEventType})`
+        : mapped.eventType
+    );
+    scrollToSection('contact', true);
   };
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -400,7 +428,45 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
 
   const loginUrl = `/${tenant.slug || 'studio'}/login${tenant.slug ? `?studio=${encodeURIComponent(tenant.slug)}` : ''}`;
   const hasGmbPhotos = Boolean(gmb?.photos && gmb.photos.length > 0);
-  const secondaryGalleryId = portfolioList.length > 0 ? 'portfolio' : hasGmbPhotos ? 'google-gallery' : 'reviews';
+  const trustMetrics = React.useMemo(
+    () =>
+      buildStorefrontTrustMetrics({
+        foundedYear: config.foundedYear,
+        serviceAreas: config.serviceAreas,
+        packagesCount: packages.length,
+        gmbRating: gmb?.rating,
+        gmbReviewCount: gmb?.userRatingCount,
+        city: tenant.city,
+        state: tenant.state,
+      }),
+    [
+      config.foundedYear,
+      config.serviceAreas,
+      packages.length,
+      gmb?.rating,
+      gmb?.userRatingCount,
+      tenant.city,
+      tenant.state,
+    ]
+  );
+  const hasAnyReviews = React.useMemo(
+    () => mergeStorefrontReviews(gmb?.reviews, config.testimonials).length > 0,
+    [gmb?.reviews, config.testimonials]
+  );
+  const hasFaqSection = React.useMemo(
+    () =>
+      config.showFaq !== false &&
+      resolveStorefrontFaqs(config.faqs, tenant.name).length > 0,
+    [config.showFaq, config.faqs, tenant.name]
+  );
+  const secondaryGalleryId =
+    portfolioList.length > 0
+      ? 'portfolio'
+      : hasGmbPhotos
+        ? 'google-gallery'
+        : hasAnyReviews
+          ? 'reviews'
+          : 'contact';
 
   const navItems = [
     { id: 'about', label: 'About', show: true },
@@ -408,7 +474,8 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
     { id: 'films', label: 'Films & Reels', show: validVideos.length > 0 },
     { id: 'google-gallery', label: 'Moments', show: hasGmbPhotos },
     { id: 'services', label: 'Services', show: packages.length > 0 },
-    { id: 'reviews', label: 'Reviews', show: true },
+    { id: 'reviews', label: 'Reviews', show: hasAnyReviews },
+    { id: 'faq', label: 'FAQ', show: hasFaqSection },
     { id: 'contact', label: 'Contact', show: true },
   ].filter((item) => item.show);
 
@@ -655,31 +722,27 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
             </div>
           )}
 
-          {/* Quick Metrics Banner */}
-          <div className="pt-12 grid grid-cols-2 md:grid-cols-4 gap-6 border-t border-white/15 max-w-3xl mx-auto text-left">
-            <div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-white">500+</div>
-              <div className="text-xs text-slate-400 mt-0.5">Weddings Documented</div>
+          {/* Truthful Studio Trust Metrics Strip (hidden cleanly when < 2 real metrics) */}
+          {trustMetrics.length >= 2 && (
+            <div
+              aria-label="Studio Credibility Metrics"
+              className="pt-10 grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 border-t border-white/15 max-w-4xl mx-auto text-left"
+            >
+              {trustMetrics.map((metric) => (
+                <div
+                  key={metric.id}
+                  className="min-w-0 rounded-xl bg-white/[0.04] border border-white/10 px-3.5 py-3 backdrop-blur-xs"
+                >
+                  <div className="text-lg sm:text-2xl font-extrabold text-white break-words leading-tight">
+                    {metric.value}
+                  </div>
+                  <div className="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug">
+                    {metric.label}
+                  </div>
+                </div>
+              ))}
             </div>
-            <div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-white">100%</div>
-              <div className="text-xs text-slate-400 mt-0.5">Digital Gallery Proofing</div>
-            </div>
-            <div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-white">Archival</div>
-              <div className="text-xs text-slate-400 mt-0.5">Handcrafted Leather Albums</div>
-            </div>
-            <div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-white">
-                {gmb?.rating ? `${gmb.rating.toFixed(1)} ★` : '5.0 ★'}
-              </div>
-              <div className="text-xs text-slate-400 mt-0.5">
-                {gmb?.userRatingCount
-                  ? `${gmb.userRatingCount} Verified Google Reviews`
-                  : 'Verified Client Reviews'}
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </header>
 
@@ -748,9 +811,10 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
               </div>
 
               {/* Floating Studio Badge */}
-              <div className="absolute -bottom-6 -left-6 bg-card border border-border p-5 rounded-2xl shadow-xl max-w-xs space-y-1 backdrop-blur-md hidden sm:block">
-                <div className="flex items-center gap-1.5 text-amber-500 text-sm">
-                  {'★'.repeat(5)}
+              <div className="absolute -bottom-6 -left-6 bg-card border border-border p-5 rounded-2xl shadow-xl max-w-xs space-y-1.5 backdrop-blur-md hidden sm:block">
+                <div className="inline-flex items-center gap-1.5 text-primary text-xs font-semibold">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Client-First Workflow</span>
                 </div>
                 <div className="font-bold text-sm text-foreground">Premier Studio Experience</div>
                 <div className="text-xs text-muted-foreground">
@@ -978,7 +1042,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
 
       {/* 5. Services & Investment Packages (if available) */}
       {packages.length > 0 && (
-        <section id="services" className="py-24 border-b border-border/60 bg-card/20">
+        <section id="services" className="py-24 border-b border-border/60 bg-card/20 scroll-mt-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <div className="text-center space-y-3 max-w-2xl mx-auto">
               <span className="text-xs font-bold uppercase tracking-wider text-primary">Transparent Investment</span>
@@ -1052,10 +1116,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                     <CardFooter className="pt-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          setSelectedPackage(pkg.name);
-                          scrollToSection('contact', true);
-                        }}
+                        onClick={() => handleSelectServiceCard(pkg)}
                         className={cn(
                           buttonVariants({
                             variant: isPopular ? 'default' : 'outline',
@@ -1063,7 +1124,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                           'w-full font-semibold text-xs gap-2 cursor-pointer'
                         )}
                       >
-                        <span>Select Collection</span>
+                        <span>Book This Service</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </CardFooter>
@@ -1075,18 +1136,26 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
         </section>
       )}
 
-      {/* 5.5 Google My Business Verified Reviews & Testimonials (If available) */}
+      {/* 5.5 Verified Reviews Carousel (GMB + Studio Published Testimonials; hidden when 0 reviews) */}
       <StorefrontGmbReviews
         placeId={tenant.gmbPlaceId}
         reviews={gmb?.reviews}
+        customTestimonials={config.testimonials}
         rating={gmb?.rating}
         userRatingCount={gmb?.userRatingCount}
         studioName={tenant.name}
         isDarkTheme={themeMeta.isDark}
       />
 
+      {/* 5.75 Accessible FAQ Accordion */}
+      <StorefrontFaq
+        studioName={tenant.name}
+        customFaqs={config.faqs}
+        show={config.showFaq !== false}
+      />
+
       {/* 6. Contact & Inquiry Section */}
-      <section ref={contactSectionRef} id="contact" className="py-24">
+      <section ref={contactSectionRef} id="contact" className="py-24 scroll-mt-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
             {/* Left Contact Info */}
@@ -1197,6 +1266,7 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                         setInquiryPreferredTime('Anytime');
                         setInquiryNotes('');
                         setSelectedPackage(null);
+                        setAutoSelectedEventHint(null);
                         setInquiryError(null);
                         setOtherEventTypeError(null);
                       }}
@@ -1214,18 +1284,29 @@ export function StorefrontClient({ data }: StorefrontClientProps) {
                       </div>
                     )}
 
-                    {selectedPackage && (
-                      <div className="flex items-center justify-between p-2.5 bg-primary/10 border border-primary/20 rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-primary" />
-                          <span className="text-xs font-semibold text-foreground">
-                            Selected Collection: <strong className="text-primary">{selectedPackage}</strong>
+                    {(selectedPackage || autoSelectedEventHint) && (
+                      <div className="flex items-center justify-between gap-2 p-2.5 bg-primary/10 border border-primary/20 rounded-lg">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Sparkles className="w-4 h-4 text-primary shrink-0" />
+                          <span className="text-xs font-semibold text-foreground truncate">
+                            {selectedPackage ? (
+                              <>
+                                Selected: <strong className="text-primary">{selectedPackage}</strong>
+                              </>
+                            ) : null}
+                            {selectedPackage && autoSelectedEventHint ? ' • ' : ''}
+                            {autoSelectedEventHint ? (
+                              <span>Event Type: {autoSelectedEventHint}</span>
+                            ) : null}
                           </span>
                         </div>
                         <button
                           type="button"
-                          onClick={() => setSelectedPackage(null)}
-                          className="text-[11px] text-muted-foreground hover:text-foreground font-medium underline"
+                          onClick={() => {
+                            setSelectedPackage(null);
+                            setAutoSelectedEventHint(null);
+                          }}
+                          className="text-[11px] text-muted-foreground hover:text-foreground font-medium underline shrink-0"
                         >
                           Clear
                         </button>

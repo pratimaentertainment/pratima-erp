@@ -24,6 +24,9 @@ import {
   Images,
   ShieldCheck,
   Info,
+  Plus,
+  Star,
+  HelpCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -337,7 +340,16 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const res = await saveStorefrontSettingsAction(config);
+      const cleanedPayload: StorefrontConfig = {
+        ...config,
+        testimonials: (config.testimonials || []).filter(
+          (t) => t.authorName.trim() || t.text.trim()
+        ),
+        faqs: (config.faqs || []).filter(
+          (f) => f.question.trim() || f.answer.trim()
+        ),
+      };
+      const res = await saveStorefrontSettingsAction(cleanedPayload);
       if (res.success && res.data) {
         setConfig(res.data);
         toast.success('Storefront settings saved and published!');
@@ -901,6 +913,41 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                 Leave blank to automatically display your studio bio from Tenant Settings.
               </p>
             </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Studio Founded Year (Optional Trust Metric)</Label>
+              <Input
+                type="number"
+                min={1950}
+                max={2035}
+                value={config.foundedYear ?? ''}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  const parsed = raw ? Math.trunc(Number(raw)) : null;
+                  setConfig((prev) => ({
+                    ...prev,
+                    foundedYear: parsed && Number.isFinite(parsed) ? parsed : null,
+                  }));
+                }}
+                placeholder="e.g., 2016"
+                className="text-xs h-9"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Shows verified years of experience alongside real package counts &amp; Google rating.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Coverage Regions / Service Areas (Optional)</Label>
+              <Input
+                value={config.serviceAreas || ''}
+                onChange={(e) => setConfig((prev) => ({ ...prev, serviceAreas: e.target.value }))}
+                placeholder="e.g., Pune, Mumbai & Destination"
+                maxLength={120}
+                className="text-xs h-9"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Leave blank to display your Studio City &amp; State from Tenant Settings.
+              </p>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -1165,6 +1212,284 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
           <ExternalLink className="w-3.5 h-3.5" />
         </Link>
       </div>
+
+      {/* Section 6: Published Client Testimonials Carousel */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-lg font-bold flex items-center gap-2">
+                <Star className="w-5 h-5 text-amber-500" />
+                <span>5. Client Testimonials Carousel</span>
+              </CardTitle>
+              <CardDescription>
+                Add verified client testimonials to appear in the Storefront Reviews Carousel alongside synced Google reviews. When zero reviews exist, the section stays hidden automatically.
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={(config.testimonials || []).length >= 12}
+              onClick={() =>
+                setConfig((prev) => ({
+                  ...prev,
+                  testimonials: [
+                    ...(prev.testimonials || []),
+                    {
+                      id: `t-${Date.now()}`,
+                      authorName: '',
+                      eventType: 'Wedding',
+                      rating: 5,
+                      text: '',
+                      dateLabel: '',
+                      published: true,
+                    },
+                  ],
+                }))
+              }
+              className="h-8 text-xs gap-1.5 shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Testimonial</span>
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {(config.testimonials || []).length === 0 ? (
+            <div className="p-5 rounded-xl border border-dashed text-center text-xs text-muted-foreground bg-muted/20">
+              No custom client testimonials added yet. Synced Google Business reviews still appear automatically when connected.
+            </div>
+          ) : (
+            (config.testimonials || []).map((item, idx) => (
+              <div
+                key={item.id || `testimonial-${idx}`}
+                className="p-4 rounded-xl border bg-card/70 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-foreground">
+                    Testimonial #{idx + 1}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      <Label className="text-[11px] text-muted-foreground">
+                        {item.published !== false ? 'Published' : 'Draft'}
+                      </Label>
+                      <Switch
+                        checked={item.published !== false}
+                        onCheckedChange={(checked) =>
+                          setConfig((prev) => {
+                            const updated = [...(prev.testimonials || [])];
+                            updated[idx] = { ...updated[idx], published: checked };
+                            return { ...prev, testimonials: updated };
+                          })
+                        }
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          testimonials: (prev.testimonials || []).filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="h-7 w-7 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
+                      title="Remove testimonial"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <Input
+                    value={item.authorName}
+                    onChange={(e) =>
+                      setConfig((prev) => {
+                        const updated = [...(prev.testimonials || [])];
+                        updated[idx] = { ...updated[idx], authorName: e.target.value };
+                        return { ...prev, testimonials: updated };
+                      })
+                    }
+                    placeholder="Client Name *"
+                    className="h-8 text-xs"
+                  />
+                  <Input
+                    value={item.eventType || ''}
+                    onChange={(e) =>
+                      setConfig((prev) => {
+                        const updated = [...(prev.testimonials || [])];
+                        updated[idx] = { ...updated[idx], eventType: e.target.value };
+                        return { ...prev, testimonials: updated };
+                      })
+                    }
+                    placeholder="Event (e.g., Wedding)"
+                    className="h-8 text-xs"
+                  />
+                  <Input
+                    value={item.dateLabel || ''}
+                    onChange={(e) =>
+                      setConfig((prev) => {
+                        const updated = [...(prev.testimonials || [])];
+                        updated[idx] = { ...updated[idx], dateLabel: e.target.value };
+                        return { ...prev, testimonials: updated };
+                      })
+                    }
+                    placeholder="Month / Year (e.g., Nov 2026)"
+                    className="h-8 text-xs"
+                  />
+                  <select
+                    value={item.rating ?? 5}
+                    onChange={(e) =>
+                      setConfig((prev) => {
+                        const updated = [...(prev.testimonials || [])];
+                        updated[idx] = { ...updated[idx], rating: Number(e.target.value) };
+                        return { ...prev, testimonials: updated };
+                      })
+                    }
+                    className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
+                  >
+                    {[5, 4, 3, 2, 1].map((r) => (
+                      <option key={r} value={r}>
+                        {r} Star{r > 1 ? 's' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <Textarea
+                  rows={2}
+                  value={item.text}
+                  onChange={(e) =>
+                    setConfig((prev) => {
+                      const updated = [...(prev.testimonials || [])];
+                      updated[idx] = { ...updated[idx], text: e.target.value };
+                      return { ...prev, testimonials: updated };
+                    })
+                  }
+                  placeholder="Client review quote (minimum 8 characters) *"
+                  maxLength={1000}
+                  className="text-xs resize-none"
+                />
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Section 7: Storefront FAQ Accordion */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-lg font-bold flex items-center gap-2">
+                <HelpCircle className="w-5 h-5 text-primary" />
+                <span>6. Storefront Frequently Asked Questions (FAQ)</span>
+              </CardTitle>
+              <CardDescription>
+                Address common booking questions right above your Inquiry Form. Leave empty to display studio-tailored default photography FAQs automatically.
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="flex items-center gap-2">
+                <Label htmlFor="toggle-faq-section" className="text-xs font-semibold">
+                  {config.showFaq !== false ? 'Shown' : 'Hidden'}
+                </Label>
+                <Switch
+                  id="toggle-faq-section"
+                  checked={config.showFaq !== false}
+                  onCheckedChange={(checked) =>
+                    setConfig((prev) => ({ ...prev, showFaq: checked }))
+                  }
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={(config.faqs || []).length >= 10}
+                onClick={() =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    faqs: [
+                      ...(prev.faqs || []),
+                      {
+                        id: `faq-${Date.now()}`,
+                        question: '',
+                        answer: '',
+                      },
+                    ],
+                  }))
+                }
+                className="h-8 text-xs gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Custom FAQ</span>
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {(config.faqs || []).length === 0 ? (
+            <div className="p-4 rounded-xl border border-dashed text-xs text-muted-foreground bg-muted/20">
+              Using studio-neutral default FAQs personalized with <strong>{tenant.name}</strong> (advance confirmation, delivery milestones, travel, custom packages, proofing, rescheduling). Add custom Q&amp;As above to override them.
+            </div>
+          ) : (
+            (config.faqs || []).map((faq, idx) => (
+              <div key={faq.id || `faq-${idx}`} className="p-4 rounded-xl border bg-card/70 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-foreground">FAQ #{idx + 1}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        faqs: (prev.faqs || []).filter((_, i) => i !== idx),
+                      }))
+                    }
+                    className="h-7 w-7 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
+                    title="Remove FAQ"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+                <Input
+                  value={faq.question}
+                  onChange={(e) =>
+                    setConfig((prev) => {
+                      const updated = [...(prev.faqs || [])];
+                      updated[idx] = { ...updated[idx], question: e.target.value };
+                      return { ...prev, faqs: updated };
+                    })
+                  }
+                  placeholder="Question (min 4 characters) *"
+                  maxLength={220}
+                  className="h-8 text-xs font-medium"
+                />
+                <Textarea
+                  rows={2}
+                  value={faq.answer}
+                  onChange={(e) =>
+                    setConfig((prev) => {
+                      const updated = [...(prev.faqs || [])];
+                      updated[idx] = { ...updated[idx], answer: e.target.value };
+                      return { ...prev, faqs: updated };
+                    })
+                  }
+                  placeholder="Clear, concise answer (min 8 characters) *"
+                  maxLength={1500}
+                  className="text-xs resize-none"
+                />
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
 
       {/* Bottom Sticky Save */}
       <div className="flex items-center justify-end gap-3">
