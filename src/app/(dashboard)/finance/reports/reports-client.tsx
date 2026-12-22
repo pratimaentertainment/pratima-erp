@@ -49,23 +49,30 @@ import {
   getTrialBalanceAction,
   getProfitAndLossAction,
   getBalanceSheetAction,
+  getReconciliationSummaryAction,
 } from '@/actions/accounting.actions';
+import type { DoubleEntryReconciliationReport } from '@/lib/finance/reconciliation';
 
 interface ReportsClientProps {
   initialTrialBalance: any;
   initialProfitAndLoss: any;
   initialBalanceSheet: any;
+  initialReconciliation?: DoubleEntryReconciliationReport | null;
 }
 
 export function ReportsClient({
   initialTrialBalance,
   initialProfitAndLoss,
   initialBalanceSheet,
+  initialReconciliation = null,
 }: ReportsClientProps) {
   const [activeTab, setActiveTab] = useState<'tb' | 'pl' | 'bs'>('tb');
   const [trialBalance, setTrialBalance] = useState(initialTrialBalance);
   const [profitAndLoss, setProfitAndLoss] = useState(initialProfitAndLoss);
   const [balanceSheet, setBalanceSheet] = useState(initialBalanceSheet);
+  const [reconciliation, setReconciliation] = useState<DoubleEntryReconciliationReport | null>(
+    initialReconciliation
+  );
 
   const [datePreset, setDatePreset] = useState<string>('ALL');
   const [isRefreshing, startTransition] = useTransition();
@@ -114,15 +121,17 @@ export function ReportsClient({
       try {
         const { startDate, endDate } = getDateRange(preset);
 
-        const [tbRes, plRes, bsRes] = await Promise.all([
+        const [tbRes, plRes, bsRes, reconRes] = await Promise.all([
           getTrialBalanceAction({ startDate, endDate }),
           getProfitAndLossAction({ startDate, endDate }),
           getBalanceSheetAction({ asOfDate: endDate }),
+          getReconciliationSummaryAction(),
         ]);
 
         if (tbRes.success && tbRes.data) setTrialBalance(tbRes.data);
         if (plRes.success && plRes.data) setProfitAndLoss(plRes.data);
         if (bsRes.success && bsRes.data) setBalanceSheet(bsRes.data);
+        if (reconRes.success && reconRes.data) setReconciliation(reconRes.data);
 
         toast.success('Financial statements refreshed!');
       } catch (err: any) {
@@ -382,6 +391,79 @@ export function ReportsClient({
           </CardContent>
         </Card>
       </div>
+
+      {/* Read-Only Double-Entry Reconciliation Audit Strip */}
+      {reconciliation && (
+        <Card className="border-border/80 shadow-xs bg-card/60">
+          <CardContent className="py-3.5 px-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              {reconciliation.isHealthy ? (
+                <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              )}
+              <div className="text-xs">
+                <div className="font-semibold text-foreground">
+                  Double-Entry Reconciliation:{' '}
+                  <span
+                    className={
+                      reconciliation.isHealthy
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }
+                  >
+                    {reconciliation.isHealthy
+                      ? 'All Ledgers & Vouchers Reconciled'
+                      : 'Review Historical Gaps'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Trial Balance Drift: {reconciliation.trialBalance.differencePaise} paise • Active Vouchers:{' '}
+                  {reconciliation.counts.activeVouchers} • Unbalanced:{' '}
+                  {reconciliation.counts.unbalancedVouchers} • Duplicate Refs:{' '}
+                  {reconciliation.counts.duplicateReferenceKeys}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <Badge
+                variant="outline"
+                className={
+                  reconciliation.counts.invoicesMissingRevenueVoucher === 0
+                    ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'border-amber-500/40 text-amber-700 dark:text-amber-300'
+                }
+              >
+                Invoices Unsynced: {reconciliation.counts.invoicesMissingRevenueVoucher}/
+                {reconciliation.counts.postedInvoices}
+              </Badge>
+              <Badge
+                variant="outline"
+                className={
+                  reconciliation.counts.paymentsMissingReceiptVoucher === 0
+                    ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'border-amber-500/40 text-amber-700 dark:text-amber-300'
+                }
+              >
+                Receipts Unsynced: {reconciliation.counts.paymentsMissingReceiptVoucher}/
+                {reconciliation.counts.successfulPayments}
+              </Badge>
+              <Badge
+                variant="outline"
+                className={
+                  reconciliation.counts.assignmentsMissingAccrualVoucher === 0
+                    ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'border-amber-500/40 text-amber-700 dark:text-amber-300'
+                }
+              >
+                Payouts Unsynced: {reconciliation.counts.assignmentsMissingAccrualVoucher}/
+                {reconciliation.counts.eligibleAssignments}
+              </Badge>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Main Statement Tabs */}
       <Tabs

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { evaluateDoubleEntryReconciliation } from '../src/lib/finance/reconciliation';
 
 const connectionString = `${process.env.DATABASE_URL || ''}`;
 const isLocalTarget = connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
@@ -405,6 +406,85 @@ async function runAudit() {
 
   const totalPaymentsCount = await prisma.payment.count({ where: { deletedAt: null } });
   console.log(`\nScanned: ${tenants.length} tenants, ${allQuotations.length} quotations, ${allInvoices.length} invoices, ${totalPaymentsCount} payments, ${allVouchers.length} vouchers, ${packages.length} packages.`);
+
+  // j. Per-tenant Double-Entry Reconciliation Summary (Read-Only)
+  const allPaymentsForRecon = await prisma.payment.findMany({
+    where: { deletedAt: null },
+    select: {
+      id: true,
+      tenantId: true,
+      receiptNumber: true,
+      invoiceId: true,
+      status: true,
+      amount: true,
+      notes: true,
+    },
+  });
+  const allStaffForRecon = await prisma.staffAssignment.findMany({
+    where: { deletedAt: null },
+    select: { id: true, tenantId: true, payoutStatus: true, payoutAmount: true, voucherId: true },
+  });
+  const allEventAsgForRecon = await prisma.eventAssignment.findMany({
+    include: { eventBooking: { select: { tenantId: true, deletedAt: null } } },
+  });
+
+  console.log('\n=== PER-TENANT DOUBLE-ENTRY RECONCILIATION SUMMARY ===');
+  for (const t of tenants) {
+    const recon = evaluateDoubleEntryReconciliation({
+      vouchers: allVouchers
+        .filter((v) => v.tenantId === t.id)
+        .map((v) => ({
+          id: v.id,
+          voucherNumber: v.voucherNumber,
+          type: v.type,
+          referenceId: v.referenceId,
+          isVoided: v.isVoided,
+          entries: v.entries.map((e) => ({ type: e.type, amount: e.amount.toString() })),
+        })),
+      invoices: allInvoices
+        .filter((i) => i.tenantId === t.id && !i.deletedAt)
+        .map((i) => ({
+          id: i.id,
+          invoiceNumber: i.invoiceNumber,
+          status: i.status,
+          grandTotal: i.grandTotal.toString(),
+        })),
+      payments: allPaymentsForRecon
+        .filter((p) => p.tenantId === t.id)
+        .map((p) => ({
+          id: p.id,
+          receiptNumber: p.receiptNumber,
+          invoiceId: p.invoiceId,
+          status: p.status,
+          amount: p.amount.toString(),
+          notes: p.notes,
+        })),
+      assignments: [
+        ...allStaffForRecon
+          .filter((s) => s.tenantId === t.id)
+          .map((s) => ({
+            id: s.id,
+            kind: 'STAFF' as const,
+            payoutStatus: s.payoutStatus,
+            amount: s.payoutAmount != null ? s.payoutAmount.toString() : null,
+            voucherId: s.voucherId,
+          })),
+        ...allEventAsgForRecon
+          .filter((e) => e.eventBooking?.tenantId === t.id && !e.eventBooking?.deletedAt)
+          .map((e) => ({
+            id: e.id,
+            kind: 'EVENT' as const,
+            payoutStatus: e.payoutStatus,
+            amount: e.agreedPayment != null ? e.agreedPayment.toString() : null,
+            voucherId: e.voucherId,
+          })),
+      ],
+    });
+
+    console.log(
+      `  - ${t.name} [${t.slug}]: healthy=${recon.isHealthy} | TB_diff=${recon.trialBalance.differencePaise}p | missingInvRev=${recon.counts.invoicesMissingRevenueVoucher} | missingPmtRec=${recon.counts.paymentsMissingReceiptVoucher} | missingPayout=${recon.counts.assignmentsMissingAccrualVoucher} | dupRefs=${recon.counts.duplicateReferenceKeys}`
+    );
+  }
   console.log(`\nAnomalies Found (${anomalies.length}):`);
   if (anomalies.length === 0) {
     console.log('  None');

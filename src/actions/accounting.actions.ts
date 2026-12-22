@@ -698,4 +698,18 @@ export async function getBalanceSheetAction(params?: { asOfDate?: string | null 
   }
 }
 
+/**
+ * Runs a read-only Double-Entry Reconciliation check across vouchers, invoices, payments, and crew payouts.
+ */
+export async function getReconciliationSummaryAction() {
+  try {
+    const { tenantId } = await validateSession();
+    const data = await AccountingService.getReconciliationSummary(tenantId);
+    return { success: true, data };
+  } catch (error: any) {
+    console.error('[GET_RECONCILIATION_SUMMARY_ERROR]', error);
+    return { success: false, error: error.message || 'Failed to run double-entry reconciliation check' };
+  }
+}
+
 

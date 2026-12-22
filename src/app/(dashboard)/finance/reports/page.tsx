@@ -5,6 +5,7 @@ import {
   getTrialBalanceAction,
   getProfitAndLossAction,
   getBalanceSheetAction,
+  getReconciliationSummaryAction,
 } from '@/actions/accounting.actions';
 import { ReportsClient } from './reports-client';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -51,21 +52,24 @@ function ReportsSkeleton() {
 }
 
 async function ReportsDataLoader() {
-  const [tbRes, plRes, bsRes] = await Promise.all([
+  const [tbRes, plRes, bsRes, reconRes] = await Promise.all([
     getTrialBalanceAction(),
     getProfitAndLossAction(),
     getBalanceSheetAction(),
+    getReconciliationSummaryAction(),
   ]);
 
   const initialTrialBalance = tbRes.success && tbRes.data ? tbRes.data : null;
   const initialProfitAndLoss = plRes.success && plRes.data ? plRes.data : null;
   const initialBalanceSheet = bsRes.success && bsRes.data ? bsRes.data : null;
+  const initialReconciliation = reconRes.success && reconRes.data ? reconRes.data : null;
 
   return (
     <ReportsClient
       initialTrialBalance={initialTrialBalance}
       initialProfitAndLoss={initialProfitAndLoss}
       initialBalanceSheet={initialBalanceSheet}
+      initialReconciliation={initialReconciliation}
     />
   );
 }

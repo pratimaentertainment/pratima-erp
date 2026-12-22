@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { Prisma, PaymentMethod, InvoiceStatus } from '@prisma/client';
 import { NumberSeriesService } from '@/services/number-series.service';
 import { PaymentService } from '@/services/finance/payment.service';
+import { AccountingSyncService } from '@/services/accounting-sync.service';
 import { serializePrisma } from '@/lib/serialize';
 
 export interface RecordBookingPaymentInput {
@@ -206,6 +207,14 @@ export async function recordBookingPaymentAction(input: RecordBookingPaymentInpu
         await tx.eventBooking.update({
           where: { id: booking.id },
           data: { invoiceId: createdInvoice.id },
+        });
+
+        // Post REVENUE Accrual Voucher before settling AR via PaymentService
+        await AccountingSyncService.syncInvoiceRevenueToAccounts({
+          invoiceId: createdInvoice.id,
+          tenantId,
+          userId: user.id,
+          tx,
         });
 
         targetInvoiceId = createdInvoice.id;

@@ -9,6 +9,7 @@ import {
   resolveStaffAccrualPlan,
   toPaise,
 } from '@/lib/finance/pricing-calculator';
+import { buildInvoiceRevenueJournalPlan } from '@/lib/finance/double-entry';
 import {
   VoucherType,
   EntryType,
@@ -49,6 +50,21 @@ export interface SyncPaymentReceiptParams {
   clientName?: string | null;
   invoiceNumber?: string | null;
   bookingTitle?: string | null;
+  userId?: string;
+  tx?: Prisma.TransactionClient;
+}
+
+export interface SyncInvoiceRevenueParams {
+  invoiceId: string;
+  tenantId?: string;
+  userId?: string;
+  tx?: Prisma.TransactionClient;
+}
+
+export interface ReverseInvoiceRevenueParams {
+  invoiceId: string;
+  reason?: string;
+  tenantId?: string;
   userId?: string;
   tx?: Prisma.TransactionClient;
 }
@@ -838,5 +854,236 @@ export class AccountingSyncService {
     }
 
     return results;
+  }
+
+  /**
+   * Posts an idempotent double-entry JOURNAL voucher recognizing Invoice REVENUE + Output GST
+   * against Accounts Receivable (1100), using authoritative integer-paise invoice totals.
+   * Reference key: "INV-{invoiceId}" (matches historical InvoiceService vouchers).
+   */
+  static async syncInvoiceRevenueToAccounts(params: SyncInvoiceRevenueParams) {
+    const { tenantId, userId } = await this.resolveSession({
+      tenantId: params.tenantId,
+      userId: params.userId,
+    });
+
+    if (!params.invoiceId) {
+      throw new Error('Invoice ID is required for revenue voucher synchronization.');
+    }
+
+    const client = params.tx || prisma;
+    const referenceId = `INV-${params.invoiceId}`;
+
+    // 1. Idempotency Check: return existing active voucher cleanly
+    const existingVoucher = await client.financialVoucher.findFirst({
+      where: {
+        tenantId,
+        referenceId,
+        isVoided: false,
+        deletedAt: null,
+      },
+      include: {
+        entries: { include: { account: true } },
+      },
+    });
+
+    if (existingVoucher) {
+      return serializePrisma({
+        success: true,
+        message: `Revenue voucher ${existingVoucher.voucherNumber} already posted.`,
+        voucher: existingVoucher,
+        alreadySynced: true,
+        skipped: false,
+      });
+    }
+
+    // 2. Fetch authoritative invoice header
+    const invoice = await client.invoice.findFirst({
+      where: { id: params.invoiceId, tenantId, deletedAt: null },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        status: true,
+        issueDate: true,
+        grandTotal: true,
+        taxAmount: true,
+        cgstAmount: true,
+        sgstAmount: true,
+        igstAmount: true,
+        customerTradeName: true,
+        customer: {
+          select: { firstName: true, lastName: true, companyName: true },
+        },
+        tenant: {
+          select: { isGstRegistered: true },
+        },
+      },
+    });
+
+    if (!invoice) {
+      throw new Error('Invoice not found or unauthorized for accounting synchronization.');
+    }
+
+    const partyName =
+      invoice.customerTradeName ||
+      invoice.customer?.companyName ||
+      [invoice.customer?.firstName, invoice.customer?.lastName].filter(Boolean).join(' ').trim() ||
+      'Client';
+
+    const plan = buildInvoiceRevenueJournalPlan({
+      id: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      status: invoice.status,
+      grandTotal: invoice.grandTotal.toString(),
+      taxAmount: invoice.taxAmount?.toString() ?? '0',
+      cgstAmount: invoice.cgstAmount?.toString() ?? '0',
+      sgstAmount: invoice.sgstAmount?.toString() ?? '0',
+      igstAmount: invoice.igstAmount?.toString() ?? '0',
+      customerTradeName: partyName,
+    });
+
+    if (plan.action === 'SKIP') {
+      return serializePrisma({
+        success: true,
+        message: plan.reason,
+        voucher: null,
+        alreadySynced: false,
+        skipped: true,
+      });
+    }
+
+    // 3. Resolve Accounts Receivable, Photography Revenue, and GST Liability ledgers
+    const resolvedEntries: Array<{ accountId: string; type: EntryType; amount: number }> = [];
+    for (const leg of plan.legs) {
+      const account = await this.getOrCreateTargetAccount(
+        tenantId,
+        { code: leg.accountCode, preferredNameKeyword: leg.preferredNameKeyword },
+        leg.accountType === 'ASSET'
+          ? AccountType.ASSET
+          : leg.accountType === 'REVENUE'
+            ? AccountType.REVENUE
+            : AccountType.LIABILITY,
+        client
+      );
+      resolvedEntries.push({
+        accountId: account.id,
+        type: leg.entryType,
+        amount: leg.amount,
+      });
+    }
+
+    const docLabel = invoice.tenant?.isGstRegistered ? 'Tax Invoice' : 'Bill of Supply';
+    const voucher = await AccountingService.createVoucher({
+      tenantId,
+      userId,
+      type: VoucherType.JOURNAL,
+      date: invoice.issueDate || new Date(),
+      referenceId: plan.referenceId,
+      narration: `Sales Accrual for ${docLabel} #${invoice.invoiceNumber} issued to ${partyName}.`,
+      entries: resolvedEntries,
+      tx: params.tx,
+    });
+
+    return serializePrisma({
+      success: true,
+      message: `Revenue accrual voucher ${voucher.voucherNumber} posted for Invoice #${invoice.invoiceNumber}.`,
+      voucher,
+      alreadySynced: false,
+      skipped: false,
+    });
+  }
+
+  /**
+   * Idempotently reverses an active Invoice REVENUE voucher when an invoice is cancelled/voided directly.
+   * Preserves audit trail immutability via offsetting Journal entries.
+   */
+  static async reverseInvoiceRevenueVoucher(params: ReverseInvoiceRevenueParams) {
+    const { tenantId, userId } = await this.resolveSession({
+      tenantId: params.tenantId,
+      userId: params.userId,
+    });
+
+    if (!params.invoiceId) {
+      throw new Error('Invoice ID is required to reverse a revenue voucher.');
+    }
+
+    const client = params.tx || prisma;
+    const referenceId = `INV-${params.invoiceId}`;
+
+    const originalVoucher = await client.financialVoucher.findFirst({
+      where: { tenantId, referenceId, deletedAt: null },
+      include: { entries: true },
+    });
+
+    if (!originalVoucher || !originalVoucher.entries || originalVoucher.entries.length === 0) {
+      return serializePrisma({
+        success: true,
+        skipped: true,
+        alreadyReversed: false,
+        reversalVoucher: null,
+      });
+    }
+
+    if (originalVoucher.isVoided) {
+      return serializePrisma({
+        success: true,
+        skipped: false,
+        alreadyReversed: true,
+        reversalVoucher: null,
+      });
+    }
+
+    const reversalRef = `REV-${originalVoucher.voucherNumber}`;
+    const existingReversal = await client.financialVoucher.findFirst({
+      where: { tenantId, referenceId: reversalRef, deletedAt: null },
+    });
+
+    if (existingReversal) {
+      return serializePrisma({
+        success: true,
+        skipped: false,
+        alreadyReversed: true,
+        reversalVoucher: existingReversal,
+      });
+    }
+
+    const reasonText = (params.reason || 'Invoice cancelled / voided').trim();
+    const reversalVoucher = await AccountingService.createVoucher({
+      tenantId,
+      userId,
+      type: VoucherType.JOURNAL,
+      date: new Date(),
+      referenceId: reversalRef,
+      narration: `Reversal of ${originalVoucher.voucherNumber} (${referenceId}). Reason: ${reasonText}`,
+      entries: originalVoucher.entries.map((entry) => ({
+        accountId: entry.accountId,
+        type: entry.type === EntryType.DEBIT ? EntryType.CREDIT : EntryType.DEBIT,
+        amount: Number(entry.amount),
+      })),
+      tx: params.tx,
+    });
+
+    await client.financialVoucher.update({
+      where: { id: originalVoucher.id },
+      data: {
+        isVoided: true,
+        voidedAt: new Date(),
+        voidedById: userId !== 'system' ? userId : null,
+        voidReason: reasonText,
+        reversalVoucherId: reversalVoucher.id,
+      },
+    });
+
+    await client.financialVoucher.update({
+      where: { id: reversalVoucher.id },
+      data: { reversalVoucherId: originalVoucher.id },
+    });
+
+    return serializePrisma({
+      success: true,
+      skipped: false,
+      alreadyReversed: false,
+      reversalVoucher,
+    });
   }
 }

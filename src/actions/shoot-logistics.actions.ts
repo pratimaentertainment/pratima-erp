@@ -31,6 +31,10 @@ import {
   type UpdateSubEventVenueScheduleInput,
 } from '@/lib/utils/sub-event-schedule';
 import { freelancerBankDetailsSchema } from '@/lib/validations/payment-details.schema';
+import {
+  canAccessSensitiveBankDetails,
+  sanitizeFreelancerBankFields,
+} from '@/lib/finance/bank-rbac';
 
 const FREELANCER_ADMIN_ROLES = new Set([
   'SUPER_ADMIN',
@@ -157,7 +161,19 @@ const generateAndDispatchCallSheetSchema = z.object({
  */
 export async function getShootLogisticsDetailsAction(bookingId: string) {
   try {
-    const { tenantId } = await validateSession();
+    const { tenantId, userId, sessionRole } = await validateSession();
+    const canViewBankDetails = canAccessSensitiveBankDetails({ roleNames: [sessionRole] }) ||
+      (await prisma.userRole
+        .findMany({
+          where: { userId, user: { tenantId, deletedAt: null } },
+          include: { role: { select: { name: true, isSystem: true } } },
+        })
+        .then((roles) =>
+          canAccessSensitiveBankDetails({
+            roleNames: [sessionRole, ...roles.map((r) => r.role.name)],
+            isSystemRole: roles.some((r) => r.role.isSystem === true),
+          })
+        ));
     const cleanBookingId = bookingIdSchema.parse(bookingId);
 
     const booking = await prisma.eventBooking.findFirst({
@@ -368,13 +384,32 @@ export async function getShootLogisticsDetailsAction(bookingId: string) {
       }),
     ]);
 
+    const sanitizedFreelancers = (freelancers || []).map((fl) =>
+      sanitizeFreelancerBankFields(fl, canViewBankDetails)
+    );
+    const sanitizedBooking = booking
+      ? {
+          ...booking,
+          subEvents: (booking.subEvents || []).map((se: any) => ({
+            ...se,
+            staffAssignments: (se.staffAssignments || []).map((asg: any) => ({
+              ...asg,
+              freelancer: asg.freelancer
+                ? sanitizeFreelancerBankFields(asg.freelancer, canViewBankDetails)
+                : null,
+            })),
+          })),
+        }
+      : booking;
+
     return {
       success: true,
       data: serializePrisma({
-        booking,
+        booking: sanitizedBooking,
         availableEquipment,
         teamMembers,
-        freelancers,
+        freelancers: sanitizedFreelancers,
+        canViewBankDetails,
       }),
     };
   } catch (error: any) {
@@ -883,6 +918,31 @@ export async function updateProjectFreelancerAction(data: z.input<typeof updateP
       }
     }
 
+    const canEditBankFields =
+      canAccessSensitiveBankDetails({ roleNames: [sessionRole] }) ||
+      (await prisma.userRole
+        .findMany({
+          where: { userId, user: { tenantId, deletedAt: null } },
+          include: { role: { select: { name: true, isSystem: true } } },
+        })
+        .then((roles) =>
+          canAccessSensitiveBankDetails({
+            roleNames: [sessionRole, ...roles.map((r) => r.role.name)],
+            isSystemRole: roles.some((r) => r.role.isSystem === true),
+          })
+        ));
+
+    const bankUpdateData = canEditBankFields
+      ? {
+          panNumber: validated.panNumber?.trim().toUpperCase() || null,
+          bankAccountNumber: validated.bankAccountNumber ?? null,
+          bankIfsc: validated.bankIfsc ?? null,
+          bankName: validated.bankName ?? null,
+          accountHolderName: validated.accountHolderName ?? null,
+          upiId: validated.upiId ?? null,
+        }
+      : {};
+
     const updated = await prisma.freelancer.update({
       where: { id: existing.id },
       data: {
@@ -891,12 +951,7 @@ export async function updateProjectFreelancerAction(data: z.input<typeof updateP
         whatsapp: validated.whatsapp?.trim() || validated.phone.trim(),
         specialty: validated.specialty.trim(),
         defaultDayRate: dayRate,
-        panNumber: validated.panNumber?.trim().toUpperCase() || null,
-        bankAccountNumber: validated.bankAccountNumber ?? null,
-        bankIfsc: validated.bankIfsc ?? null,
-        bankName: validated.bankName ?? null,
-        accountHolderName: validated.accountHolderName ?? null,
-        upiId: validated.upiId ?? null,
+        ...bankUpdateData,
         notes: validated.notes?.trim() || null,
       },
     });

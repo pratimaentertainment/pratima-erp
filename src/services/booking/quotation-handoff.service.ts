@@ -24,6 +24,7 @@ import {
   calculateDocumentPricing,
   resolveQuotationCode,
 } from '@/lib/finance/pricing-calculator';
+import { AccountingSyncService } from '@/services/accounting-sync.service';
 
 export class QuotationHandoffError extends Error {
   public readonly code: string;
@@ -455,6 +456,16 @@ export class QuotationHandoffService {
             include: {
               items: true,
             },
+          });
+        }
+
+        // --- Step E.2: Post Idempotent Double-Entry REVENUE Accrual Voucher (DR AR / CR Revenue + GST) ---
+        if (invoice) {
+          await AccountingSyncService.syncInvoiceRevenueToAccounts({
+            invoiceId: invoice.id,
+            tenantId: resolvedTenantId,
+            userId: resolvedUserId || undefined,
+            tx,
           });
         }
 

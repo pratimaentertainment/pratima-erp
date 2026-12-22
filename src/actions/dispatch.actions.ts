@@ -11,6 +11,10 @@ import { RoleService } from '@/services/role.service';
 import { PostProductionService } from '@/services/post-production.service';
 import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
 import {
+  canAccessSensitiveBankDetails,
+  sanitizeFreelancerBankFields,
+} from '@/lib/finance/bank-rbac';
+import {
   EquipmentCategory,
   AssetStatus,
   GearAllocationStatus,
@@ -34,7 +38,30 @@ async function validateSession() {
     tenantId: user.tenantId as string,
     userId: user.id as string,
     branchId: (user.branchId || null) as string | null,
+    sessionRole: (user.role || null) as string | null,
   };
+}
+
+async function resolveCanViewBankDetails(
+  userId: string,
+  tenantId: string,
+  sessionRole: string | null
+): Promise<boolean> {
+  if (canAccessSensitiveBankDetails({ roleNames: [sessionRole] })) {
+    return true;
+  }
+  const [dbRoles, perms] = await Promise.all([
+    prisma.userRole.findMany({
+      where: { userId, user: { tenantId, deletedAt: null } },
+      include: { role: { select: { name: true, isSystem: true } } },
+    }),
+    RoleService.getEffectivePermissions(userId),
+  ]);
+  return canAccessSensitiveBankDetails({
+    roleNames: [sessionRole, ...dbRoles.map((r) => r.role.name)],
+    isSystemRole: dbRoles.some((r) => r.role.isSystem === true),
+    permissionModules: perms.map((p) => p.module),
+  });
 }
 
 const assignCrewSchema = z.object({
@@ -1095,7 +1122,8 @@ export const removeGearFromSubEventAction = removeGearFromSubEvent;
  */
 export async function getBookingCommandCenterData(bookingId: string) {
   try {
-    const { tenantId } = await validateSession();
+    const { tenantId, userId, sessionRole } = await validateSession();
+    const canViewBankDetails = await resolveCanViewBankDetails(userId, tenantId, sessionRole);
 
     const [booking, availableCrew, availableFreelancers, availableGear, availableVehicles, activeStorageIntegration] = await Promise.all([
       prisma.eventBooking.findFirst({
@@ -1419,15 +1447,28 @@ export async function getBookingCommandCenterData(bookingId: string) {
       vouchers: projectVouchers,
     };
 
-    // Strip Customer.portalPin hash before returning to client components
+    // Strip Customer.portalPin hash and gate raw Freelancer Bank/UPI/PAN by RBAC before returning to client
     const { portalPin: rawPortalPinHash, ...safeCustomer } = booking.customer || {};
+    const sanitizedSubEvents = (booking.subEvents || []).map((se: any) => ({
+      ...se,
+      staffAssignments: (se.staffAssignments || []).map((asg: any) => ({
+        ...asg,
+        freelancer: asg.freelancer
+          ? sanitizeFreelancerBankFields(asg.freelancer, canViewBankDetails)
+          : null,
+      })),
+    }));
     const safeBooking = {
       ...booking,
+      subEvents: sanitizedSubEvents,
       customer: {
         ...safeCustomer,
         hasPortalPin: Boolean(rawPortalPinHash && rawPortalPinHash.trim() !== ''),
       },
     };
+    const safeAvailableFreelancers = (availableFreelancers || []).map((fl) =>
+      sanitizeFreelancerBankFields(fl, canViewBankDetails)
+    );
 
     // Merge & deduplicate workflow tasks linked via jobId or eventBookingId
     const taskMap = new Map<string, any>();
@@ -1449,7 +1490,8 @@ export async function getBookingCommandCenterData(bookingId: string) {
         booking: safeBooking,
         availableCrew,
         availableEditors: availableCrew,
-        availableFreelancers,
+        availableFreelancers: safeAvailableFreelancers,
+        canViewBankDetails,
         availableGear,
         availableVehicles,
         financialSummary,

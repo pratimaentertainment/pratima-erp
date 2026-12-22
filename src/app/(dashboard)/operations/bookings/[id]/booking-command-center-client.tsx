@@ -140,6 +140,9 @@ export interface AvailableFreelancerItem {
   bankName?: string | null;
   accountHolderName?: string | null;
   upiId?: string | null;
+  canViewBankDetails?: boolean;
+  hasBankDetails?: boolean;
+  maskedBankSummary?: string | null;
 }
 
 export interface AvailableEquipmentItem {
@@ -171,6 +174,7 @@ export interface BookingCommandCenterClientProps {
     availableCrew: AvailableCrewMember[];
     availableEditors?: AvailableCrewMember[];
     availableFreelancers?: AvailableFreelancerItem[];
+    canViewBankDetails?: boolean;
     availableGear: AvailableEquipmentItem[];
     availableVehicles?: AvailableVehicleItem[];
     payments?: any[];
@@ -588,10 +592,15 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     setNewFreeIfsc(fl.bankIfsc || '');
     setNewFreeUpi(fl.upiId || '');
     setShowFreelancerBankFields(
-      Boolean(fl.bankAccountNumber || fl.upiId || fl.bankName || fl.bankIfsc || fl.accountHolderName || fl.panNumber)
+      Boolean(
+        initialData.canViewBankDetails !== false &&
+          (fl.bankAccountNumber || fl.upiId || fl.bankName || fl.bankIfsc || fl.accountHolderName || fl.panNumber)
+      )
     );
     setShowAddFreelancerModal(true);
   };
+
+  const canManageFreelancerBank = initialData.canViewBankDetails !== false;
 
   const handleCreateProjectFreelancer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -602,18 +611,24 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
     setIsCreatingFreelancer(true);
     try {
+      const bankPayload = canManageFreelancerBank
+        ? {
+            panNumber: newFreePan.trim() ? newFreePan.trim().toUpperCase() : null,
+            accountHolderName: newFreeAccHolder.trim() || null,
+            bankName: newFreeBankName.trim() || null,
+            bankAccountNumber: newFreeAccNum.trim() || null,
+            bankIfsc: newFreeIfsc.trim() ? newFreeIfsc.trim().toUpperCase() : null,
+            upiId: newFreeUpi.trim() || null,
+          }
+        : {};
+
       const payload = {
         name: newFreeName.trim(),
         phone: newFreePhone.trim(),
         whatsapp: newFreeWhatsapp.trim() || newFreePhone.trim(),
         specialty: newFreeSpecialty.trim(),
         defaultDayRate: newFreeDayRate ? Number(newFreeDayRate) : null,
-        panNumber: newFreePan.trim() ? newFreePan.trim().toUpperCase() : null,
-        accountHolderName: newFreeAccHolder.trim() || null,
-        bankName: newFreeBankName.trim() || null,
-        bankAccountNumber: newFreeAccNum.trim() || null,
-        bankIfsc: newFreeIfsc.trim() ? newFreeIfsc.trim().toUpperCase() : null,
-        upiId: newFreeUpi.trim() || null,
+        ...bankPayload,
       };
 
       const res = editingFreelancerId
@@ -3979,89 +3994,98 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               </div>
             </div>
 
-            {/* Optional Collapsible Payout Bank / UPI Details */}
-            <div className="rounded-lg border bg-muted/20 p-2.5 space-y-2.5">
-              <button
-                type="button"
-                onClick={() => setShowFreelancerBankFields((prev) => !prev)}
-                className="w-full flex items-center justify-between text-xs font-semibold text-foreground"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Landmark className="w-3.5 h-3.5 text-primary" />
-                  Bank / UPI Details (Optional — for Payouts)
-                </span>
-                <span className="text-[11px] text-primary font-medium">
-                  {showFreelancerBankFields ? 'Hide' : 'Add / Edit'}
-                </span>
-              </button>
+            {/* Optional Collapsible Payout Bank / UPI Details (Restricted to Owner/Admin/Finance) */}
+            {canManageFreelancerBank ? (
+              <div className="rounded-lg border bg-muted/20 p-2.5 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowFreelancerBankFields((prev) => !prev)}
+                  className="w-full flex items-center justify-between text-xs font-semibold text-foreground"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Landmark className="w-3.5 h-3.5 text-primary" />
+                    Bank / UPI Details (Optional — for Payouts)
+                  </span>
+                  <span className="text-[11px] text-primary font-medium">
+                    {showFreelancerBankFields ? 'Hide' : 'Add / Edit'}
+                  </span>
+                </button>
 
-              {showFreelancerBankFields && (
-                <div className="space-y-2.5 pt-1 border-t border-border/60">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-medium">UPI ID</Label>
-                      <Input
-                        value={newFreeUpi}
-                        onChange={(e) => setNewFreeUpi(e.target.value)}
-                        placeholder="e.g. vikram@okaxis"
-                        className="h-8 text-xs font-mono"
-                      />
+                {showFreelancerBankFields && (
+                  <div className="space-y-2.5 pt-1 border-t border-border/60">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <Label className="text-[11px] font-medium">UPI ID</Label>
+                        <Input
+                          value={newFreeUpi}
+                          onChange={(e) => setNewFreeUpi(e.target.value)}
+                          placeholder="e.g. vikram@okaxis"
+                          className="h-8 text-xs font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] font-medium">PAN Number (TDS)</Label>
+                        <Input
+                          value={newFreePan}
+                          onChange={(e) => setNewFreePan(e.target.value.toUpperCase())}
+                          placeholder="e.g. ABCDE1234F"
+                          maxLength={10}
+                          className="h-8 text-xs font-mono uppercase"
+                        />
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-medium">PAN Number (TDS)</Label>
-                      <Input
-                        value={newFreePan}
-                        onChange={(e) => setNewFreePan(e.target.value.toUpperCase())}
-                        placeholder="e.g. ABCDE1234F"
-                        maxLength={10}
-                        className="h-8 text-xs font-mono uppercase"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <Label className="text-[11px] font-medium">Account Holder Name</Label>
+                        <Input
+                          value={newFreeAccHolder}
+                          onChange={(e) => setNewFreeAccHolder(e.target.value)}
+                          placeholder="Name as per bank"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] font-medium">Bank Name</Label>
+                        <Input
+                          value={newFreeBankName}
+                          onChange={(e) => setNewFreeBankName(e.target.value)}
+                          placeholder="e.g. HDFC Bank"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <Label className="text-[11px] font-medium">Bank Account Number</Label>
+                        <Input
+                          value={newFreeAccNum}
+                          onChange={(e) => setNewFreeAccNum(e.target.value)}
+                          placeholder="9-18 digit account no."
+                          className="h-8 text-xs font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] font-medium">IFSC Code</Label>
+                        <Input
+                          value={newFreeIfsc}
+                          onChange={(e) => setNewFreeIfsc(e.target.value.toUpperCase())}
+                          placeholder="e.g. HDFC0001234"
+                          maxLength={11}
+                          className="h-8 text-xs font-mono uppercase"
+                        />
+                      </div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-medium">Account Holder Name</Label>
-                      <Input
-                        value={newFreeAccHolder}
-                        onChange={(e) => setNewFreeAccHolder(e.target.value)}
-                        placeholder="Name as per bank"
-                        className="h-8 text-xs"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-medium">Bank Name</Label>
-                      <Input
-                        value={newFreeBankName}
-                        onChange={(e) => setNewFreeBankName(e.target.value)}
-                        placeholder="e.g. HDFC Bank"
-                        className="h-8 text-xs"
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-medium">Bank Account Number</Label>
-                      <Input
-                        value={newFreeAccNum}
-                        onChange={(e) => setNewFreeAccNum(e.target.value)}
-                        placeholder="9-18 digit account no."
-                        className="h-8 text-xs font-mono"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-medium">IFSC Code</Label>
-                      <Input
-                        value={newFreeIfsc}
-                        onChange={(e) => setNewFreeIfsc(e.target.value.toUpperCase())}
-                        placeholder="e.g. HDFC0001234"
-                        maxLength={11}
-                        className="h-8 text-xs font-mono uppercase"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground flex items-center gap-2">
+                <Landmark className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
+                <span>
+                  Bank / UPI details are hidden and restricted to Studio Owner, Admin, and Finance roles.
+                </span>
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button

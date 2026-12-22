@@ -14,6 +14,7 @@ import { NumberSeriesService } from '@/services/number-series.service';
 import { AccountingService } from '@/services/accounting.service';
 import { AccountingSyncService } from '@/services/accounting-sync.service';
 import { serializePrisma } from '@/lib/serialize';
+import { calculateDocumentPricing } from '@/lib/finance/pricing-calculator';
 
 export class InvoiceService {
   private static async validateSession() {
@@ -126,82 +127,142 @@ export class InvoiceService {
       // 3. Line Items & GST Calculation (SAC 998382 for photography)
       const latestRev = quotation.quotationRevisions[0];
       const items = latestRev?.items || [];
+      const isLumpSum = (latestRev?.pricingMode || quotation.pricingMode) === 'LUMP_SUM';
 
-      const subtotal = latestRev?.subtotal ?? quotation.totalAmount;
-      const discountAmount = latestRev?.discountAmount ?? new Prisma.Decimal(0);
-
+      let subtotal = latestRev?.subtotal ?? quotation.totalAmount;
+      let discountAmount = latestRev?.discountAmount ?? new Prisma.Decimal(0);
       let totalCgst = new Prisma.Decimal(0);
       let totalSgst = new Prisma.Decimal(0);
       let totalIgst = new Prisma.Decimal(0);
+      let invoiceTaxAmount = new Prisma.Decimal(0);
+      let grandTotal = subtotal.minus(discountAmount);
+      let preparedItems: Array<Record<string, any>> = [];
 
-      const preparedItems = items.map((item) => {
-        const sacCode = '998382';
-        const itemQty = item.quantity || 1;
-        const unitPriceDec = item.unitPrice;
-        const discDec = item.calculatedDiscountAmount ?? new Prisma.Decimal(0);
-        const baseLineTotal = unitPriceDec.mul(itemQty).minus(discDec);
+      if (isLumpSum) {
+        const lumpBase =
+          latestRev?.lumpSumAmount != null
+            ? Number(latestRev.lumpSumAmount)
+            : Number(latestRev?.grandTotal ?? quotation.totalAmount ?? 0);
+        const existingTaxNum = Number(latestRev?.taxAmount ?? 0);
+        const existingDiscNum = Number(latestRev?.discountAmount ?? 0);
+        const effectiveTaxRate = isGstRegistered
+          ? lumpBase > 0 && existingTaxNum > 0
+            ? Number(((existingTaxNum * 100) / Math.max(1, lumpBase - existingDiscNum)).toFixed(2))
+            : 18.0
+          : 0;
 
-        let gstRate = new Prisma.Decimal(0);
-        let cgstRate = new Prisma.Decimal(0);
-        let cgstAmount = new Prisma.Decimal(0);
-        let sgstRate = new Prisma.Decimal(0);
-        let sgstAmount = new Prisma.Decimal(0);
-        let igstRate = new Prisma.Decimal(0);
-        let igstAmount = new Prisma.Decimal(0);
-        let lineTax = new Prisma.Decimal(0);
+        const computed = calculateDocumentPricing({
+          mode: 'LUMP_SUM',
+          items: items.map((it) => ({
+            quantity: it.quantity || 1,
+            unitPrice: 0,
+            isBillable: it.lineItemType !== 'INFORMATION',
+          })),
+          lumpSumAmount: lumpBase,
+          discountType: latestRev?.discountType || 'NONE',
+          discountValue: latestRev?.discountValue ? Number(latestRev.discountValue) : 0,
+          taxRate: effectiveTaxRate,
+          isInterState,
+          roundToNearestInt: true,
+        });
 
-        if (isGstRegistered) {
-          const standardGst = 18.0;
-          gstRate = new Prisma.Decimal(standardGst);
+        subtotal = new Prisma.Decimal(computed.subtotal);
+        discountAmount = new Prisma.Decimal(computed.discountAmount);
+        totalCgst = new Prisma.Decimal(computed.cgstAmount);
+        totalSgst = new Prisma.Decimal(computed.sgstAmount);
+        totalIgst = new Prisma.Decimal(computed.igstAmount);
+        invoiceTaxAmount = new Prisma.Decimal(computed.taxAmount);
+        grandTotal = new Prisma.Decimal(computed.grandTotal);
 
-          if (isInterState) {
-            igstRate = gstRate;
-            igstAmount = item.calculatedTaxAmount && !item.calculatedTaxAmount.isZero()
-              ? item.calculatedTaxAmount
-              : baseLineTotal.mul(0.18).toDecimalPlaces(2);
-            lineTax = igstAmount;
-            totalIgst = totalIgst.plus(igstAmount);
-          } else {
-            cgstRate = new Prisma.Decimal(standardGst / 2);
-            sgstRate = new Prisma.Decimal(standardGst / 2);
-            const halfTax = item.calculatedTaxAmount && !item.calculatedTaxAmount.isZero()
-              ? item.calculatedTaxAmount.div(2).toDecimalPlaces(2)
-              : baseLineTotal.mul(0.09).toDecimalPlaces(2);
-            cgstAmount = halfTax;
-            sgstAmount = halfTax;
-            lineTax = cgstAmount.plus(sgstAmount);
-            totalCgst = totalCgst.plus(cgstAmount);
-            totalSgst = totalSgst.plus(sgstAmount);
-          }
-        }
-
-        const lineTotal = baseLineTotal.plus(lineTax);
-
-        return {
+        preparedItems = items.map((item) => ({
           tenantId,
           itemType: item.lineItemType,
           name: item.itemName,
           description: item.description,
-          sacCode,
-          quantity: itemQty,
-          unitPrice: unitPriceDec,
-          gstRate,
-          cgstRate,
-          cgstAmount,
-          sgstRate,
-          sgstAmount,
-          igstRate,
-          igstAmount,
-          taxAmount: lineTax,
-          discountAmount: discDec,
-          totalPrice: lineTotal,
-        };
-      });
+          sacCode: '998382',
+          quantity: item.quantity || 1,
+          unitPrice: new Prisma.Decimal(0),
+          gstRate: new Prisma.Decimal(0),
+          cgstRate: new Prisma.Decimal(0),
+          cgstAmount: new Prisma.Decimal(0),
+          sgstRate: new Prisma.Decimal(0),
+          sgstAmount: new Prisma.Decimal(0),
+          igstRate: new Prisma.Decimal(0),
+          igstAmount: new Prisma.Decimal(0),
+          taxAmount: new Prisma.Decimal(0),
+          discountAmount: new Prisma.Decimal(0),
+          totalPrice: new Prisma.Decimal(0),
+        }));
+      } else {
+        preparedItems = items.map((item) => {
+          const sacCode = '998382';
+          const itemQty = item.quantity || 1;
+          const unitPriceDec = item.unitPrice;
+          const discDec = item.calculatedDiscountAmount ?? new Prisma.Decimal(0);
+          const baseLineTotal = unitPriceDec.mul(itemQty).minus(discDec);
 
-      const invoiceTaxAmount = isGstRegistered
-        ? totalCgst.plus(totalSgst).plus(totalIgst)
-        : new Prisma.Decimal(0);
-      const grandTotal = subtotal.minus(discountAmount).plus(invoiceTaxAmount);
+          let gstRate = new Prisma.Decimal(0);
+          let cgstRate = new Prisma.Decimal(0);
+          let cgstAmount = new Prisma.Decimal(0);
+          let sgstRate = new Prisma.Decimal(0);
+          let sgstAmount = new Prisma.Decimal(0);
+          let igstRate = new Prisma.Decimal(0);
+          let igstAmount = new Prisma.Decimal(0);
+          let lineTax = new Prisma.Decimal(0);
+
+          if (isGstRegistered) {
+            const standardGst = 18.0;
+            gstRate = new Prisma.Decimal(standardGst);
+
+            if (isInterState) {
+              igstRate = gstRate;
+              igstAmount = item.calculatedTaxAmount && !item.calculatedTaxAmount.isZero()
+                ? item.calculatedTaxAmount
+                : baseLineTotal.mul(0.18).toDecimalPlaces(2);
+              lineTax = igstAmount;
+              totalIgst = totalIgst.plus(igstAmount);
+            } else {
+              cgstRate = new Prisma.Decimal(standardGst / 2);
+              sgstRate = new Prisma.Decimal(standardGst / 2);
+              const halfTax = item.calculatedTaxAmount && !item.calculatedTaxAmount.isZero()
+                ? item.calculatedTaxAmount.div(2).toDecimalPlaces(2)
+                : baseLineTotal.mul(0.09).toDecimalPlaces(2);
+              cgstAmount = halfTax;
+              sgstAmount = halfTax;
+              lineTax = cgstAmount.plus(sgstAmount);
+              totalCgst = totalCgst.plus(cgstAmount);
+              totalSgst = totalSgst.plus(sgstAmount);
+            }
+          }
+
+          const lineTotal = baseLineTotal.plus(lineTax);
+
+          return {
+            tenantId,
+            itemType: item.lineItemType,
+            name: item.itemName,
+            description: item.description,
+            sacCode,
+            quantity: itemQty,
+            unitPrice: unitPriceDec,
+            gstRate,
+            cgstRate,
+            cgstAmount,
+            sgstRate,
+            sgstAmount,
+            igstRate,
+            igstAmount,
+            taxAmount: lineTax,
+            discountAmount: discDec,
+            totalPrice: lineTotal,
+          };
+        });
+
+        invoiceTaxAmount = isGstRegistered
+          ? totalCgst.plus(totalSgst).plus(totalIgst)
+          : new Prisma.Decimal(0);
+        grandTotal = subtotal.minus(discountAmount).plus(invoiceTaxAmount);
+      }
 
       // 4. Generate sequential Invoice Number
       const invoiceNumber = await NumberSeriesService.getNextNumber(tx, tenantId, 'INVOICE');
@@ -240,7 +301,7 @@ export class InvoiceService {
             : `Bill of Supply - Unregistered under GST. Auto-generated from quotation ${quotation.id.slice(0, 8)}`,
           createdById: userId,
           items: {
-            create: preparedItems,
+            create: preparedItems as Prisma.InvoiceItemUncheckedCreateWithoutInvoiceInput[],
           },
         },
         include: {
@@ -251,89 +312,11 @@ export class InvoiceService {
         },
       });
 
-      // 6. CRUCIAL DOUBLE-ENTRY MERCANTILE ACCRUAL VOUCHER
-      // DEBIT: Accounts Receivable (1100) [grandTotal]
-      // CREDIT: Photography Revenue (4010) [subtotal - discountAmount]
-      // CREDIT: Output CGST (2040) / Output SGST (2050) / Output IGST (2060)
-      const arAccount = await AccountingSyncService.getOrCreateTargetAccount(
-        tenantId,
-        { code: '1100', preferredNameKeyword: 'Accounts Receivable' },
-        AccountType.ASSET,
-        tx
-      );
-
-      const revAccount = await AccountingSyncService.getOrCreateTargetAccount(
-        tenantId,
-        { code: '4010', preferredNameKeyword: 'Photography Revenue' },
-        AccountType.REVENUE,
-        tx
-      );
-
-      const netBaseRevenue = subtotal.minus(discountAmount);
-
-      const accrualEntries: Array<{ accountId: string; type: EntryType; amount: number }> = [
-        {
-          accountId: arAccount.id,
-          type: EntryType.DEBIT,
-          amount: Number(grandTotal.toFixed(2)),
-        },
-        {
-          accountId: revAccount.id,
-          type: EntryType.CREDIT,
-          amount: Number(netBaseRevenue.toFixed(2)),
-        },
-      ];
-
-      if (totalCgst.greaterThan(0)) {
-        const cgstAccount = await AccountingSyncService.getOrCreateTargetAccount(
-          tenantId,
-          { code: '2040', preferredNameKeyword: 'Output CGST' },
-          AccountType.LIABILITY,
-          tx
-        );
-        accrualEntries.push({
-          accountId: cgstAccount.id,
-          type: EntryType.CREDIT,
-          amount: Number(totalCgst.toFixed(2)),
-        });
-      }
-
-      if (totalSgst.greaterThan(0)) {
-        const sgstAccount = await AccountingSyncService.getOrCreateTargetAccount(
-          tenantId,
-          { code: '2050', preferredNameKeyword: 'Output SGST' },
-          AccountType.LIABILITY,
-          tx
-        );
-        accrualEntries.push({
-          accountId: sgstAccount.id,
-          type: EntryType.CREDIT,
-          amount: Number(totalSgst.toFixed(2)),
-        });
-      }
-
-      if (totalIgst.greaterThan(0)) {
-        const igstAccount = await AccountingSyncService.getOrCreateTargetAccount(
-          tenantId,
-          { code: '2060', preferredNameKeyword: 'Output IGST' },
-          AccountType.LIABILITY,
-          tx
-        );
-        accrualEntries.push({
-          accountId: igstAccount.id,
-          type: EntryType.CREDIT,
-          amount: Number(totalIgst.toFixed(2)),
-        });
-      }
-
-      await AccountingService.createVoucher({
+      // 6. CRUCIAL DOUBLE-ENTRY MERCANTILE ACCRUAL VOUCHER (Idempotent, Integer-Paise Exact)
+      await AccountingSyncService.syncInvoiceRevenueToAccounts({
+        invoiceId: invoice.id,
         tenantId,
         userId,
-        type: VoucherType.JOURNAL,
-        date: issueDate,
-        referenceId: `INV-${invoice.id}`,
-        narration: `Sales Accrual for ${isGstRegistered ? 'Tax Invoice' : 'Bill of Supply'} #${invoiceNumber} issued to ${customerTradeName}.`,
-        entries: accrualEntries,
         tx,
       });
 
@@ -400,13 +383,21 @@ export class InvoiceService {
         reconciledAmount = Prisma.Decimal.min(totalAdvanceAvailable, grandTotal);
 
         if (reconciledAmount.greaterThan(0)) {
-          // Resolve Advance account (2030)
-          const advanceAccount = await AccountingSyncService.getOrCreateTargetAccount(
-            tenantId,
-            { code: '2030', preferredNameKeyword: 'Client Booking Advances' },
-            AccountType.LIABILITY,
-            tx
-          );
+          // Resolve AR (1100) and Advance account (2030)
+          const [arAccount, advanceAccount] = await Promise.all([
+            AccountingSyncService.getOrCreateTargetAccount(
+              tenantId,
+              { code: '1100', preferredNameKeyword: 'Accounts Receivable' },
+              AccountType.ASSET,
+              tx
+            ),
+            AccountingSyncService.getOrCreateTargetAccount(
+              tenantId,
+              { code: '2030', preferredNameKeyword: 'Client Booking Advances' },
+              AccountType.LIABILITY,
+              tx
+            ),
+          ]);
 
           // Post Reconciliation Journal: DEBIT Advance (2030), CREDIT AR (1100)
           await AccountingService.createVoucher({

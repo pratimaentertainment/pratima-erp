@@ -8,6 +8,7 @@ import { getActiveContext } from '@/lib/context';
 import { NumberSeriesService } from '@/services/number-series.service';
 import { FranchiseRoyaltyService } from '@/services/franchise-royalty.service';
 import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
+import { AccountingSyncService } from '@/services/accounting-sync.service';
 import { revalidatePath } from 'next/cache';
 import { serializePrisma } from '@/lib/serialize';
 import {
@@ -211,10 +212,18 @@ export async function createDirectBookingAction(data: DirectBookingFormValues) {
           },
         });
 
+        // Post Idempotent Double-Entry REVENUE Voucher (DR AR / CR Revenue)
+        await AccountingSyncService.syncInvoiceRevenueToAccounts({
+          invoiceId: invoice.id,
+          tenantId,
+          userId: user.id,
+          tx,
+        });
+
         // Record Payment if advance amount was collected
         if (advanceAmount.greaterThan(0)) {
           const receiptNumber = await NumberSeriesService.getNextNumber(tx, tenantId, 'PAYMENT');
-          await tx.payment.create({
+          const createdPayment = await tx.payment.create({
             data: {
               tenantId,
               branchId,
@@ -229,6 +238,24 @@ export async function createDirectBookingAction(data: DirectBookingFormValues) {
               notes: `Advance booking token payment received via ${validated.paymentMode}.`,
               createdById: user.id,
             },
+          });
+
+          await AccountingSyncService.syncPaymentReceiptToAccounts({
+            paymentId: createdPayment.id,
+            invoiceId: invoice.id,
+            tenantId,
+            amount: advanceAmount.toNumber(),
+            settleAmount: advanceAmount.toNumber(),
+            surplusAmount: 0,
+            paymentMethod: validated.paymentMode,
+            receiptNumber,
+            paymentDate: createdPayment.paymentDate,
+            isFirstPayment: true,
+            clientName: [customer.firstName, customer.lastName].filter(Boolean).join(' ').trim(),
+            invoiceNumber: invoice.invoiceNumber,
+            bookingTitle: validated.title,
+            userId: user.id,
+            tx,
           });
         }
 

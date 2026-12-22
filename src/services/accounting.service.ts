@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import { serializePrisma } from '@/lib/serialize';
+import { evaluateDoubleEntryReconciliation } from '@/lib/finance/reconciliation';
 import {
   VoucherType,
   EntryType,
@@ -655,6 +656,114 @@ export class AccountingService {
     return serializePrisma({
       ...voucher,
       totalAmount: voucherTotal,
+    });
+  }
+
+  /**
+   * Runs a strictly read-only integer-paise double-entry reconciliation check for the active tenant:
+   * verifies Trial Balance equality, balanced vouchers, duplicate references, and Invoice/Payment/Payout coverage.
+   */
+  static async getReconciliationSummary(tenantIdOverride?: string) {
+    const { tenantId } = await this.resolveSession({ tenantId: tenantIdOverride });
+
+    const [vouchers, invoices, payments, staffAssignments, eventAssignments] = await Promise.all([
+      prisma.financialVoucher.findMany({
+        where: { tenantId, deletedAt: null },
+        select: {
+          id: true,
+          voucherNumber: true,
+          type: true,
+          referenceId: true,
+          isVoided: true,
+          entries: {
+            select: { type: true, amount: true },
+          },
+        },
+      }),
+      prisma.invoice.findMany({
+        where: { tenantId, deletedAt: null },
+        select: {
+          id: true,
+          invoiceNumber: true,
+          status: true,
+          grandTotal: true,
+        },
+      }),
+      prisma.payment.findMany({
+        where: { tenantId, deletedAt: null },
+        select: {
+          id: true,
+          receiptNumber: true,
+          invoiceId: true,
+          status: true,
+          amount: true,
+          notes: true,
+        },
+      }),
+      prisma.staffAssignment.findMany({
+        where: { tenantId, deletedAt: null },
+        select: {
+          id: true,
+          payoutStatus: true,
+          payoutAmount: true,
+          voucherId: true,
+        },
+      }),
+      prisma.eventAssignment.findMany({
+        where: {
+          eventBooking: { tenantId, deletedAt: null },
+        },
+        select: {
+          id: true,
+          payoutStatus: true,
+          agreedPayment: true,
+          voucherId: true,
+        },
+      }),
+    ]);
+
+    return evaluateDoubleEntryReconciliation({
+      vouchers: vouchers.map((v) => ({
+        id: v.id,
+        voucherNumber: v.voucherNumber,
+        type: v.type,
+        referenceId: v.referenceId,
+        isVoided: v.isVoided,
+        entries: v.entries.map((e) => ({
+          type: e.type,
+          amount: e.amount.toString(),
+        })),
+      })),
+      invoices: invoices.map((i) => ({
+        id: i.id,
+        invoiceNumber: i.invoiceNumber,
+        status: i.status,
+        grandTotal: i.grandTotal.toString(),
+      })),
+      payments: payments.map((p) => ({
+        id: p.id,
+        receiptNumber: p.receiptNumber,
+        invoiceId: p.invoiceId,
+        status: p.status,
+        amount: p.amount.toString(),
+        notes: p.notes,
+      })),
+      assignments: [
+        ...staffAssignments.map((s) => ({
+          id: s.id,
+          kind: 'STAFF' as const,
+          payoutStatus: s.payoutStatus,
+          amount: s.payoutAmount != null ? s.payoutAmount.toString() : null,
+          voucherId: s.voucherId,
+        })),
+        ...eventAssignments.map((e) => ({
+          id: e.id,
+          kind: 'EVENT' as const,
+          payoutStatus: e.payoutStatus,
+          amount: e.agreedPayment != null ? e.agreedPayment.toString() : null,
+          voucherId: e.voucherId,
+        })),
+      ],
     });
   }
 }
