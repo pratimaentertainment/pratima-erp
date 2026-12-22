@@ -16,6 +16,10 @@ export const proxy = auth((req) => {
   const { nextUrl } = req;
   const pathname = nextUrl.pathname;
 
+  if (pathname === '/api/health') {
+    return NextResponse.next();
+  }
+
   // 1. IP-Based Rate Limiting (DDoS, Brute-Force & Flooding Protection)
   const clientIp = getClientIp(req.headers);
   const rateLimit = checkRateLimit(clientIp, pathname);
@@ -93,7 +97,9 @@ export const proxy = auth((req) => {
     pathname === '/roles' ||
     pathname.startsWith('/roles/') ||
     pathname === '/masters' ||
-    pathname.startsWith('/masters/');
+    pathname.startsWith('/masters/') ||
+    pathname === '/support' ||
+    pathname.startsWith('/support/');
 
   // 4. Unauthenticated requests on protected routes MUST strictly redirect to /login
   if (isProtectedPath && !isLoggedIn) {

@@ -7,8 +7,9 @@ import { UserMenu } from './UserMenu';
 import { Breadcrumbs } from './Breadcrumbs';
 import { BranchSwitcher, TenantDisplay } from './Switchers';
 import { CommandPalette } from './CommandPalette';
+import Link from 'next/link';
 import { StorefrontQrModal } from './storefront-qr-modal';
-import { Search } from 'lucide-react';
+import { Search, HelpCircle } from 'lucide-react';
 
 interface HeaderProps {
   context?: any;
@@ -47,6 +48,16 @@ export function Header({ context }: HeaderProps = {}) {
               <span className="text-[11px]">⌘</span>K
             </kbd>
           </button>
+
+          {/* Help & Support shortcut */}
+          <Link
+            href="/support"
+            title="Help & Support"
+            aria-label="Help & Support"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <HelpCircle className="h-4 w-4" />
+          </Link>
 
           {/* Theme Switch */}
           <ThemeSwitch />

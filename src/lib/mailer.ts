@@ -310,3 +310,94 @@ export async function sendSecurityOtpEmail(options: SendSecurityOtpOptions): Pro
 
   return { success: true, dispatchedVia: 'CONSOLE_DEV' };
 }
+
+export interface SupportTicketEmailPayload {
+  ticketNumber: string;
+  tenantName?: string;
+  userName?: string | null;
+  userEmail?: string | null;
+  category: string;
+  severity: string;
+  subject: string;
+  description: string;
+  pageUrl?: string | null;
+  screenshotUrl?: string | null;
+  errorRef?: string | null;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Non-blocking email notification for newly submitted in-app support tickets.
+ * Runs only when a target support email and SMTP or Resend transport are configured.
+ */
+export async function sendSupportTicketNotificationEmail(
+  payload: SupportTicketEmailPayload
+): Promise<{
+  success: boolean;
+  dispatchedVia: 'SMTP' | 'RESEND' | 'SKIPPED';
+}> {
+  const recipient = (
+    process.env.SUPPORT_EMAIL ||
+    process.env.NEXT_PUBLIC_SUPPORT_EMAIL ||
+    ''
+  ).trim();
+
+  if (!recipient) {
+    return { success: false, dispatchedVia: 'SKIPPED' };
+  }
+
+  const emailSubject = `[FRAMIQ ${payload.ticketNumber}] [${payload.severity}] ${payload.subject}`;
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #18181b; max-width: 640px; margin: 0 auto; padding: 20px; border: 1px solid #e4e4e7; border-radius: 10px;">
+      <h2 style="margin: 0 0 12px; font-size: 18px;">New Support Ticket: ${escapeHtml(payload.ticketNumber)}</h2>
+      <p style="margin: 0 0 12px; font-size: 13px; color: #52525b;">
+        <strong>Studio:</strong> ${escapeHtml(payload.tenantName || 'Unknown Studio')}<br />
+        <strong>Reporter:</strong> ${escapeHtml(payload.userName || 'Team Member')} (${escapeHtml(payload.userEmail || 'No email')})<br />
+        <strong>Category:</strong> ${escapeHtml(payload.category)} | <strong>Severity:</strong> ${escapeHtml(payload.severity)}
+        ${payload.errorRef ? `<br /><strong>Error Ref:</strong> ${escapeHtml(payload.errorRef)}` : ''}
+        ${payload.pageUrl ? `<br /><strong>Page:</strong> ${escapeHtml(payload.pageUrl)}` : ''}
+        ${payload.screenshotUrl ? `<br /><strong>Screenshot:</strong> <a href="${escapeHtml(payload.screenshotUrl)}">${escapeHtml(payload.screenshotUrl)}</a>` : ''}
+      </p>
+      <div style="background: #f4f4f5; padding: 14px; border-radius: 8px; font-size: 14px; white-space: pre-wrap;">${escapeHtml(payload.description)}</div>
+    </div>
+  `;
+
+  const fromEmail =
+    process.env.SMTP_FROM ||
+    `FRAMIQ Support <${process.env.SMTP_USER || 'support@pratima-erp.com'}>`;
+
+  const transport = getSmtpTransport();
+  if (transport) {
+    try {
+      await transport.sendMail({
+        from: fromEmail,
+        to: recipient,
+        replyTo: payload.userEmail || undefined,
+        subject: emailSubject,
+        html,
+        text: `${payload.ticketNumber} (${payload.category}/${payload.severity})\n${payload.subject}\n\n${payload.description}`,
+      });
+      return { success: true, dispatchedVia: 'SMTP' };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'SMTP dispatch error';
+      console.error('[Mailer:SupportTicket:SMTP]', msg);
+    }
+  }
+
+  if (process.env.RESEND_API_KEY) {
+    const sent = await sendViaResend(recipient, emailSubject, html);
+    if (sent) {
+      return { success: true, dispatchedVia: 'RESEND' };
+    }
+  }
+
+  return { success: false, dispatchedVia: 'SKIPPED' };
+}

@@ -525,6 +525,7 @@ model Tenant {
   firstPaymentDiscountUsed   Boolean                  @default(false)
   dealerCommissions          DealerCommissionLedger[]
   freelancers                Freelancer[]
+  supportTickets             SupportTicket[]
 
   @@index([referredByDealerId])
 
@@ -895,6 +896,7 @@ model User {
   gearCheckLogsVerified        GearCheckLog[]         @relation("GearCheckVerifiedBy")
   equipmentMaintenancesCreated EquipmentMaintenance[] @relation("MaintenanceCreatedBy")
   createdBroadcasts            PlatformBroadcast[]    @relation("BroadcastCreator")
+  supportTickets               SupportTicket[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -3256,4 +3258,36 @@ model CreditNoteItem {
   updatedAt DateTime @updatedAt
 
   @@index([creditNoteId])
+}
+
+// ==============================================================================
+// RELIABILITY & IN-APP SUPPORT TICKETS
+// ==============================================================================
+
+model SupportTicket {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticketNumber  String   @unique
+  tenantId      String   @db.Uuid
+  userId        String?  @db.Uuid
+  userEmail     String?
+  userName      String?
+  category      String   @default("BUG") // BUG | BILLING | FEATURE | STORAGE | OTHER
+  severity      String   @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status        String   @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED | CLOSED
+  subject       String
+  description   String
+  pageUrl       String?
+  screenshotUrl String?
+  userAgent     String?
+  errorRef      String?
+  adminNotes    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([status, createdAt])
 }

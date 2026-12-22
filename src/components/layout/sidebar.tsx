@@ -32,6 +32,7 @@ import {
   ChevronRight,
   Wrench,
   Calculator,
+  LifeBuoy,
 } from 'lucide-react';
 
 interface AuthContext {
@@ -476,17 +477,20 @@ export function Sidebar() {
           </div>
         )}
 
-        {/* Single Bottom Link: Settings (Consolidates Storefront, GMB, BYOS, Team & Master Data) */}
-        {isSettingsAuthorized && (
-          <div className="pt-2 border-t border-sidebar-border/60">
-            <ul className="space-y-1">
-              {renderNavItem(
+        {/* Bottom Links: Settings & Help & Support */}
+        <div className="pt-2 border-t border-sidebar-border/60">
+          <ul className="space-y-1">
+            {isSettingsAuthorized &&
+              renderNavItem(
                 { name: 'Settings', href: '/settings', icon: Settings },
                 isSettingsActive
               )}
-            </ul>
-          </div>
-        )}
+            {renderNavItem(
+              { name: 'Help & Support', href: '/support', icon: LifeBuoy },
+              pathname === '/support' || pathname.startsWith('/support/')
+            )}
+          </ul>
+        </div>
       </nav>
 
       <div className="p-4 border-t border-sidebar-border text-center shrink-0">
