@@ -73,6 +73,7 @@ export interface QuotationFormProps {
     customerEmail?: string | null;
     status?: string;
     budgetRange?: string | null;
+    eventType?: string | null;
   };
   leads?: Array<{
     id: string;
@@ -85,6 +86,7 @@ export interface QuotationFormProps {
     customerEmail?: string | null;
     status?: string;
     budgetRange?: string | null;
+    eventType?: string | null;
   }>;
   initialValues?: Partial<QuotationFormValues>;
   packages?: any[];
@@ -94,6 +96,13 @@ export interface QuotationFormProps {
   revisionId?: string;
   revisionNumber?: number;
   mode?: 'create' | 'edit' | 'revise';
+}
+
+const WEDDING_EVENT_REGEX =
+  /wedding|shaadi|nikah|engagement|haldi|sangeet|reception|pre[-\s]?wedding/i;
+
+function isWeddingEventType(eventType?: string | null): boolean {
+  return Boolean(eventType && WEDDING_EVENT_REGEX.test(eventType));
 }
 
 export function QuotationForm({
@@ -113,12 +122,25 @@ export function QuotationForm({
   const [selectedLeadId, setSelectedLeadId] = React.useState<string>(
     lead?.id || initialValues?.leadId || (leads.length === 1 ? leads[0].id : '')
   );
+  const initialSelectedLead = React.useMemo(
+    () => lead || leads.find((l) => l.id === (initialValues?.leadId || (leads.length === 1 ? leads[0].id : ''))) || null,
+    [lead, leads, initialValues?.leadId]
+  );
+  const [activeEventType, setActiveEventType] = React.useState<string>(
+    initialSelectedLead?.eventType || ''
+  );
 
   const defaultValidUntil = React.useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() + 15);
     return d.toISOString().split('T')[0];
   }, []);
+
+  const initialShouldPresetWedding =
+    mode === 'create' &&
+    !initialValues?.subjects?.length &&
+    !initialValues?.functions?.length &&
+    isWeddingEventType(initialSelectedLead?.eventType);
 
   const form = useForm<QuotationFormValues>({
     resolver: zodResolver(quotationFormSchema) as any,
@@ -137,17 +159,25 @@ export function QuotationForm({
       pricingMode: initialValues?.pricingMode || 'ITEMIZED',
       lumpSumAmount: initialValues?.lumpSumAmount != null ? Number(initialValues.lumpSumAmount) : undefined,
 
-      // Section 1: Event Subjects (Bride, Groom, etc.)
-      subjects: initialValues?.subjects && initialValues.subjects.length > 0 ? initialValues.subjects : [
-        { role: 'Bride', name: '', phone: '', email: '', birthDate: '', anniversaryDate: '' },
-        { role: 'Groom', name: '', phone: '', email: '', birthDate: '', anniversaryDate: '' },
-      ],
+      // Section 1: Event Subjects (event-type-aware: neutral/empty for non-wedding or blank event types)
+      subjects: initialValues?.subjects && initialValues.subjects.length > 0
+        ? initialValues.subjects
+        : initialShouldPresetWedding
+        ? [
+            { role: 'Bride', name: '', phone: '', email: '', birthDate: '', anniversaryDate: '' },
+            { role: 'Groom', name: '', phone: '', email: '', birthDate: '', anniversaryDate: '' },
+          ]
+        : [],
 
-      // Section 2: Event Functions & Itinerary
-      functions: initialValues?.functions && initialValues.functions.length > 0 ? initialValues.functions : [
-        { name: 'Wedding Ceremony', date: initialValues?.eventDate || '', venue: '' },
-        { name: 'Reception', date: initialValues?.eventDate || '', venue: '' },
-      ],
+      // Section 2: Event Functions & Itinerary (event-type-aware: neutral/empty for non-wedding or blank event types)
+      functions: initialValues?.functions && initialValues.functions.length > 0
+        ? initialValues.functions
+        : initialShouldPresetWedding
+        ? [
+            { name: 'Wedding Ceremony', date: initialValues?.eventDate || '', venue: '' },
+            { name: 'Reception', date: initialValues?.eventDate || '', venue: '' },
+          ]
+        : [],
 
       // Section 3: Quotation Items (genuinely blank in create mode — zero pre-filled sample text/prices)
       items: initialValues?.items && initialValues.items.length > 0 ? initialValues.items : [
@@ -211,7 +241,58 @@ export function QuotationForm({
       form.setValue('customerName', chosen.customerName || '');
       form.setValue('customerPhone', chosen.customerPhone || '');
       form.setValue('customerEmail', chosen.customerEmail || null);
+      setActiveEventType(chosen.eventType || '');
+
+      if (mode === 'create') {
+        const currentSubjects = form.getValues('subjects') || [];
+        const currentFunctions = form.getValues('functions') || [];
+        const weddingLead = isWeddingEventType(chosen.eventType);
+
+        if (weddingLead && currentSubjects.length === 0) {
+          form.setValue('subjects', [
+            { role: 'Bride', name: '', phone: '', email: '', birthDate: '', anniversaryDate: '' },
+            { role: 'Groom', name: '', phone: '', email: '', birthDate: '', anniversaryDate: '' },
+          ]);
+        } else if (!weddingLead && currentSubjects.every((s) => !s.name?.trim() && (s.role === 'Bride' || s.role === 'Groom'))) {
+          if (currentSubjects.length > 0) form.setValue('subjects', []);
+        }
+
+        if (weddingLead && currentFunctions.length === 0) {
+          const evDate = form.getValues('eventDate') || '';
+          form.setValue('functions', [
+            { name: 'Wedding Ceremony', date: evDate, venue: '' },
+            { name: 'Reception', date: evDate, venue: '' },
+          ]);
+        } else if (
+          !weddingLead &&
+          currentFunctions.every(
+            (fn) => !fn.venue?.trim() && (fn.name === 'Wedding Ceremony' || fn.name === 'Reception')
+          )
+        ) {
+          if (currentFunctions.length > 0) form.setValue('functions', []);
+        }
+      }
     }
+  };
+
+  const handleApplyWeddingSlotsPreset = () => {
+    const currentSubjects = form.getValues('subjects') || [];
+    const currentFunctions = form.getValues('functions') || [];
+    const evDate = form.getValues('eventDate') || '';
+
+    if (currentSubjects.length === 0) {
+      form.setValue('subjects', [
+        { role: 'Bride', name: '', phone: '', email: '', birthDate: '', anniversaryDate: '' },
+        { role: 'Groom', name: '', phone: '', email: '', birthDate: '', anniversaryDate: '' },
+      ]);
+    }
+    if (currentFunctions.length === 0) {
+      form.setValue('functions', [
+        { name: 'Wedding Ceremony', date: evDate, venue: '' },
+        { name: 'Reception', date: evDate, venue: '' },
+      ]);
+    }
+    toast.success('Wedding slots (Bride/Groom & Ceremony/Reception) added');
   };
 
   // Dynamic Array Handlers
@@ -852,9 +933,30 @@ export function QuotationForm({
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pt-2 pb-5 space-y-4">
-                <p className="text-xs text-muted-foreground">
-                  Record bride, groom, and principal subjects with personal milestones for automated relationship reminders.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    Record key clients, hosts, or VIPs (optional — add wedding roles only if relevant).
+                    {activeEventType ? ` Detected event type: ${activeEventType}.` : ''}
+                  </p>
+                  {subjectFields.length === 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleApplyWeddingSlotsPreset}
+                      className="h-7 text-[11px] border-dashed"
+                    >
+                      <Sparkles className="w-3 h-3 mr-1 text-primary" />
+                      + Add Wedding Slots (Bride/Groom &amp; Ceremony/Reception)
+                    </Button>
+                  )}
+                </div>
+
+                {subjectFields.length === 0 && (
+                  <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-xs text-muted-foreground">
+                    No subjects added yet (optional — add Client, Host, Brand Contact, Birthday Person, or Wedding Couple below).
+                  </div>
+                )}
 
                 <div className="space-y-3">
                   {subjectFields.map((field, index) => (
@@ -882,8 +984,8 @@ export function QuotationForm({
                         <div>
                           <Label className="text-xs">Role</Label>
                           <Select
-                            value={form.watch(`subjects.${index}.role`) || 'Bride'}
-                            onValueChange={(val) => form.setValue(`subjects.${index}.role`, val || 'Bride')}
+                            value={form.watch(`subjects.${index}.role`) || 'Client'}
+                            onValueChange={(val) => form.setValue(`subjects.${index}.role`, val || 'Client')}
                           >
                             <SelectTrigger className="h-8 text-xs mt-1">
                               <SelectValue placeholder="Role" />
@@ -966,6 +1068,25 @@ export function QuotationForm({
                     size="sm"
                     onClick={() =>
                       appendSubject({
+                        role: 'Client',
+                        name: '',
+                        phone: '',
+                        email: '',
+                        birthDate: '',
+                        anniversaryDate: '',
+                      })
+                    }
+                    className="h-8 text-xs border-dashed"
+                  >
+                    <Plus className="w-3.5 h-3.5 mr-1" />
+                    + Add Subject
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      appendSubject({
                         role: 'Bride',
                         name: '',
                         phone: '',
@@ -998,25 +1119,6 @@ export function QuotationForm({
                     <Plus className="w-3.5 h-3.5 mr-1" />
                     Add Groom
                   </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      appendSubject({
-                        role: 'Client',
-                        name: '',
-                        phone: '',
-                        email: '',
-                        birthDate: '',
-                        anniversaryDate: '',
-                      })
-                    }
-                    className="h-8 text-xs border-dashed"
-                  >
-                    <Plus className="w-3.5 h-3.5 mr-1" />
-                    Add Client / Other VIP
-                  </Button>
                 </div>
               </AccordionContent>
             </AccordionItem>
@@ -1033,9 +1135,29 @@ export function QuotationForm({
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pt-2 pb-5 space-y-4">
-                <p className="text-xs text-muted-foreground">
-                  Organize coverage requirements by wedding ceremony and celebration to seamlessly map line items.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    Organize coverage by shoot session, day, or event function to map line items cleanly (optional).
+                  </p>
+                  {functionFields.length === 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleApplyWeddingSlotsPreset}
+                      className="h-7 text-[11px] border-dashed"
+                    >
+                      <Sparkles className="w-3 h-3 mr-1 text-primary" />
+                      + Add Wedding Slots (Bride/Groom &amp; Ceremony/Reception)
+                    </Button>
+                  )}
+                </div>
+
+                {functionFields.length === 0 && (
+                  <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-xs text-muted-foreground">
+                    No functions or sessions added yet (optional — useful for multi-day shoots, corporate sessions, or wedding ceremonies).
+                  </div>
+                )}
 
                 <div className="space-y-3">
                   {functionFields.map((field, index) => (
@@ -1061,9 +1183,9 @@ export function QuotationForm({
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <Label className="text-xs">Function Name</Label>
+                          <Label className="text-xs">Function / Session Name</Label>
                           <Input
-                            placeholder="e.g. Wedding Ceremony, Haldi, Reception"
+                            placeholder="e.g. Main Shoot, Day 1 Session, Birthday Party, or Ceremony"
                             {...form.register(`functions.${index}.name` as const)}
                             className="h-8 text-xs mt-1 font-medium"
                           />
@@ -1099,6 +1221,22 @@ export function QuotationForm({
 
                 {/* Quick Add Function Buttons */}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      appendFunction({
+                        name: '',
+                        date: form.getValues('eventDate') || '',
+                        venue: '',
+                      })
+                    }
+                    className="h-8 text-xs border-dashed"
+                  >
+                    <Plus className="w-3.5 h-3.5 mr-1" />
+                    + Add Function
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"

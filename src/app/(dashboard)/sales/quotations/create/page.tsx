@@ -46,6 +46,7 @@ export default async function QuotationCreatePage(props: {
     customerEmail: l.customer?.email || l.customerEmail || null,
     status: l.status,
     budgetRange: l.budgetRange || null,
+    eventType: l.inquiry?.eventType || l.eventType || null,
   }));
 
   const list = Array.isArray(rawPackages) ? rawPackages : (rawPackages?.packages || []);

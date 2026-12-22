@@ -179,6 +179,11 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
             whatsapp: true,
             panNumber: true,
             specialty: true,
+            bankAccountNumber: true,
+            bankIfsc: true,
+            bankName: true,
+            accountHolderName: true,
+            upiId: true,
           },
         },
         subEvent: {
@@ -244,6 +249,11 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
             whatsapp: true,
             panNumber: true,
             specialty: true,
+            bankAccountNumber: true,
+            bankIfsc: true,
+            bankName: true,
+            accountHolderName: true,
+            upiId: true,
           },
         },
         eventBooking: {
@@ -305,8 +315,7 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
     }
 
     // 5. Merge and format unified pending payout items
-    // Note: model Freelancer in schema.prisma stores contact + PAN only (no native bank/UPI columns).
-    // If a tenant-scoped User record shares the same phone or PAN, enrich bank/UPI cleanly without crossing tenants.
+    // Prioritize native Freelancer Bank / UPI fields; fall back to same-tenant User only when a native field is null.
     const freelancerPhones = Array.from(
       new Set(
         [...staffAssignments, ...eventAssignments]
@@ -351,6 +360,11 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
       name: string;
       phone: string | null;
       panNumber: string | null;
+      bankAccountNumber?: string | null;
+      bankIfsc?: string | null;
+      bankName?: string | null;
+      accountHolderName?: string | null;
+      upiId?: string | null;
     }) => {
       const cleanPhone = fl.phone?.trim();
       const cleanPan = fl.panNumber?.trim().toUpperCase();
@@ -366,11 +380,11 @@ export async function getPendingFreelancerPayoutsAction(): Promise<{
         email: matchedUser?.email ?? null,
         phone: fl.phone,
         panNumber: fl.panNumber || matchedUser?.panNumber || null,
-        bankAccountNumber: matchedUser?.bankAccountNumber ?? null,
-        bankIfsc: matchedUser?.bankIfsc ?? null,
-        bankName: matchedUser?.bankName ?? null,
-        accountHolderName: matchedUser?.accountHolderName ?? null,
-        upiId: matchedUser?.upiId ?? null,
+        bankAccountNumber: fl.bankAccountNumber || matchedUser?.bankAccountNumber || null,
+        bankIfsc: fl.bankIfsc || matchedUser?.bankIfsc || null,
+        bankName: fl.bankName || matchedUser?.bankName || null,
+        accountHolderName: fl.accountHolderName || matchedUser?.accountHolderName || null,
+        upiId: fl.upiId || matchedUser?.upiId || null,
       };
     };
 

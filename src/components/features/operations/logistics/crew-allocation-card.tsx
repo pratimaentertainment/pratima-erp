@@ -23,6 +23,7 @@ import {
   Link2,
   MessageSquare,
   ExternalLink,
+  Landmark,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -105,14 +106,22 @@ export function CrewAllocationCard({
   const [newFreePhone, setNewFreePhone] = useState('');
   const [newFreeSpecialty, setNewFreeSpecialty] = useState(ROLE_PRESETS[1]);
   const [newFreeDayRate, setNewFreeDayRate] = useState('');
+  const [showInlineBankFields, setShowInlineBankFields] = useState(false);
+  const [newFreeUpi, setNewFreeUpi] = useState('');
+  const [newFreeAccNum, setNewFreeAccNum] = useState('');
+  const [newFreeIfsc, setNewFreeIfsc] = useState('');
+  const [newFreeBankName, setNewFreeBankName] = useState('');
+  const [newFreeAccHolder, setNewFreeAccHolder] = useState('');
   const [isCreatingFreelancer, setIsCreatingFreelancer] = useState(false);
 
-  // Local freelancers state to allow immediate inline addition
-  const [localFreelancers, setLocalFreelancers] = useState<any[]>(freelancers);
-
-  React.useEffect(() => {
-    setLocalFreelancers(freelancers);
-  }, [freelancers]);
+  // Merge prop freelancers with newly added inline freelancers without cascading useEffect setState
+  const [addedFreelancers, setAddedFreelancers] = useState<any[]>([]);
+  const localFreelancers = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const f of addedFreelancers) map.set(f.id, f);
+    for (const f of freelancers) map.set(f.id, f);
+    return Array.from(map.values());
+  }, [addedFreelancers, freelancers]);
 
   const subEvents = booking?.subEvents || [];
 
@@ -151,6 +160,11 @@ export function CrewAllocationCard({
         phone: newFreePhone.trim(),
         specialty: newFreeSpecialty,
         defaultDayRate: newFreeDayRate ? Number(newFreeDayRate) : null,
+        accountHolderName: newFreeAccHolder.trim() || null,
+        bankName: newFreeBankName.trim() || null,
+        bankAccountNumber: newFreeAccNum.trim() || null,
+        bankIfsc: newFreeIfsc.trim() ? newFreeIfsc.trim().toUpperCase() : null,
+        upiId: newFreeUpi.trim() || null,
       });
 
       if (!res.success || !res.data) {
@@ -159,7 +173,7 @@ export function CrewAllocationCard({
       }
 
       toast.success(`Project Freelancer "${res.data.name}" added!`);
-      setLocalFreelancers((prev) => [res.data, ...prev]);
+      setAddedFreelancers((prev) => [res.data, ...prev]);
       setMemberType('FREELANCE');
       setSelectedFreelancerId(res.data.id);
       setSelectedUserId('');
@@ -168,9 +182,15 @@ export function CrewAllocationCard({
         setPayoutAmount(String(res.data.defaultDayRate));
       }
       setShowInlineAddFreelancer(false);
+      setShowInlineBankFields(false);
       setNewFreeName('');
       setNewFreePhone('');
       setNewFreeDayRate('');
+      setNewFreeUpi('');
+      setNewFreeAccNum('');
+      setNewFreeIfsc('');
+      setNewFreeBankName('');
+      setNewFreeAccHolder('');
     } catch (err: any) {
       toast.error(err?.message || 'Failed to create freelancer');
     } finally {
@@ -568,6 +588,57 @@ export function CrewAllocationCard({
                     className="h-8 text-xs"
                   />
                 </div>
+              </div>
+
+              <div className="rounded border bg-background/60 p-2 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setShowInlineBankFields((v) => !v)}
+                  className="w-full flex items-center justify-between text-[11px] font-semibold text-foreground"
+                >
+                  <span className="flex items-center gap-1">
+                    <Landmark className="w-3 h-3 text-primary" />
+                    Bank / UPI Details (Optional)
+                  </span>
+                  <span className="text-[10px] text-primary">
+                    {showInlineBankFields ? 'Hide' : 'Add'}
+                  </span>
+                </button>
+                {showInlineBankFields && (
+                  <div className="grid grid-cols-2 gap-2 pt-1 border-t">
+                    <Input
+                      placeholder="UPI ID (e.g. name@okaxis)"
+                      value={newFreeUpi}
+                      onChange={(e) => setNewFreeUpi(e.target.value)}
+                      className="h-7 text-[11px] font-mono col-span-2"
+                    />
+                    <Input
+                      placeholder="Account Holder Name"
+                      value={newFreeAccHolder}
+                      onChange={(e) => setNewFreeAccHolder(e.target.value)}
+                      className="h-7 text-[11px]"
+                    />
+                    <Input
+                      placeholder="Bank Name"
+                      value={newFreeBankName}
+                      onChange={(e) => setNewFreeBankName(e.target.value)}
+                      className="h-7 text-[11px]"
+                    />
+                    <Input
+                      placeholder="Account Number"
+                      value={newFreeAccNum}
+                      onChange={(e) => setNewFreeAccNum(e.target.value)}
+                      className="h-7 text-[11px] font-mono"
+                    />
+                    <Input
+                      placeholder="IFSC Code"
+                      value={newFreeIfsc}
+                      onChange={(e) => setNewFreeIfsc(e.target.value.toUpperCase())}
+                      maxLength={11}
+                      className="h-7 text-[11px] font-mono uppercase"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-1">

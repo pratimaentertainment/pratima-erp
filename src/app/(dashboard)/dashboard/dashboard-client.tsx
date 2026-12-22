@@ -67,6 +67,7 @@ interface DashboardClientProps {
     missedFollowUps?: number;
     upcomingFollowUps?: number;
     completedToday?: number;
+    hiddenClosedCount?: number;
   };
   userName?: string;
   studioName?: string;
@@ -1120,10 +1121,20 @@ export function DashboardClient({
 
         {/* Follow-Up Conversion Pipeline Strip */}
         <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Follow-Up Conversion Strip
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Follow-Up Conversion Strip
+              </span>
+              {(followUps.hiddenClosedCount ?? 0) > 0 && (
+                <Link
+                  href="/operations/follow-ups"
+                  className="text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+                >
+                  ({followUps.hiddenClosedCount} on closed leads hidden)
+                </Link>
+              )}
+            </div>
             <Link
               href="/operations/follow-ups"
               className="text-xs text-primary hover:underline font-medium"

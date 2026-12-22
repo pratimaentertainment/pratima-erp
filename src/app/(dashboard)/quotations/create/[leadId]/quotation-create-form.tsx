@@ -23,6 +23,7 @@ export interface LeadSummary {
   customerEmail?: string | null;
   status: string;
   budgetRange?: string | null;
+  eventType?: string | null;
 }
 
 export interface QuotationCreateFormProps {
@@ -46,6 +47,7 @@ export function QuotationCreateForm({ lead, packages = [], defaultCommitmentTene
         customerEmail: lead.customerEmail,
         status: lead.status,
         budgetRange: lead.budgetRange,
+        eventType: lead.eventType ?? null,
       }}
       packages={packages}
       defaultCommitmentTenets={defaultCommitmentTenets}

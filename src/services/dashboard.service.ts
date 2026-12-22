@@ -602,7 +602,7 @@ export class DashboardService {
           })
         : Promise.resolve([]),
 
-      // Staff Workspace: My Follow-Up Calls (includes RESCHEDULED)
+      // Staff Workspace: My Follow-Up Calls (includes RESCHEDULED, excludes closed WON/LOST leads)
       userId
         ? prisma.followUp.findMany({
             where: {
@@ -611,6 +611,10 @@ export class DashboardService {
               deletedAt: null,
               assignedToId: userId,
               status: { in: [FollowUpStatus.PENDING, FollowUpStatus.RESCHEDULED] },
+              lead: {
+                status: { notIn: [LeadStatus.WON, LeadStatus.LOST] },
+                deletedAt: null,
+              },
             },
             include: {
               lead: {
@@ -664,6 +668,10 @@ export class DashboardService {
               deletedAt: null,
               assignedToId: userId,
               status: { in: [FollowUpStatus.PENDING, FollowUpStatus.RESCHEDULED] },
+              lead: {
+                status: { notIn: [LeadStatus.WON, LeadStatus.LOST] },
+                deletedAt: null,
+              },
             },
           })
         : Promise.resolve(0),
@@ -1464,6 +1472,7 @@ export class DashboardService {
         upcomingFollowUps: 0,
         completedToday: 0,
         missedFollowUps: 0,
+        hiddenClosedCount: 0,
       };
     }
 
@@ -1483,6 +1492,21 @@ export class DashboardService {
       deletedAt: null,
     };
 
+    // Match /operations/follow-ups default: active queues exclude WON / LOST closed leads
+    const activeLeadWhere = {
+      lead: {
+        status: { notIn: [LeadStatus.WON, LeadStatus.LOST] },
+        deletedAt: null,
+      },
+    };
+
+    const closedLeadWhere = {
+      lead: {
+        status: { in: [LeadStatus.WON, LeadStatus.LOST] },
+        deletedAt: null,
+      },
+    };
+
     const activeStatuses = [FollowUpStatus.PENDING, FollowUpStatus.RESCHEDULED];
 
     const [
@@ -1492,10 +1516,12 @@ export class DashboardService {
       upcomingFollowUps,
       completedToday,
       missedFollowUps,
+      hiddenClosedCount,
     ] = await Promise.all([
       prisma.followUp.count({
         where: {
           ...baseWhere,
+          ...activeLeadWhere,
           followUpDate: { gte: todayStart, lte: todayEnd },
           status: { in: activeStatuses },
         },
@@ -1503,6 +1529,7 @@ export class DashboardService {
       prisma.followUp.count({
         where: {
           ...baseWhere,
+          ...activeLeadWhere,
           followUpDate: { lt: todayStart },
           status: { in: activeStatuses },
         },
@@ -1510,12 +1537,14 @@ export class DashboardService {
       prisma.followUp.count({
         where: {
           ...baseWhere,
+          ...activeLeadWhere,
           status: FollowUpStatus.RESCHEDULED,
         },
       }),
       prisma.followUp.count({
         where: {
           ...baseWhere,
+          ...activeLeadWhere,
           followUpDate: { gt: todayEnd, lte: sevenDaysFromNow },
           status: { in: activeStatuses },
         },
@@ -1533,9 +1562,17 @@ export class DashboardService {
       prisma.followUp.count({
         where: {
           ...baseWhere,
+          ...activeLeadWhere,
           followUpDate: { lt: todayStart },
           status: { in: activeStatuses },
           priority: 'HIGH',
+        },
+      }),
+      prisma.followUp.count({
+        where: {
+          ...baseWhere,
+          ...closedLeadWhere,
+          status: { in: activeStatuses },
         },
       }),
     ]);
@@ -1547,6 +1584,7 @@ export class DashboardService {
       upcomingFollowUps,
       completedToday,
       missedFollowUps,
+      hiddenClosedCount,
     };
   }
 }

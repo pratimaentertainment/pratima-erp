@@ -58,6 +58,8 @@ import {
   BookOpen,
   Link2,
   ArrowRight,
+  Landmark,
+  Pencil,
 } from 'lucide-react';
 import { RecordBookingPaymentModal } from '@/features/operations/components/RecordBookingPaymentModal';
 import { Button } from '@/components/ui/button';
@@ -80,12 +82,14 @@ import {
   assignCrewToSubEventAction,
   unassignCrewFromSubEventAction,
   createProjectFreelancerAction,
+  updateProjectFreelancerAction,
   generateAndDispatchCallSheetAction,
   updateSubEventVenueScheduleAction,
 } from '@/actions/shoot-logistics.actions';
 import {
   buildGoogleMapsUrl,
   formatTimeDisplay,
+  hasCallSheetDetailsChanged,
   hasExplicitMapPin,
   normalizeTo24HourTime,
   sanitizeHttpsUrl,
@@ -130,6 +134,12 @@ export interface AvailableFreelancerItem {
   whatsapp?: string | null;
   specialty: string;
   defaultDayRate?: number | string | null;
+  panNumber?: string | null;
+  bankAccountNumber?: string | null;
+  bankIfsc?: string | null;
+  bankName?: string | null;
+  accountHolderName?: string | null;
+  upiId?: string | null;
 }
 
 export interface AvailableEquipmentItem {
@@ -284,13 +294,21 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   const [deletingCrewId, setDeletingCrewId] = React.useState<string | null>(null);
   const [isDispatchingCallSheet, setIsDispatchingCallSheet] = React.useState<boolean>(false);
 
-  // Inline + Add Project Freelancer Modal State
+  // Inline + Add / Edit Project Freelancer Modal State
   const [showAddFreelancerModal, setShowAddFreelancerModal] = React.useState<boolean>(false);
+  const [editingFreelancerId, setEditingFreelancerId] = React.useState<string | null>(null);
   const [newFreeName, setNewFreeName] = React.useState<string>('');
   const [newFreePhone, setNewFreePhone] = React.useState<string>('');
   const [newFreeWhatsapp, setNewFreeWhatsapp] = React.useState<string>('');
   const [newFreeSpecialty, setNewFreeSpecialty] = React.useState<string>('Candid Photographer');
   const [newFreeDayRate, setNewFreeDayRate] = React.useState<string>('');
+  const [newFreePan, setNewFreePan] = React.useState<string>('');
+  const [showFreelancerBankFields, setShowFreelancerBankFields] = React.useState<boolean>(false);
+  const [newFreeAccHolder, setNewFreeAccHolder] = React.useState<string>('');
+  const [newFreeBankName, setNewFreeBankName] = React.useState<string>('');
+  const [newFreeAccNum, setNewFreeAccNum] = React.useState<string>('');
+  const [newFreeIfsc, setNewFreeIfsc] = React.useState<string>('');
+  const [newFreeUpi, setNewFreeUpi] = React.useState<string>('');
   const [isCreatingFreelancer, setIsCreatingFreelancer] = React.useState<boolean>(false);
 
   // Gear Allocation Form State per subEvent
@@ -539,6 +557,42 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
   };
 
+  const openAddFreelancerModal = () => {
+    setEditingFreelancerId(null);
+    setNewFreeName('');
+    setNewFreePhone('');
+    setNewFreeWhatsapp('');
+    setNewFreeSpecialty('Candid Photographer');
+    setNewFreeDayRate('');
+    setNewFreePan('');
+    setNewFreeAccHolder('');
+    setNewFreeBankName('');
+    setNewFreeAccNum('');
+    setNewFreeIfsc('');
+    setNewFreeUpi('');
+    setShowFreelancerBankFields(false);
+    setShowAddFreelancerModal(true);
+  };
+
+  const openEditFreelancerModal = (fl: AvailableFreelancerItem) => {
+    setEditingFreelancerId(fl.id);
+    setNewFreeName(fl.name || '');
+    setNewFreePhone(fl.phone || '');
+    setNewFreeWhatsapp(fl.whatsapp || '');
+    setNewFreeSpecialty(fl.specialty || 'Candid Photographer');
+    setNewFreeDayRate(fl.defaultDayRate != null ? String(fl.defaultDayRate) : '');
+    setNewFreePan(fl.panNumber || '');
+    setNewFreeAccHolder(fl.accountHolderName || '');
+    setNewFreeBankName(fl.bankName || '');
+    setNewFreeAccNum(fl.bankAccountNumber || '');
+    setNewFreeIfsc(fl.bankIfsc || '');
+    setNewFreeUpi(fl.upiId || '');
+    setShowFreelancerBankFields(
+      Boolean(fl.bankAccountNumber || fl.upiId || fl.bankName || fl.bankIfsc || fl.accountHolderName || fl.panNumber)
+    );
+    setShowAddFreelancerModal(true);
+  };
+
   const handleCreateProjectFreelancer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFreeName.trim() || !newFreePhone.trim() || !newFreeSpecialty.trim()) {
@@ -548,36 +602,47 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
     setIsCreatingFreelancer(true);
     try {
-      const res = await createProjectFreelancerAction({
+      const payload = {
         name: newFreeName.trim(),
         phone: newFreePhone.trim(),
         whatsapp: newFreeWhatsapp.trim() || newFreePhone.trim(),
         specialty: newFreeSpecialty.trim(),
         defaultDayRate: newFreeDayRate ? Number(newFreeDayRate) : null,
-      });
+        panNumber: newFreePan.trim() ? newFreePan.trim().toUpperCase() : null,
+        accountHolderName: newFreeAccHolder.trim() || null,
+        bankName: newFreeBankName.trim() || null,
+        bankAccountNumber: newFreeAccNum.trim() || null,
+        bankIfsc: newFreeIfsc.trim() ? newFreeIfsc.trim().toUpperCase() : null,
+        upiId: newFreeUpi.trim() || null,
+      };
+
+      const res = editingFreelancerId
+        ? await updateProjectFreelancerAction({ id: editingFreelancerId, ...payload })
+        : await createProjectFreelancerAction(payload);
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to create project freelancer.');
+        toast.error(res.error || 'Failed to save project freelancer.');
         return;
       }
 
-      const created: AvailableFreelancerItem = res.data;
-      toast.success(`Project Freelancer "${created.name}" added!`);
-      setAddedFreelancers((prev) => [created, ...prev]);
+      const saved: AvailableFreelancerItem = res.data;
+      toast.success(
+        editingFreelancerId
+          ? `Project Freelancer "${saved.name}" updated!`
+          : `Project Freelancer "${saved.name}" added!`
+      );
+      setAddedFreelancers((prev) => [saved, ...prev.filter((f) => f.id !== saved.id)]);
       setCrewMemberType('FREELANCE');
-      setSelectedFreelancerId(created.id);
+      setSelectedFreelancerId(saved.id);
       setSelectedCrewId('');
-      if (created.defaultDayRate) {
-        setPayoutAmount(String(created.defaultDayRate));
+      if (saved.defaultDayRate && !editingFreelancerId) {
+        setPayoutAmount(String(saved.defaultDayRate));
       }
       setShowAddFreelancerModal(false);
-      setNewFreeName('');
-      setNewFreePhone('');
-      setNewFreeWhatsapp('');
-      setNewFreeDayRate('');
+      setEditingFreelancerId(null);
       router.refresh();
     } catch (err: any) {
-      toast.error(err?.message || 'Error creating freelancer.');
+      toast.error(err?.message || 'Error saving freelancer.');
     } finally {
       setIsCreatingFreelancer(false);
     }
@@ -919,11 +984,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       return { hasCallSheet: false, detailsChanged: false, matchedCallSheet: null };
     }
 
-    const subUpdatedMs = subEvent.updatedAt ? new Date(subEvent.updatedAt).getTime() : 0;
-    const csRefTime = matchedCallSheet.updatedAt || matchedCallSheet.createdAt;
-    const csUpdatedMs = csRefTime ? new Date(csRefTime).getTime() : 0;
-    const detailsChanged = subUpdatedMs > 0 && csUpdatedMs > 0 && subUpdatedMs - csUpdatedMs > 2000;
-
+    const detailsChanged = hasCallSheetDetailsChanged(subEvent, matchedCallSheet);
     return { hasCallSheet: true, detailsChanged, matchedCallSheet };
   };
 
@@ -2634,16 +2695,35 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           </div>
                         </div>
 
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setShowAddFreelancerModal(true)}
-                          className="h-7 text-[11px] gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
-                        >
-                          <UserPlus className="w-3.5 h-3.5" />
-                          <span>+ Add Project Freelancer</span>
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          {crewMemberType === 'FREELANCE' && selectedFreelancerId && (() => {
+                            const selectedFl = mergedFreelancers.find((f) => f.id === selectedFreelancerId);
+                            if (!selectedFl) return null;
+                            return (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openEditFreelancerModal(selectedFl)}
+                                className="h-7 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
+                                title="Edit freelancer profile & Bank/UPI payout details"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>Edit / Bank &amp; UPI</span>
+                              </Button>
+                            );
+                          })()}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={openAddFreelancerModal}
+                            className="h-7 text-[11px] gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                            <span>+ Add Project Freelancer</span>
+                          </Button>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -3834,14 +3914,14 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-amber-600" />
-              <span>Add Project Freelancer</span>
+              <span>{editingFreelancerId ? 'Edit Project Freelancer' : 'Add Project Freelancer'}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
               External freelancers do not create ERP login accounts. They receive shoot details via WhatsApp Magic Link.
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreateProjectFreelancer} className="space-y-3 pt-1">
+          <form onSubmit={handleCreateProjectFreelancer} className="space-y-3 pt-1 max-h-[75vh] overflow-y-auto pr-1">
             <div className="space-y-1">
               <Label className="text-xs font-semibold">Full Name *</Label>
               <Input
@@ -3899,6 +3979,90 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               </div>
             </div>
 
+            {/* Optional Collapsible Payout Bank / UPI Details */}
+            <div className="rounded-lg border bg-muted/20 p-2.5 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setShowFreelancerBankFields((prev) => !prev)}
+                className="w-full flex items-center justify-between text-xs font-semibold text-foreground"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Landmark className="w-3.5 h-3.5 text-primary" />
+                  Bank / UPI Details (Optional — for Payouts)
+                </span>
+                <span className="text-[11px] text-primary font-medium">
+                  {showFreelancerBankFields ? 'Hide' : 'Add / Edit'}
+                </span>
+              </button>
+
+              {showFreelancerBankFields && (
+                <div className="space-y-2.5 pt-1 border-t border-border/60">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium">UPI ID</Label>
+                      <Input
+                        value={newFreeUpi}
+                        onChange={(e) => setNewFreeUpi(e.target.value)}
+                        placeholder="e.g. vikram@okaxis"
+                        className="h-8 text-xs font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium">PAN Number (TDS)</Label>
+                      <Input
+                        value={newFreePan}
+                        onChange={(e) => setNewFreePan(e.target.value.toUpperCase())}
+                        placeholder="e.g. ABCDE1234F"
+                        maxLength={10}
+                        className="h-8 text-xs font-mono uppercase"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium">Account Holder Name</Label>
+                      <Input
+                        value={newFreeAccHolder}
+                        onChange={(e) => setNewFreeAccHolder(e.target.value)}
+                        placeholder="Name as per bank"
+                        className="h-8 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium">Bank Name</Label>
+                      <Input
+                        value={newFreeBankName}
+                        onChange={(e) => setNewFreeBankName(e.target.value)}
+                        placeholder="e.g. HDFC Bank"
+                        className="h-8 text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium">Bank Account Number</Label>
+                      <Input
+                        value={newFreeAccNum}
+                        onChange={(e) => setNewFreeAccNum(e.target.value)}
+                        placeholder="9-18 digit account no."
+                        className="h-8 text-xs font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-medium">IFSC Code</Label>
+                      <Input
+                        value={newFreeIfsc}
+                        onChange={(e) => setNewFreeIfsc(e.target.value.toUpperCase())}
+                        placeholder="e.g. HDFC0001234"
+                        maxLength={11}
+                        className="h-8 text-xs font-mono uppercase"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button
                 type="button"
@@ -3920,7 +4084,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 ) : (
                   <UserPlus className="w-3.5 h-3.5" />
                 )}
-                <span>{isCreatingFreelancer ? 'Saving...' : 'Save & Select Freelancer'}</span>
+                <span>
+                  {isCreatingFreelancer
+                    ? 'Saving...'
+                    : editingFreelancerId
+                    ? 'Update Freelancer'
+                    : 'Save & Select Freelancer'}
+                </span>
               </Button>
             </div>
           </form>

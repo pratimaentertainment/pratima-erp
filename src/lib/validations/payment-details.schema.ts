@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-const UPI_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
-const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
-const ACCOUNT_NUMBER_REGEX = /^\d{9,18}$/;
+export const UPI_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
+export const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+export const ACCOUNT_NUMBER_REGEX = /^\d{9,18}$/;
 
 function isSafeHttpsUrl(value: string): boolean {
   try {
@@ -90,6 +90,40 @@ export const paymentDetailsFormSchema = paymentDetailsSchema
 
 export type StudioPaymentDetails = z.infer<typeof paymentDetailsSchema>;
 export type StudioPaymentDetailsFormInput = z.input<typeof paymentDetailsFormSchema>;
+
+export const freelancerBankDetailsSchema = z.object({
+  accountHolderName: optionalTrimmed(120),
+  bankName: optionalTrimmed(120),
+  bankAccountNumber: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v.replace(/\s+/g, '').trim() : ''))
+    .refine((v) => v === '' || ACCOUNT_NUMBER_REGEX.test(v), {
+      message: 'Account number must be 9 to 18 digits only',
+    })
+    .transform((v) => (v.length > 0 ? v : null)),
+  bankIfsc: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v.replace(/\s+/g, '').trim().toUpperCase() : ''))
+    .refine((v) => v === '' || IFSC_REGEX.test(v), {
+      message: 'Enter a valid 11-character IFSC code (e.g. HDFC0001234)',
+    })
+    .transform((v) => (v.length > 0 ? v : null)),
+  upiId: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v.trim() : ''))
+    .refine((v) => v === '' || UPI_REGEX.test(v), {
+      message: 'Enter a valid UPI ID (e.g. name@okaxis or 9822012345@ybl)',
+    })
+    .transform((v) => (v.length > 0 ? v : null)),
+});
+
+export type FreelancerBankDetails = z.infer<typeof freelancerBankDetailsSchema>;
 
 export function normalizePaymentDetails(raw: unknown): StudioPaymentDetails {
   if (!raw || typeof raw !== 'object') {

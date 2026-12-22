@@ -56,6 +56,7 @@ export default async function QuotationCreateByLeadPage(props: { params: Promise
           customerEmail: lead.customer?.email || (lead as any).customerEmail || 'N/A',
           status: lead.status,
           budgetRange: (lead as any).budgetRange || null,
+          eventType: (lead as any).inquiry?.eventType || (lead as any).eventType || null,
         }}
         packages={packages}
         defaultCommitmentTenets={defaultCommitmentTenets}

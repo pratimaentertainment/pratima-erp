@@ -1952,8 +1952,9 @@ model SubEvent {
   crewReportingNote String?
   notes             String?
 
-  shootStatus ShootStatus @default(SCHEDULED)
-  completedAt DateTime?
+  shootStatus       ShootStatus @default(SCHEDULED)
+  completedAt       DateTime?
+  scheduleUpdatedAt DateTime?
 
   staffAssignments     StaffAssignment[]
   shootGearAllocations ShootGearAllocation[]
@@ -2074,9 +2075,14 @@ model Freelancer {
   phone          String
   whatsapp       String?
   specialty      String
-  defaultDayRate Decimal?  @db.Decimal(10, 2)
-  panNumber      String?
-  notes          String?
+  defaultDayRate    Decimal?  @db.Decimal(10, 2)
+  panNumber         String?
+  bankAccountNumber String?
+  bankIfsc          String?
+  bankName          String?
+  accountHolderName String?
+  upiId             String?
+  notes             String?
   isActive       Boolean   @default(true)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt

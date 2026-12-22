@@ -5,6 +5,10 @@ import {
   resolveStaffAccrualPlan,
   toPaise,
 } from '../src/lib/finance/pricing-calculator';
+import {
+  hasCallSheetDetailsChanged,
+  hasSubEventScheduleOrLocationChanged,
+} from '../src/lib/utils/sub-event-schedule';
 
 function runTest(name: string, fn: () => void): void {
   fn();
@@ -131,6 +135,71 @@ runTest('4. Receipt settlement integer-paise allocation guarantees exact amount 
   assert.throws(() => calculateReceiptSettlementPaise({ amount: 100, surplusAmount: 150 }));
   assert.throws(() => calculateReceiptSettlementPaise({ amount: -10 }));
   assert.throws(() => calculateReceiptSettlementPaise({ amount: Number.NaN }));
+});
+
+runTest('5. SubEvent schedule diff ignores unchanged/equivalent inputs and flags real edits cleanly', () => {
+  const existing = {
+    startTime: '09:30',
+    endTime: '18:00',
+    eventStartTime: '11:15',
+    locationVenue: 'Grand Palace Hall',
+    venueAddress: 'MG Road, Pune',
+    googleMapsUrl: 'https://maps.google.com/?q=18.52,73.85',
+    crewReportingNote: 'Enter via Gate 2',
+  };
+
+  // Identical fields (even with AM/PM vs 24h or extra whitespace) must NOT count as changed
+  assert.equal(
+    hasSubEventScheduleOrLocationChanged(existing, {
+      callTime: '9:30 AM',
+      packUpTime: '06:00 PM',
+      eventStartTime: '11:15 AM',
+      venue: '  Grand Palace Hall ',
+      address: 'MG Road, Pune',
+      googleMapsUrl: 'https://maps.google.com/?q=18.52,73.85',
+      crewReportingNote: 'Enter via Gate 2',
+    }),
+    false
+  );
+
+  // Changing venue or call time or crew note triggers scheduleUpdatedAt
+  assert.equal(
+    hasSubEventScheduleOrLocationChanged(existing, {
+      callTime: '09:00',
+      packUpTime: '18:00',
+      eventStartTime: '11:15',
+      venue: 'Grand Palace Hall',
+      address: 'MG Road, Pune',
+      googleMapsUrl: 'https://maps.google.com/?q=18.52,73.85',
+      crewReportingNote: 'Enter via Gate 2',
+    }),
+    true
+  );
+
+  // Legacy SubEvent without scheduleUpdatedAt must never show false alarm even if updatedAt > callSheet.updatedAt
+  assert.equal(
+    hasCallSheetDetailsChanged(
+      { scheduleUpdatedAt: null },
+      { updatedAt: '2026-12-20T10:00:00Z', createdAt: '2026-12-20T10:00:00Z' }
+    ),
+    false
+  );
+
+  // Real schedule edit after CallSheet dispatch triggers badge; re-dispatch clears it
+  assert.equal(
+    hasCallSheetDetailsChanged(
+      { scheduleUpdatedAt: '2026-12-20T12:00:00Z' },
+      { updatedAt: '2026-12-20T10:00:00Z', createdAt: '2026-12-20T10:00:00Z' }
+    ),
+    true
+  );
+  assert.equal(
+    hasCallSheetDetailsChanged(
+      { scheduleUpdatedAt: '2026-12-20T12:00:00Z' },
+      { updatedAt: '2026-12-20T12:05:00Z', createdAt: '2026-12-20T10:00:00Z' }
+    ),
+    false
+  );
 });
 
 console.log('ALL PAYOUT, TDS & RECEIPT MATH TESTS PASSED.');

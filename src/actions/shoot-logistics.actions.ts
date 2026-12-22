@@ -26,9 +26,23 @@ import {
   updateSubEventVenueScheduleSchema,
   buildCrewCallSheetText,
   buildGoogleMapsUrl,
+  hasSubEventScheduleOrLocationChanged,
   sanitizeHttpsUrl,
   type UpdateSubEventVenueScheduleInput,
 } from '@/lib/utils/sub-event-schedule';
+import { freelancerBankDetailsSchema } from '@/lib/validations/payment-details.schema';
+
+const FREELANCER_ADMIN_ROLES = new Set([
+  'SUPER_ADMIN',
+  'TENANT_OWNER',
+  'STUDIO_OWNER',
+  'OWNER',
+  'TENANT_ADMIN',
+  'ADMIN',
+  'FINANCE',
+  'FINANCE_MANAGER',
+  'ACCOUNTANT',
+]);
 
 /**
  * Validates active tenant user session and retrieves user & tenant context.
@@ -54,7 +68,28 @@ async function validateSession() {
     tenantId: user.tenantId as string,
     userId: user.id as string,
     branchId: branchId as string,
+    sessionRole: String(user.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_'),
   };
+}
+
+async function authorizeFreelancerBankMutation(
+  userId: string,
+  sessionRole: string,
+  branchId?: string
+): Promise<boolean> {
+  if (FREELANCER_ADMIN_ROLES.has(sessionRole)) return true;
+  return RoleService.hasAnyPermission(
+    userId,
+    [
+      { module: 'FINANCE', action: 'UPDATE' },
+      { module: 'FINANCE', action: 'MANAGE' },
+      { module: 'PROJECT', action: 'UPDATE' },
+      { module: 'PROJECT', action: 'MANAGE' },
+      { module: 'OPERATIONS', action: 'UPDATE' },
+      { module: 'OPERATIONS', action: 'MANAGE' },
+    ],
+    branchId || undefined
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -79,6 +114,10 @@ const createProjectFreelancerSchema = z.object({
   defaultDayRate: z.union([z.number().min(0), z.string(), z.null()]).optional(),
   panNumber: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+}).extend(freelancerBankDetailsSchema.shape);
+
+const updateProjectFreelancerSchema = createProjectFreelancerSchema.extend({
+  id: z.string().uuid('Invalid Freelancer ID'),
 });
 
 const assignCrewToSubEventSchema = z
@@ -747,9 +786,17 @@ export async function assignCrewToSubEventAction(data: z.infer<typeof assignCrew
  * 3.1 Quick inline creation of an external project-specific freelancer
  * Zero login credentials created, zero dummy emails fabricated.
  */
-export async function createProjectFreelancerAction(data: z.infer<typeof createProjectFreelancerSchema>) {
+export async function createProjectFreelancerAction(data: z.input<typeof createProjectFreelancerSchema>) {
   try {
-    const { tenantId } = await validateSession();
+    const { tenantId, userId, branchId, sessionRole } = await validateSession();
+    const canManage = await authorizeFreelancerBankMutation(userId, sessionRole, branchId);
+    if (!canManage) {
+      return {
+        success: false,
+        error: 'Unauthorized: You do not have permission to add freelancers or bank details.',
+      };
+    }
+
     const validated = createProjectFreelancerSchema.parse(data);
 
     let dayRate: Prisma.Decimal | null = null;
@@ -768,7 +815,12 @@ export async function createProjectFreelancerAction(data: z.infer<typeof createP
         whatsapp: validated.whatsapp?.trim() || validated.phone.trim(),
         specialty: validated.specialty.trim(),
         defaultDayRate: dayRate,
-        panNumber: validated.panNumber?.trim() || null,
+        panNumber: validated.panNumber?.trim().toUpperCase() || null,
+        bankAccountNumber: validated.bankAccountNumber ?? null,
+        bankIfsc: validated.bankIfsc ?? null,
+        bankName: validated.bankName ?? null,
+        accountHolderName: validated.accountHolderName ?? null,
+        upiId: validated.upiId ?? null,
         notes: validated.notes?.trim() || null,
         isActive: true,
       },
@@ -776,6 +828,7 @@ export async function createProjectFreelancerAction(data: z.infer<typeof createP
 
     revalidatePath('/operations/dispatch');
     revalidatePath('/operations/bookings');
+    revalidatePath('/finance/payouts');
     revalidatePath('/dashboard');
 
     return {
@@ -784,9 +837,91 @@ export async function createProjectFreelancerAction(data: z.infer<typeof createP
     };
   } catch (error: any) {
     console.error('[CREATE_PROJECT_FREELANCER_ERROR]', error);
+    if (error instanceof z.ZodError) {
+      return {
+        success: false,
+        error: error.issues[0]?.message || 'Invalid freelancer or bank details.',
+      };
+    }
     return {
       success: false,
       error: error?.message || 'Failed to create project freelancer.',
+    };
+  }
+}
+
+/**
+ * 3.2 Updates an existing project freelancer's profile and payout Bank / UPI details.
+ */
+export async function updateProjectFreelancerAction(data: z.input<typeof updateProjectFreelancerSchema>) {
+  try {
+    const { tenantId, userId, branchId, sessionRole } = await validateSession();
+    const canManage = await authorizeFreelancerBankMutation(userId, sessionRole, branchId);
+    if (!canManage) {
+      return {
+        success: false,
+        error: 'Unauthorized: You do not have permission to update freelancer bank or UPI details.',
+      };
+    }
+
+    const validated = updateProjectFreelancerSchema.parse(data);
+
+    const existing = await prisma.freelancer.findFirst({
+      where: { id: validated.id, tenantId, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      return { success: false, error: 'Freelancer not found or unauthorized.' };
+    }
+
+    let dayRate: Prisma.Decimal | null = null;
+    if (validated.defaultDayRate !== undefined && validated.defaultDayRate !== null && validated.defaultDayRate !== '') {
+      const num = Number(validated.defaultDayRate);
+      if (!isNaN(num) && num >= 0) {
+        dayRate = new Prisma.Decimal(num);
+      }
+    }
+
+    const updated = await prisma.freelancer.update({
+      where: { id: existing.id },
+      data: {
+        name: validated.name.trim(),
+        phone: validated.phone.trim(),
+        whatsapp: validated.whatsapp?.trim() || validated.phone.trim(),
+        specialty: validated.specialty.trim(),
+        defaultDayRate: dayRate,
+        panNumber: validated.panNumber?.trim().toUpperCase() || null,
+        bankAccountNumber: validated.bankAccountNumber ?? null,
+        bankIfsc: validated.bankIfsc ?? null,
+        bankName: validated.bankName ?? null,
+        accountHolderName: validated.accountHolderName ?? null,
+        upiId: validated.upiId ?? null,
+        notes: validated.notes?.trim() || null,
+      },
+    });
+
+    revalidatePath('/operations/dispatch');
+    revalidatePath('/operations/bookings');
+    revalidatePath('/finance/payouts');
+    revalidatePath('/dashboard');
+
+    return {
+      success: true,
+      data: serializePrisma(updated),
+      message: 'Freelancer details updated.',
+    };
+  } catch (error: any) {
+    console.error('[UPDATE_PROJECT_FREELANCER_ERROR]', error);
+    if (error instanceof z.ZodError) {
+      return {
+        success: false,
+        error: error.issues[0]?.message || 'Invalid freelancer or bank details.',
+      };
+    }
+    return {
+      success: false,
+      error: error?.message || 'Failed to update project freelancer.',
     };
   }
 }
@@ -893,6 +1028,7 @@ export async function generateAndDispatchCallSheetAction(data: z.infer<typeof ge
           dressCode: validated.dressCode?.trim() || 'All Black Professional',
           specialNotes: validated.specialNotes?.trim() || null,
           leadDirectorId: validated.leadDirectorId || null,
+          updatedAt: new Date(),
         },
         include: { leadDirector: true },
       });
@@ -1304,6 +1440,8 @@ export async function updateSubEventVenueScheduleAction(
       return { success: false, error: 'Sub-event function not found or unauthorized.' };
     }
 
+    const detailsChanged = hasSubEventScheduleOrLocationChanged(existing, validated);
+
     const updated = await prisma.subEvent.update({
       where: { id: existing.id },
       data: {
@@ -1314,6 +1452,7 @@ export async function updateSubEventVenueScheduleAction(
         venueAddress: validated.address,
         googleMapsUrl: validated.googleMapsUrl,
         crewReportingNote: validated.crewReportingNote,
+        ...(detailsChanged ? { scheduleUpdatedAt: new Date() } : {}),
       },
     });
 

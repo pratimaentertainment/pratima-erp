@@ -154,6 +154,71 @@ export const updateSubEventVenueScheduleSchema = z.object({
 
 export type UpdateSubEventVenueScheduleInput = z.infer<typeof updateSubEventVenueScheduleSchema>;
 
+const normStr = (val?: string | null): string => (val ?? '').trim();
+
+/**
+ * Compares existing SubEvent schedule/venue fields against normalized incoming values.
+ * Returns true ONLY if at least one of the 7 shoot-critical fields actually changed.
+ */
+export function hasSubEventScheduleOrLocationChanged(
+  existing: {
+    startTime?: string | null;
+    endTime?: string | null;
+    eventStartTime?: string | null;
+    locationVenue?: string | null;
+    venueAddress?: string | null;
+    googleMapsUrl?: string | null;
+    crewReportingNote?: string | null;
+  },
+  incoming: {
+    callTime: string;
+    packUpTime: string;
+    eventStartTime?: string | null;
+    venue?: string | null;
+    address?: string | null;
+    googleMapsUrl?: string | null;
+    crewReportingNote?: string | null;
+  }
+): boolean {
+  if (normalizeTo24HourTime(existing.startTime) !== normalizeTo24HourTime(incoming.callTime)) {
+    return true;
+  }
+  if (normalizeTo24HourTime(existing.endTime) !== normalizeTo24HourTime(incoming.packUpTime)) {
+    return true;
+  }
+  if (normalizeTo24HourTime(existing.eventStartTime) !== normalizeTo24HourTime(incoming.eventStartTime)) {
+    return true;
+  }
+  if (normStr(existing.locationVenue) !== normStr(incoming.venue)) {
+    return true;
+  }
+  if (normStr(existing.venueAddress) !== normStr(incoming.address)) {
+    return true;
+  }
+  if (normStr(existing.googleMapsUrl) !== normStr(incoming.googleMapsUrl)) {
+    return true;
+  }
+  if (normStr(existing.crewReportingNote) !== normStr(incoming.crewReportingNote)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Accurate Call Sheet staleness detector:
+ * True ONLY when a CallSheet exists AND SubEvent.scheduleUpdatedAt was stamped AFTER the latest CallSheet dispatch/update.
+ */
+export function hasCallSheetDetailsChanged(
+  subEvent: { scheduleUpdatedAt?: Date | string | null } | null | undefined,
+  callSheet: { updatedAt?: Date | string | null; createdAt?: Date | string | null } | null | undefined
+): boolean {
+  if (!subEvent?.scheduleUpdatedAt || !callSheet) return false;
+  const scheduleMs = new Date(subEvent.scheduleUpdatedAt).getTime();
+  const csRef = callSheet.updatedAt || callSheet.createdAt;
+  const csMs = csRef ? new Date(csRef).getTime() : 0;
+  return Number.isFinite(scheduleMs) && Number.isFinite(csMs) && scheduleMs > 0 && csMs > 0 && scheduleMs > csMs;
+}
+
 export interface CrewCallSheetTextParams {
   studioName: string;
   bookingTitle: string;
