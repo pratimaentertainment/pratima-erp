@@ -11,6 +11,11 @@ import { checkTenantLockStatus } from '@/services/billing/subscription-guard.ser
 import { SubscriptionLockScreen } from '@/components/billing/subscription-lock-screen';
 import { getActivePlatformBroadcast } from '@/actions/super-admin-governance.actions';
 import { BreadcrumbProvider } from '@/components/layout/Breadcrumbs';
+import {
+  getMaintenanceConfig,
+  shouldShowFullMaintenanceScreen,
+} from '@/config/maintenance';
+import { MaintenanceLockScreen } from '@/components/layout/maintenance-notice';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -66,6 +71,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
     context.user?.role === 'SUPER_ADMIN' ||
     context.user?.roles?.includes('SUPER_ADMIN');
 
+  const maintenanceConfig = getMaintenanceConfig();
+
+  if (
+    shouldShowFullMaintenanceScreen(maintenanceConfig, {
+      isSuperAdmin: Boolean(isSuperAdmin),
+      pathname: currentPath,
+    })
+  ) {
+    return <MaintenanceLockScreen config={maintenanceConfig} />;
+  }
+
   if (context.tenantId && !isSuperAdmin) {
     const lockStatus = await checkTenantLockStatus(context.tenantId);
 
@@ -90,7 +106,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <AutoLogoutProvider>
         <TenantSplashScreen tenant={context?.tenant}>
           <BreadcrumbProvider>
-            <DashboardShell context={context} broadcast={broadcast}>{children}</DashboardShell>
+            <DashboardShell
+              context={context}
+              broadcast={broadcast}
+              maintenance={maintenanceConfig}
+            >
+              {children}
+            </DashboardShell>
           </BreadcrumbProvider>
         </TenantSplashScreen>
       </AutoLogoutProvider>
