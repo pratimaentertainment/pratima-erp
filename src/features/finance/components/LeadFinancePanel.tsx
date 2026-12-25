@@ -25,6 +25,7 @@ import {
   recordPaymentAction,
   generateInvoiceFromQuotationAction,
 } from '@/actions/finance.actions';
+import { useTranslation } from '@/providers/i18n-context';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -72,6 +73,7 @@ export function LeadFinancePanel({
   onNavigateToQuotations,
 }: LeadFinancePanelProps) {
   const router = useRouter();
+  const { t } = useTranslation();
   const [isSubmittingPayment, startPaymentTransition] = useTransition();
   const [isGeneratingInvoice, startGenerateTransition] = useTransition();
 
@@ -128,13 +130,13 @@ export function LeadFinancePanel({
 
     const numAmount = Number(paymentAmount);
     if (isNaN(numAmount) || numAmount <= 0) {
-      setFormError('Please specify a valid payment amount greater than zero.');
+      setFormError(t('financePanels.toastInvalidAmount'));
       return;
     }
 
     if (numAmount > balanceDue) {
       setFormError(
-        `Payment amount cannot exceed remaining balance of ${formatMoney(balanceDue)}.`
+        t('financePanels.toastExceedsBalance', { amount: formatMoney(balanceDue) })
       );
       return;
     }
@@ -154,18 +156,16 @@ export function LeadFinancePanel({
 
         const res = await recordPaymentAction(payload);
         if (res.success) {
-          toast.success(
-            `Payment of ${formatMoney(numAmount)} recorded successfully!`
-          );
+          toast.success(t('bookings.toastPaymentRecorded'));
           setIsRecordPaymentOpen(false);
           router.refresh();
         } else {
-          setFormError(res.error || 'Failed to record payment');
-          toast.error(res.error || 'Failed to record payment');
+          setFormError(res.error || t('bookings.toastPaymentFailed'));
+          toast.error(res.error || t('bookings.toastPaymentFailed'));
         }
       } catch (err: any) {
-        setFormError(err?.message || 'An unexpected error occurred');
-        toast.error(err?.message || 'An unexpected error occurred');
+        setFormError(err?.message || t('financePanels.toastUnexpectedError'));
+        toast.error(err?.message || t('financePanels.toastUnexpectedError'));
       }
     });
   };
@@ -176,13 +176,13 @@ export function LeadFinancePanel({
       try {
         const res = await generateInvoiceFromQuotationAction(quotationId);
         if (res.success) {
-          toast.success('Invoice generated successfully from approved quotation!');
+          toast.success(t('financePanels.toastInvoiceGenerated'));
           router.refresh();
         } else {
-          toast.error(res.error || 'Failed to generate invoice');
+          toast.error(res.error || t('financePanels.toastInvoiceGenerateFailed'));
         }
       } catch (err: any) {
-        toast.error(err?.message || 'Failed to generate invoice');
+        toast.error(err?.message || t('financePanels.toastInvoiceGenerateFailed'));
       }
     });
   };
@@ -194,7 +194,7 @@ export function LeadFinancePanel({
         return (
           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300">
             <CheckCircle2 className="w-3 h-3 mr-1" />
-            Paid in Full
+            {t('financePanels.paidInFull')}
           </Badge>
         );
       case 'PARTIALLY_PAID':
@@ -202,7 +202,7 @@ export function LeadFinancePanel({
         return (
           <Badge className="bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300">
             <Clock className="w-3 h-3 mr-1" />
-            Partially Paid
+            {t('invoices.statusPartiallyPaid')}
           </Badge>
         );
       case 'UNPAID':
@@ -210,19 +210,19 @@ export function LeadFinancePanel({
         return (
           <Badge className="bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300">
             <AlertCircle className="w-3 h-3 mr-1" />
-            Unpaid
+            {t('common.status.unpaid')}
           </Badge>
         );
       case 'DRAFT':
         return (
           <Badge variant="outline" className="text-gray-600">
-            Draft
+            {t('common.status.draft')}
           </Badge>
         );
       case 'CANCELLED':
         return (
           <Badge variant="outline" className="text-red-500 border-red-200">
-            Cancelled
+            {t('common.status.cancelled')}
           </Badge>
         );
       default:
@@ -248,7 +248,7 @@ export function LeadFinancePanel({
             variant="secondary"
             className="bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-blue-200 font-mono text-[11px]"
           >
-            Bank Transfer
+            {t('financePanels.methodBankShort')}
           </Badge>
         );
       case 'CARD':
@@ -257,7 +257,7 @@ export function LeadFinancePanel({
             variant="secondary"
             className="bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border-indigo-200 font-mono text-[11px]"
           >
-            Card
+            {t('bookings.paymentMethods.card')}
           </Badge>
         );
       case 'CASH':
@@ -266,7 +266,7 @@ export function LeadFinancePanel({
             variant="secondary"
             className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-200 font-mono text-[11px]"
           >
-            Cash
+            {t('bookings.paymentMethods.cash')}
           </Badge>
         );
       case 'CHEQUE':
@@ -275,7 +275,7 @@ export function LeadFinancePanel({
             variant="secondary"
             className="bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-200 font-mono text-[11px]"
           >
-            Cheque
+            {t('bookings.paymentMethods.cheque')}
           </Badge>
         );
       default:
@@ -297,16 +297,14 @@ export function LeadFinancePanel({
           </div>
           <div className="space-y-1.5">
             <h3 className="font-semibold text-lg text-foreground">
-              No active invoice for this lead
+              {t('financePanels.leadEmptyTitle')}
             </h3>
             <p className="text-sm text-muted-foreground">
-              No active invoice for this lead. Await quotation approval.
+              {t('financePanels.leadEmptyDesc')}
             </p>
           </div>
           <p className="text-xs text-muted-foreground bg-muted/50 p-3.5 rounded-lg border text-left leading-relaxed">
-            Invoices are auto-generated when a client accepts a commercial quotation.
-            Once generated, you can track advance receipts, manage payment schedules,
-            and monitor outstanding dues right here.
+            {t('financePanels.leadEmptyHint')}
           </p>
           {approvedQuotation && (
             <div className="pt-2">
@@ -320,8 +318,9 @@ export function LeadFinancePanel({
                 ) : (
                   <Sparkles className="w-4 h-4" />
                 )}
-                Generate Invoice for Approved Quotation (
-                {formatMoney(approvedQuotation.totalAmount)})
+                {t('financePanels.generateInvoiceBtn', {
+                  amount: formatMoney(approvedQuotation.totalAmount),
+                })}
               </Button>
             </div>
           )}
@@ -336,7 +335,7 @@ export function LeadFinancePanel({
       {invoices.length > 1 && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            Invoices ({invoices.length}):
+            {t('financePanels.invoicesCountColon', { count: invoices.length })}
           </span>
           {invoices.map((inv) => (
             <button
@@ -373,7 +372,7 @@ export function LeadFinancePanel({
             suppressHydrationWarning
           >
             <span>
-              Issued:{' '}
+              {t('financePanels.issuedPrefix')}{' '}
               <strong className="text-foreground font-medium">
                 {activeInvoice.issueDate
                   ? format(new Date(activeInvoice.issueDate), 'PP')
@@ -382,18 +381,18 @@ export function LeadFinancePanel({
             </span>
             <span>•</span>
             <span>
-              Due:{' '}
+              {t('financePanels.duePrefix')}{' '}
               <strong className="text-foreground font-medium">
                 {activeInvoice.dueDate
                   ? format(new Date(activeInvoice.dueDate), 'PP')
-                  : 'Upon Receipt'}
+                  : t('financePanels.uponReceipt')}
               </strong>
             </span>
             {activeInvoice.quotation && (
               <>
                 <span>•</span>
                 <span>
-                  Quote Ref:{' '}
+                  {t('financePanels.quoteRefColon')}{' '}
                   <strong className="font-mono text-foreground">
                     {activeInvoice.quotation.quotationCode ||
                       activeInvoice.quotation.id?.slice(0, 8)}
@@ -411,7 +410,7 @@ export function LeadFinancePanel({
             className="gap-2 font-semibold shadow-xs"
           >
             <CreditCard className="w-4 h-4" />
-            {isFullyPaid ? 'Invoice Settled' : 'Record Payment'}
+            {isFullyPaid ? t('financePanels.invoiceSettled') : t('bookings.recordPayment')}
           </Button>
         </div>
       </div>
@@ -422,7 +421,7 @@ export function LeadFinancePanel({
         <Card className="shadow-xs">
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-              <span>Grand Total</span>
+              <span>{t('quotations.grandTotal')}</span>
               <FileText className="w-4 h-4 text-muted-foreground" />
             </CardTitle>
           </CardHeader>
@@ -434,9 +433,9 @@ export function LeadFinancePanel({
               {formatMoney(grandTotal)}
             </div>
             <p className="text-xs text-muted-foreground mt-1" suppressHydrationWarning>
-              Subtotal: {formatMoney(Number(activeInvoice.subtotal || 0))}
+              {t('financePanels.subtotalColon', { amount: formatMoney(Number(activeInvoice.subtotal || 0)) })}
               {Number(activeInvoice.taxAmount) > 0
-                ? ` | Tax: +${formatMoney(Number(activeInvoice.taxAmount))}`
+                ? ` | ${t('financePanels.taxPipeSuffix', { amount: formatMoney(Number(activeInvoice.taxAmount)) })}`
                 : ''}
             </p>
           </CardContent>
@@ -446,7 +445,7 @@ export function LeadFinancePanel({
         <Card className="shadow-xs">
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-              <span>Paid Amount</span>
+              <span>{t('financePanels.paidAmountTitle')}</span>
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </CardTitle>
           </CardHeader>
@@ -458,8 +457,9 @@ export function LeadFinancePanel({
               {formatMoney(paidAmount)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              {collectionPercentage}% collected across {payments.length} receipt
-              {payments.length === 1 ? '' : 's'}
+              {payments.length === 1
+                ? t('financePanels.collectedAcrossSingle', { pct: collectionPercentage })
+                : t('financePanels.collectedAcrossPlural', { pct: collectionPercentage, count: payments.length })}
             </p>
           </CardContent>
         </Card>
@@ -468,7 +468,7 @@ export function LeadFinancePanel({
         <Card className="shadow-xs">
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-              <span>Balance Due</span>
+              <span>{t('financePanels.balanceDueTitle')}</span>
               <AlertCircle
                 className={`w-4 h-4 ${
                   balanceDue > 0
@@ -491,8 +491,8 @@ export function LeadFinancePanel({
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               {balanceDue <= 0
-                ? 'All dues cleared'
-                : 'Remaining balance receivable'}
+                ? t('financePanels.allDuesCleared')
+                : t('financePanels.remainingBalanceReceivable')}
             </p>
           </CardContent>
         </Card>
@@ -501,10 +501,13 @@ export function LeadFinancePanel({
       {/* Collection Progress Bar */}
       <div className="bg-card p-4 rounded-xl border shadow-xs space-y-2">
         <div className="flex justify-between items-center text-xs font-medium">
-          <span className="text-muted-foreground">Collection Status</span>
+          <span className="text-muted-foreground">{t('financePanels.collectionStatus')}</span>
           <span className="font-mono font-semibold" suppressHydrationWarning>
-            {formatMoney(paidAmount)} of {formatMoney(grandTotal)} (
-            {collectionPercentage}%)
+            {t('financePanels.paidOfTotalPct', {
+              paid: formatMoney(paidAmount),
+              total: formatMoney(grandTotal),
+              pct: collectionPercentage,
+            })}
           </span>
         </div>
         <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
@@ -521,10 +524,10 @@ export function LeadFinancePanel({
           <div>
             <CardTitle className="text-base font-semibold flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-primary" />
-              Payment History & Receipts
+              {t('financePanels.paymentHistoryTitle')}
             </CardTitle>
             <CardDescription className="text-xs mt-0.5">
-              Chronological log of payments and advances credited to this invoice
+              {t('financePanels.leadHistoryDesc')}
             </CardDescription>
           </div>
           {!isFullyPaid && (
@@ -535,7 +538,7 @@ export function LeadFinancePanel({
               className="gap-1 text-xs"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add Payment
+              {t('financePanels.addPaymentBtn')}
             </Button>
           )}
         </CardHeader>
@@ -543,10 +546,9 @@ export function LeadFinancePanel({
           {payments.length === 0 ? (
             <div className="py-10 text-center space-y-2 text-muted-foreground">
               <Receipt className="w-8 h-8 mx-auto opacity-40" />
-              <p className="text-sm font-medium">No payments recorded yet</p>
+              <p className="text-sm font-medium">{t('financePanels.noPaymentsTitle')}</p>
               <p className="text-xs max-w-sm mx-auto">
-                Click &quot;Record Payment&quot; above to log an advance payment,
-                deposit, or installment from the client.
+                {t('financePanels.leadNoPaymentsDesc')}
               </p>
             </div>
           ) : (
@@ -554,13 +556,13 @@ export function LeadFinancePanel({
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/40">
-                    <TableHead className="font-semibold text-xs">Receipt No</TableHead>
-                    <TableHead className="font-semibold text-xs">Date</TableHead>
-                    <TableHead className="font-semibold text-xs">Method</TableHead>
-                    <TableHead className="font-semibold text-xs">Reference</TableHead>
-                    <TableHead className="font-semibold text-xs">Status</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colReceiptNo')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colDate')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colMethod')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colReference')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colStatus')}</TableHead>
                     <TableHead className="font-semibold text-xs text-right">
-                      Amount
+                      {t('financePanels.colAmount')}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -611,10 +613,10 @@ export function LeadFinancePanel({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-primary" />
-              Record Payment
+              {t('bookings.recordPayment')}
             </DialogTitle>
             <DialogDescription>
-              Record an advance payment or installment received for Invoice{' '}
+              {t('financePanels.recordPaymentModalDescPrefix')}{' '}
               <strong className="font-mono text-foreground">
                 {activeInvoice.invoiceNumber}
               </strong>
@@ -625,7 +627,7 @@ export function LeadFinancePanel({
           {/* Invoice Summary Header in Modal */}
           <div className="bg-muted/60 p-3.5 rounded-lg border grid grid-cols-2 gap-4 text-xs">
             <div>
-              <span className="text-muted-foreground block">Invoice Total</span>
+              <span className="text-muted-foreground block">{t('financePanels.invoiceTotalLabel')}</span>
               <span
                 className="font-bold text-sm font-mono text-foreground"
                 suppressHydrationWarning
@@ -634,7 +636,7 @@ export function LeadFinancePanel({
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground block">Remaining Balance</span>
+              <span className="text-muted-foreground block">{t('financePanels.remainingBalanceLabel')}</span>
               <span
                 className="font-bold text-sm font-mono text-rose-600 dark:text-rose-400"
                 suppressHydrationWarning
@@ -655,14 +657,14 @@ export function LeadFinancePanel({
             {/* Amount */}
             <div className="space-y-2">
               <div className="flex justify-between items-center">
-                <Label htmlFor="paymentAmount">Amount (₹) *</Label>
+                <Label htmlFor="paymentAmount">{t('financePanels.amountRequiredLabel')}</Label>
                 <div className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => setPaymentAmount(balanceDue.toString())}
                     className="text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary font-semibold hover:bg-primary/20 transition-colors cursor-pointer"
                   >
-                    Full Balance ({formatMoney(balanceDue)})
+                    {t('financePanels.fullBalanceBtn', { amount: formatMoney(balanceDue) })}
                   </button>
                   {balanceDue > 1000 && (
                     <button
@@ -683,7 +685,7 @@ export function LeadFinancePanel({
                 min="1"
                 max={balanceDue}
                 step="0.01"
-                placeholder={`Enter amount up to ₹${balanceDue}`}
+                placeholder={t('financePanels.enterAmountPlaceholder', { max: balanceDue })}
                 value={paymentAmount}
                 onChange={(e) => {
                   setPaymentAmount(e.target.value);
@@ -693,42 +695,42 @@ export function LeadFinancePanel({
                 className="font-mono text-base font-semibold"
               />
               <p className="text-[11px] text-muted-foreground">
-                Maximum payable: {formatMoney(balanceDue)}
+                {t('financePanels.maxPayableHint', { amount: formatMoney(balanceDue) })}
               </p>
             </div>
 
             {/* Payment Method */}
             <div className="space-y-2">
-              <Label htmlFor="paymentMethod">Payment Method *</Label>
+              <Label htmlFor="paymentMethod">{t('financePanels.paymentMethodRequired')}</Label>
               <Select
                 value={paymentMethod}
                 onValueChange={(val) => setPaymentMethod(val as PaymentMethod)}
               >
                 <SelectTrigger id="paymentMethod" className="w-full">
-                  <SelectValue placeholder="Select payment method" />
+                  <SelectValue placeholder={t('financePanels.selectMethodPlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="UPI">
-                    UPI (Google Pay / PhonePe / Paytm / QR)
+                    {t('financePanels.methodUpiLong')}
                   </SelectItem>
                   <SelectItem value="BANK_TRANSFER">
-                    Bank Transfer (NEFT / RTGS / IMPS)
+                    {t('financePanels.methodBankLong')}
                   </SelectItem>
-                  <SelectItem value="CARD">Credit / Debit Card</SelectItem>
-                  <SelectItem value="CASH">Cash</SelectItem>
-                  <SelectItem value="CHEQUE">Cheque / Demand Draft</SelectItem>
-                  <SelectItem value="OTHER">Other</SelectItem>
+                  <SelectItem value="CARD">{t('financePanels.methodCardLong')}</SelectItem>
+                  <SelectItem value="CASH">{t('financePanels.methodCash')}</SelectItem>
+                  <SelectItem value="CHEQUE">{t('financePanels.methodChequeLong')}</SelectItem>
+                  <SelectItem value="OTHER">{t('financePanels.methodOther')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             {/* Transaction Reference */}
             <div className="space-y-2">
-              <Label htmlFor="transactionRef">Transaction Reference / UTR</Label>
+              <Label htmlFor="transactionRef">{t('invoices.txnRefUtr')}</Label>
               <Input
                 id="transactionRef"
                 type="text"
-                placeholder="e.g., UPI-94820392 or UTR12345678 or Cash Memo #12"
+                placeholder={t('financePanels.txnRefPlaceholder')}
                 value={transactionRef}
                 onChange={(e) => setTransactionRef(e.target.value)}
               />
@@ -736,7 +738,7 @@ export function LeadFinancePanel({
 
             {/* Payment Date */}
             <div className="space-y-2">
-              <Label htmlFor="paymentDate">Payment Date</Label>
+              <Label htmlFor="paymentDate">{t('bookings.paymentDate')}</Label>
               <Input
                 id="paymentDate"
                 type="date"
@@ -748,11 +750,11 @@ export function LeadFinancePanel({
 
             {/* Notes */}
             <div className="space-y-2">
-              <Label htmlFor="paymentNotes">Notes / Remarks</Label>
+              <Label htmlFor="paymentNotes">{t('financePanels.notesRemarksLabel')}</Label>
               <Input
                 id="paymentNotes"
                 type="text"
-                placeholder="e.g., Advance payment to lock wedding dates"
+                placeholder={t('financePanels.notesPlaceholderLead')}
                 value={paymentNotes}
                 onChange={(e) => setPaymentNotes(e.target.value)}
               />
@@ -765,7 +767,7 @@ export function LeadFinancePanel({
                 onClick={() => setIsRecordPaymentOpen(false)}
                 disabled={isSubmittingPayment}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -780,12 +782,12 @@ export function LeadFinancePanel({
                 {isSubmittingPayment ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Recording Payment...
+                    {t('financePanels.recordingPayment')}
                   </>
                 ) : (
                   <>
                     <Check className="w-4 h-4" />
-                    Confirm Payment
+                    {t('financePanels.confirmPaymentBtn')}
                   </>
                 )}
               </Button>

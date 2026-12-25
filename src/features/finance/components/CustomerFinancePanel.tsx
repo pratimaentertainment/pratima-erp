@@ -26,6 +26,7 @@ import { formatMoney } from '@/lib/currency';
 import { detectDocumentFinancialAnomaly, normalizePricingMode, resolveQuotationCode } from '@/lib/finance/pricing-calculator';
 import { recordPaymentAction } from '@/actions/finance.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 import { CreditNoteModal } from './CreditNoteModal';
 
 import { Button } from '@/components/ui/button';
@@ -57,12 +58,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-const CREDIT_NOTE_REASON_NAMES: Record<string, string> = {
-  CLIENT_DISCOUNT_ADJUSTMENT: 'Client Discount / Goodwill',
-  EVENT_CANCELLED: 'Event Cancelled',
-  POST_PRODUCTION_DEFICIENCY: 'Post-Production Deficiency',
-  OVERBILLING_CORRECTION: 'Overbilling Correction',
-  OTHER: 'Commercial Adjustment',
+const CREDIT_NOTE_REASON_KEYS: Record<string, string> = {
+  CLIENT_DISCOUNT_ADJUSTMENT: 'invoices.creditNote.reasons.discount',
+  EVENT_CANCELLED: 'invoices.creditNote.reasons.cancelled',
+  POST_PRODUCTION_DEFICIENCY: 'invoices.creditNote.reasons.deficiency',
+  OVERBILLING_CORRECTION: 'invoices.creditNote.reasons.overbilling',
+  OTHER: 'invoices.creditNote.reasons.other',
 };
 
 export interface CustomerFinancePanelProps {
@@ -81,6 +82,7 @@ export function CustomerFinancePanel({
   creditNotes = [],
 }: CustomerFinancePanelProps) {
   const router = useRouter();
+  const { t } = useTranslation();
   const [isSubmittingPayment, startPaymentTransition] = useTransition();
 
   // Dialog State for Credit Note
@@ -170,15 +172,15 @@ export function CustomerFinancePanel({
 
     const numAmount = Number(paymentAmount);
     if (isNaN(numAmount) || numAmount <= 0) {
-      setFormError('Please specify a valid payment amount greater than zero.');
+      setFormError(t('financePanels.toastInvalidAmount'));
       return;
     }
 
     if (numAmount > invoiceBalanceDue) {
       setFormError(
-        `Payment amount cannot exceed remaining invoice balance of ${formatMoney(
-          invoiceBalanceDue
-        )}.`
+        t('financePanels.toastExceedsBalance', {
+          amount: formatMoney(invoiceBalanceDue),
+        })
       );
       return;
     }
@@ -198,18 +200,16 @@ export function CustomerFinancePanel({
 
         const res = await recordPaymentAction(payload);
         if (res.success) {
-          toast.success(
-            `Payment of ${formatMoney(numAmount)} recorded successfully!`
-          );
+          toast.success(t('bookings.toastPaymentRecorded'));
           setIsRecordPaymentOpen(false);
           router.refresh();
         } else {
-          setFormError(res.error || 'Failed to record payment');
-          toast.error(res.error || 'Failed to record payment');
+          setFormError(res.error || t('bookings.toastPaymentFailed'));
+          toast.error(res.error || t('bookings.toastPaymentFailed'));
         }
       } catch (err: any) {
-        setFormError(err?.message || 'An unexpected error occurred');
-        toast.error(err?.message || 'An unexpected error occurred');
+        setFormError(err?.message || t('financePanels.toastUnexpectedError'));
+        toast.error(err?.message || t('financePanels.toastUnexpectedError'));
       }
     });
   };
@@ -221,7 +221,7 @@ export function CustomerFinancePanel({
         return (
           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300">
             <CheckCircle2 className="w-3 h-3 mr-1" />
-            Paid
+            {t('common.status.paid')}
           </Badge>
         );
       case 'PARTIALLY_PAID':
@@ -229,7 +229,7 @@ export function CustomerFinancePanel({
         return (
           <Badge className="bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300">
             <Clock className="w-3 h-3 mr-1" />
-            Partially Paid
+            {t('invoices.statusPartiallyPaid')}
           </Badge>
         );
       case 'UNPAID':
@@ -237,19 +237,19 @@ export function CustomerFinancePanel({
         return (
           <Badge className="bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300">
             <AlertCircle className="w-3 h-3 mr-1" />
-            Unpaid
+            {t('common.status.unpaid')}
           </Badge>
         );
       case 'DRAFT':
         return (
           <Badge variant="outline" className="text-gray-600">
-            Draft
+            {t('common.status.draft')}
           </Badge>
         );
       case 'CANCELLED':
         return (
           <Badge variant="outline" className="text-red-500 border-red-200">
-            Cancelled
+            {t('common.status.cancelled')}
           </Badge>
         );
       default:
@@ -275,7 +275,7 @@ export function CustomerFinancePanel({
             variant="secondary"
             className="bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-blue-200 font-mono text-[11px]"
           >
-            Bank Transfer
+            {t('financePanels.methodBankShort')}
           </Badge>
         );
       case 'CARD':
@@ -284,7 +284,7 @@ export function CustomerFinancePanel({
             variant="secondary"
             className="bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border-indigo-200 font-mono text-[11px]"
           >
-            Card
+            {t('bookings.paymentMethods.card')}
           </Badge>
         );
       case 'CASH':
@@ -293,7 +293,7 @@ export function CustomerFinancePanel({
             variant="secondary"
             className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-200 font-mono text-[11px]"
           >
-            Cash
+            {t('bookings.paymentMethods.cash')}
           </Badge>
         );
       case 'CHEQUE':
@@ -302,7 +302,7 @@ export function CustomerFinancePanel({
             variant="secondary"
             className="bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-200 font-mono text-[11px]"
           >
-            Cheque
+            {t('bookings.paymentMethods.cheque')}
           </Badge>
         );
       default:
@@ -320,17 +320,14 @@ export function CustomerFinancePanel({
           </div>
           <div className="space-y-1.5">
             <h3 className="font-semibold text-lg text-foreground">
-              No Billing Invoices for this Customer
+              {t('financePanels.customerEmptyTitle')}
             </h3>
             <p className="text-sm text-muted-foreground">
-              No active invoice for this customer. Invoices are automatically generated
-              upon quotation approval.
+              {t('financePanels.customerEmptyDesc')}
             </p>
           </div>
           <p className="text-xs text-muted-foreground bg-muted/50 p-3.5 rounded-lg border text-left leading-relaxed">
-            When a commercial quote is accepted by this client, the billing engine
-            provisions sequential invoices with automatic balance tracking, tax
-            schedules, and advance receipt recording.
+            {t('financePanels.customerEmptyHint')}
           </p>
         </CardContent>
       </Card>
@@ -344,7 +341,7 @@ export function CustomerFinancePanel({
         <Card className="shadow-xs">
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-              <span>Lifetime Invoiced</span>
+              <span>{t('financePanels.lifetimeInvoiced')}</span>
               <FileText className="w-4 h-4 text-muted-foreground" />
             </CardTitle>
           </CardHeader>
@@ -356,7 +353,9 @@ export function CustomerFinancePanel({
               {formatMoney(totalInvoiced)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Across {invoices.length} commercial invoice{invoices.length === 1 ? '' : 's'}
+              {invoices.length === 1
+                ? t('financePanels.acrossInvoicesSingle')
+                : t('financePanels.acrossInvoicesPlural', { count: invoices.length })}
             </p>
           </CardContent>
         </Card>
@@ -364,7 +363,7 @@ export function CustomerFinancePanel({
         <Card className="shadow-xs">
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-              <span>Total Collected</span>
+              <span>{t('invoices.kpiCollections')}</span>
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </CardTitle>
           </CardHeader>
@@ -376,7 +375,7 @@ export function CustomerFinancePanel({
               {formatMoney(totalPaid)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              {overallCollectionRate}% collection rate
+              {t('invoices.collectionRateSub', { pct: overallCollectionRate })}
             </p>
           </CardContent>
         </Card>
@@ -384,7 +383,7 @@ export function CustomerFinancePanel({
         <Card className="shadow-xs">
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-              <span>Outstanding Balance</span>
+              <span>{t('financePanels.outstandingBalance')}</span>
               <AlertCircle
                 className={`w-4 h-4 ${
                   totalBalanceDue > 0
@@ -406,7 +405,7 @@ export function CustomerFinancePanel({
               {formatMoney(totalBalanceDue)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              {totalBalanceDue <= 0 ? 'All customer accounts cleared' : 'Total receivables pending'}
+              {totalBalanceDue <= 0 ? t('financePanels.allAccountsCleared') : t('financePanels.totalReceivablesPending')}
             </p>
           </CardContent>
         </Card>
@@ -416,7 +415,7 @@ export function CustomerFinancePanel({
       {invoices.length > 1 && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            Select Invoice:
+            {t('financePanels.selectInvoiceColon')}
           </span>
           {invoices.map((inv) => (
             <button
@@ -455,7 +454,7 @@ export function CustomerFinancePanel({
               suppressHydrationWarning
             >
               <span>
-                Issued:{' '}
+                {t('financePanels.issuedPrefix')}{' '}
                 <strong className="text-foreground font-medium">
                   {activeInvoice.issueDate
                     ? format(new Date(activeInvoice.issueDate), 'PP')
@@ -464,18 +463,18 @@ export function CustomerFinancePanel({
               </span>
               <span>•</span>
               <span>
-                Due:{' '}
+                {t('financePanels.duePrefix')}{' '}
                 <strong className="text-foreground font-medium">
                   {activeInvoice.dueDate
                     ? format(new Date(activeInvoice.dueDate), 'PP')
-                    : 'Upon Receipt'}
+                    : t('financePanels.uponReceipt')}
                 </strong>
               </span>
               {activeInvoice.quotation && (
                 <>
                   <span>•</span>
                   <span>
-                    Quote:{' '}
+                    {t('financePanels.quoteColon')}{' '}
                     <Link
                       href={`/sales/quotations/${activeInvoice.quotation.id}`}
                       className="font-mono font-semibold text-primary hover:underline"
@@ -500,7 +499,7 @@ export function CustomerFinancePanel({
                 className="gap-2 font-semibold border-rose-500/30 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/20"
               >
                 <RotateCcw className="w-4 h-4" />
-                Issue Credit Note / Cancel
+                {t('financePanels.issueCreditNoteCancel')}
               </Button>
             )}
             <Button
@@ -510,10 +509,10 @@ export function CustomerFinancePanel({
             >
               <CreditCard className="w-4 h-4" />
               {activeInvoice.status === 'CANCELLED'
-                ? 'Invoice Cancelled'
+                ? t('financePanels.invoiceCancelled')
                 : isInvoiceFullyPaid
-                ? 'Invoice Settled'
-                : 'Record Payment'}
+                ? t('financePanels.invoiceSettled')
+                : t('bookings.recordPayment')}
             </Button>
           </div>
         </div>
@@ -524,14 +523,14 @@ export function CustomerFinancePanel({
         <div className="bg-card p-4 rounded-xl border shadow-xs space-y-2">
           <div className="flex justify-between items-center text-xs font-medium">
             <span className="text-muted-foreground">
-              Invoice Collection: {activeInvoice.invoiceNumber}
+              {t('financePanels.invoiceCollectionPrefix', { number: activeInvoice.invoiceNumber })}
             </span>
             <span className="font-mono font-semibold" suppressHydrationWarning>
-              {formatMoney(invoicePaidAmount)} of {formatMoney(invoiceGrandTotal)} (
-              {invoiceGrandTotal > 0
-                ? Math.round((invoicePaidAmount / invoiceGrandTotal) * 100)
-                : 0}
-              %)
+              {t('financePanels.paidOfTotalPct', {
+                paid: formatMoney(invoicePaidAmount),
+                total: formatMoney(invoiceGrandTotal),
+                pct: invoiceGrandTotal > 0 ? Math.round((invoicePaidAmount / invoiceGrandTotal) * 100) : 0,
+              })}
             </span>
           </div>
           <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
@@ -590,11 +589,11 @@ export function CustomerFinancePanel({
             <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <FileText className="w-4 h-4 text-primary" />
-                Invoice Line Items ({activeInvoice.invoiceNumber})
+                {t('financePanels.invoiceLineItemsTitle', { number: activeInvoice.invoiceNumber })}
               </CardTitle>
               {isLumpSumInvoice && (
                 <Badge variant="secondary" className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300">
-                  Lump-Sum Package
+                  {t('financePanels.lumpSumPackageBadge')}
                 </Badge>
               )}
             </CardHeader>
@@ -603,7 +602,7 @@ export function CustomerFinancePanel({
                 <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-800 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                   <div>
-                    <p className="font-semibold">Legacy Invoice Discrepancy Notice</p>
+                    <p className="font-semibold">{t('invoices.anomalyNoticeTitle')}</p>
                     <p className="mt-0.5 opacity-90">{invAnomaly.reason}</p>
                   </div>
                 </div>
@@ -614,11 +613,11 @@ export function CustomerFinancePanel({
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-muted/40">
-                        <TableHead className="text-xs font-semibold">Item</TableHead>
-                        <TableHead className="text-xs font-semibold">Qty</TableHead>
-                        <TableHead className="text-xs font-semibold text-right">Unit Price</TableHead>
-                        <TableHead className="text-xs font-semibold text-right">Tax</TableHead>
-                        <TableHead className="text-xs font-semibold text-right">Total</TableHead>
+                        <TableHead className="text-xs font-semibold">{t('financePanels.colItem')}</TableHead>
+                        <TableHead className="text-xs font-semibold">{t('quotations.colQty')}</TableHead>
+                        <TableHead className="text-xs font-semibold text-right">{t('quotations.colUnitPrice')}</TableHead>
+                        <TableHead className="text-xs font-semibold text-right">{t('quotations.colTax')}</TableHead>
+                        <TableHead className="text-xs font-semibold text-right">{t('financePanels.colTotal')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -633,17 +632,17 @@ export function CustomerFinancePanel({
                           <TableCell className="text-xs font-mono">{item.quantity}</TableCell>
                           <TableCell className="text-xs text-right font-mono" suppressHydrationWarning>
                             {isLumpSumInvoice ? (
-                              <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground">Included</Badge>
+                              <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground">{t('quotations.included')}</Badge>
                             ) : formatMoney(Number(item.unitPrice))}
                           </TableCell>
                           <TableCell className="text-xs text-right font-mono text-muted-foreground" suppressHydrationWarning>
                             {isLumpSumInvoice ? (
-                              <span>Included</span>
+                              <span>{t('quotations.included')}</span>
                             ) : `+${formatMoney(Number(item.taxAmount || 0))}`}
                           </TableCell>
                           <TableCell className="text-xs text-right font-mono font-semibold" suppressHydrationWarning>
                             {isLumpSumInvoice ? (
-                              <Badge variant="secondary" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300">Included</Badge>
+                              <Badge variant="secondary" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300">{t('quotations.included')}</Badge>
                             ) : formatMoney(Number(item.totalPrice))}
                           </TableCell>
                         </TableRow>
@@ -656,14 +655,14 @@ export function CustomerFinancePanel({
               {/* Invoice Financial Summary Footer */}
               <div className="ml-auto w-full max-w-sm rounded-lg border bg-muted/20 p-3.5 space-y-1.5 text-xs">
                 <div className="flex justify-between text-muted-foreground">
-                  <span>{isLumpSumInvoice ? 'Package Amount (Lump-Sum)' : 'Subtotal'}</span>
+                  <span>{isLumpSumInvoice ? t('quotations.packageAmountLumpSum') : t('quotations.subtotalLabel')}</span>
                   <span className="font-mono font-medium text-foreground" suppressHydrationWarning>
                     {formatMoney(invSubtotal)}
                   </span>
                 </div>
                 {invDiscount > 0 && (
                   <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
-                    <span>Discount</span>
+                    <span>{t('quotations.overallDiscount')}</span>
                     <span className="font-mono font-medium" suppressHydrationWarning>
                       -{formatMoney(invDiscount)}
                     </span>
@@ -687,32 +686,32 @@ export function CustomerFinancePanel({
                   </div>
                 ) : invTax > 0 ? (
                   <div className="flex justify-between text-muted-foreground">
-                    <span>GST / Tax</span>
+                    <span>{t('financePanels.gstTaxLabel')}</span>
                     <span className="font-mono" suppressHydrationWarning>+{formatMoney(invTax)}</span>
                   </div>
                 ) : null}
                 {invRoundOff !== 0 && (
                   <div className="flex justify-between text-muted-foreground">
-                    <span>Round Off</span>
+                    <span>{t('quotations.roundOffLabel')}</span>
                     <span className="font-mono" suppressHydrationWarning>
                       {invRoundOff > 0 ? `+${formatMoney(invRoundOff)}` : formatMoney(invRoundOff)}
                     </span>
                   </div>
                 )}
                 <div className="flex justify-between font-bold text-sm border-t pt-1.5">
-                  <span>Grand Total</span>
+                  <span>{t('quotations.grandTotal')}</span>
                   <span className="font-mono text-foreground" suppressHydrationWarning>
                     {formatMoney(invGrandTotal)}
                   </span>
                 </div>
                 <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
-                  <span>Paid</span>
+                  <span>{t('financePanels.paidLabel')}</span>
                   <span className="font-mono font-semibold" suppressHydrationWarning>
                     {formatMoney(invPaid)}
                   </span>
                 </div>
                 <div className="flex justify-between font-bold border-t pt-1.5">
-                  <span>Balance Due</span>
+                  <span>{t('financePanels.balanceDueLabel')}</span>
                   <span
                     className={`font-mono ${invBalance > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}
                     suppressHydrationWarning
@@ -732,10 +731,10 @@ export function CustomerFinancePanel({
           <div>
             <CardTitle className="text-base font-semibold flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-primary" />
-              Payment History & Receipts
+              {t('financePanels.paymentHistoryTitle')}
             </CardTitle>
             <CardDescription className="text-xs mt-0.5">
-              All payments and advance receipts logged for this customer
+              {t('financePanels.customerHistoryDesc')}
             </CardDescription>
           </div>
           {activeInvoice && !isInvoiceFullyPaid && (
@@ -746,7 +745,7 @@ export function CustomerFinancePanel({
               className="gap-1 text-xs"
             >
               <Plus className="w-3.5 h-3.5" />
-              Record Receipt
+              {t('financePanels.recordReceiptBtn')}
             </Button>
           )}
         </CardHeader>
@@ -754,10 +753,9 @@ export function CustomerFinancePanel({
           {(activeInvoice ? invoicePayments : allPayments).length === 0 ? (
             <div className="py-10 text-center space-y-2 text-muted-foreground">
               <Receipt className="w-8 h-8 mx-auto opacity-40" />
-              <p className="text-sm font-medium">No payments recorded yet</p>
+              <p className="text-sm font-medium">{t('financePanels.noPaymentsTitle')}</p>
               <p className="text-xs max-w-sm mx-auto">
-                Click &quot;Record Payment&quot; to log an advance payment,
-                deposit, or installment from the client.
+                {t('financePanels.customerNoPaymentsDesc')}
               </p>
             </div>
           ) : (
@@ -765,13 +763,13 @@ export function CustomerFinancePanel({
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/40">
-                    <TableHead className="font-semibold text-xs">Receipt No</TableHead>
-                    <TableHead className="font-semibold text-xs">Date</TableHead>
-                    <TableHead className="font-semibold text-xs">Method</TableHead>
-                    <TableHead className="font-semibold text-xs">Reference</TableHead>
-                    <TableHead className="font-semibold text-xs">Status</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colReceiptNo')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colDate')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colMethod')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colReference')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colStatus')}</TableHead>
                     <TableHead className="font-semibold text-xs text-right">
-                      Amount
+                      {t('financePanels.colAmount')}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -822,10 +820,10 @@ export function CustomerFinancePanel({
           <div>
             <CardTitle className="text-base font-semibold flex items-center gap-2 text-foreground">
               <RotateCcw className="w-4 h-4 text-rose-600" />
-              Statutory Credit Notes & GST Reversals
+              {t('financePanels.cnSectionTitle')}
             </CardTitle>
             <CardDescription className="text-xs mt-0.5">
-              Official GST Credit Notes (Sec 34 CGST Act) issued against tax invoices for cancellations, discounts, and fee revisions
+              {t('financePanels.cnSectionDesc')}
             </CardDescription>
           </div>
           {activeInvoice && activeInvoice.status !== 'CANCELLED' && (
@@ -839,7 +837,7 @@ export function CustomerFinancePanel({
               className="gap-1.5 text-xs border-rose-500/30 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Issue Credit Note
+              {t('financePanels.issueCreditNoteBtn')}
             </Button>
           )}
         </CardHeader>
@@ -847,9 +845,9 @@ export function CustomerFinancePanel({
           {allCustomerCreditNotes.length === 0 ? (
             <div className="py-8 text-center space-y-1.5 text-muted-foreground">
               <RotateCcw className="w-7 h-7 mx-auto opacity-30" />
-              <p className="text-xs font-medium">No credit notes issued</p>
+              <p className="text-xs font-medium">{t('financePanels.noCnTitle')}</p>
               <p className="text-[11px] max-w-sm mx-auto">
-                If a booking is cancelled or adjusted post-invoicing, issue a statutory Credit Note to reverse Revenue & Output GST cleanly.
+                {t('financePanels.noCnDesc')}
               </p>
             </div>
           ) : (
@@ -857,14 +855,14 @@ export function CustomerFinancePanel({
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/40">
-                    <TableHead className="font-semibold text-xs">Credit Note #</TableHead>
-                    <TableHead className="font-semibold text-xs">Date</TableHead>
-                    <TableHead className="font-semibold text-xs">Invoice Ref</TableHead>
-                    <TableHead className="font-semibold text-xs">Reason</TableHead>
-                    <TableHead className="font-semibold text-xs">Status</TableHead>
-                    <TableHead className="font-semibold text-xs text-right">Tax Reversed</TableHead>
-                    <TableHead className="font-semibold text-xs text-right">Refund Disbursed</TableHead>
-                    <TableHead className="font-semibold text-xs text-right">Total Credited</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colCnNumber')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colDate')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colInvoiceRef')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colReason')}</TableHead>
+                    <TableHead className="font-semibold text-xs">{t('financePanels.colStatus')}</TableHead>
+                    <TableHead className="font-semibold text-xs text-right">{t('financePanels.colTaxReversed')}</TableHead>
+                    <TableHead className="font-semibold text-xs text-right">{t('financePanels.colRefundDisbursed')}</TableHead>
+                    <TableHead className="font-semibold text-xs text-right">{t('financePanels.colTotalCredited')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -874,6 +872,7 @@ export function CustomerFinancePanel({
                       Number(cn.sgstAmount || 0) +
                       Number(cn.igstAmount || 0);
                     const refund = Number(cn.refundAmount || 0);
+                    const reasonKey = CREDIT_NOTE_REASON_KEYS[cn.reason];
                     return (
                       <TableRow key={cn.id} className="hover:bg-muted/30">
                         <TableCell className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400">
@@ -886,7 +885,7 @@ export function CustomerFinancePanel({
                           {cn.invoice?.invoiceNumber || '—'}
                         </TableCell>
                         <TableCell className="text-xs text-foreground font-medium">
-                          {CREDIT_NOTE_REASON_NAMES[cn.reason] || cn.reason}
+                          {reasonKey ? t(reasonKey) : cn.reason}
                         </TableCell>
                         <TableCell>
                           <Badge
@@ -921,10 +920,10 @@ export function CustomerFinancePanel({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-primary" />
-              Record Payment
+              {t('bookings.recordPayment')}
             </DialogTitle>
             <DialogDescription>
-              Record an advance payment or installment received for Invoice{' '}
+              {t('financePanels.recordPaymentModalDescPrefix')}{' '}
               <strong className="font-mono text-foreground">
                 {activeInvoice?.invoiceNumber}
               </strong>
@@ -936,7 +935,7 @@ export function CustomerFinancePanel({
           {activeInvoice && (
             <div className="bg-muted/60 p-3.5 rounded-lg border grid grid-cols-2 gap-4 text-xs">
               <div>
-                <span className="text-muted-foreground block">Invoice Total</span>
+                <span className="text-muted-foreground block">{t('financePanels.invoiceTotalLabel')}</span>
                 <span
                   className="font-bold text-sm font-mono text-foreground"
                   suppressHydrationWarning
@@ -945,7 +944,7 @@ export function CustomerFinancePanel({
                 </span>
               </div>
               <div>
-                <span className="text-muted-foreground block">Remaining Balance</span>
+                <span className="text-muted-foreground block">{t('financePanels.remainingBalanceLabel')}</span>
                 <span
                   className="font-bold text-sm font-mono text-rose-600 dark:text-rose-400"
                   suppressHydrationWarning
@@ -967,14 +966,14 @@ export function CustomerFinancePanel({
             {/* Amount */}
             <div className="space-y-2">
               <div className="flex justify-between items-center">
-                <Label htmlFor="custPaymentAmount">Amount (₹) *</Label>
+                <Label htmlFor="custPaymentAmount">{t('financePanels.amountRequiredLabel')}</Label>
                 <div className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => setPaymentAmount(invoiceBalanceDue.toString())}
                     className="text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary font-semibold hover:bg-primary/20 transition-colors cursor-pointer"
                   >
-                    Full Balance ({formatMoney(invoiceBalanceDue)})
+                    {t('financePanels.fullBalanceBtn', { amount: formatMoney(invoiceBalanceDue) })}
                   </button>
                   {invoiceBalanceDue > 1000 && (
                     <button
@@ -995,7 +994,7 @@ export function CustomerFinancePanel({
                 min="1"
                 max={invoiceBalanceDue}
                 step="0.01"
-                placeholder={`Enter amount up to ₹${invoiceBalanceDue}`}
+                placeholder={t('financePanels.enterAmountPlaceholder', { max: invoiceBalanceDue })}
                 value={paymentAmount}
                 onChange={(e) => {
                   setPaymentAmount(e.target.value);
@@ -1005,42 +1004,42 @@ export function CustomerFinancePanel({
                 className="font-mono text-base font-semibold"
               />
               <p className="text-[11px] text-muted-foreground">
-                Maximum payable for this invoice: {formatMoney(invoiceBalanceDue)}
+                {t('financePanels.maxPayableInvoiceHint', { amount: formatMoney(invoiceBalanceDue) })}
               </p>
             </div>
 
             {/* Payment Method */}
             <div className="space-y-2">
-              <Label htmlFor="custPaymentMethod">Payment Method *</Label>
+              <Label htmlFor="custPaymentMethod">{t('financePanels.paymentMethodRequired')}</Label>
               <Select
                 value={paymentMethod}
                 onValueChange={(val) => setPaymentMethod(val as PaymentMethod)}
               >
                 <SelectTrigger id="custPaymentMethod" className="w-full">
-                  <SelectValue placeholder="Select payment method" />
+                  <SelectValue placeholder={t('financePanels.selectMethodPlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="UPI">
-                    UPI (Google Pay / PhonePe / Paytm / QR)
+                    {t('financePanels.methodUpiLong')}
                   </SelectItem>
                   <SelectItem value="BANK_TRANSFER">
-                    Bank Transfer (NEFT / RTGS / IMPS)
+                    {t('financePanels.methodBankLong')}
                   </SelectItem>
-                  <SelectItem value="CARD">Credit / Debit Card</SelectItem>
-                  <SelectItem value="CASH">Cash</SelectItem>
-                  <SelectItem value="CHEQUE">Cheque / Demand Draft</SelectItem>
-                  <SelectItem value="OTHER">Other</SelectItem>
+                  <SelectItem value="CARD">{t('financePanels.methodCardLong')}</SelectItem>
+                  <SelectItem value="CASH">{t('financePanels.methodCash')}</SelectItem>
+                  <SelectItem value="CHEQUE">{t('financePanels.methodChequeLong')}</SelectItem>
+                  <SelectItem value="OTHER">{t('financePanels.methodOther')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             {/* Transaction Reference */}
             <div className="space-y-2">
-              <Label htmlFor="custTransactionRef">Transaction Reference / UTR</Label>
+              <Label htmlFor="custTransactionRef">{t('invoices.txnRefUtr')}</Label>
               <Input
                 id="custTransactionRef"
                 type="text"
-                placeholder="e.g., UPI-94820392 or UTR12345678 or Cash Memo #12"
+                placeholder={t('financePanels.txnRefPlaceholder')}
                 value={transactionRef}
                 onChange={(e) => setTransactionRef(e.target.value)}
               />
@@ -1048,7 +1047,7 @@ export function CustomerFinancePanel({
 
             {/* Payment Date */}
             <div className="space-y-2">
-              <Label htmlFor="custPaymentDate">Payment Date</Label>
+              <Label htmlFor="custPaymentDate">{t('bookings.paymentDate')}</Label>
               <Input
                 id="custPaymentDate"
                 type="date"
@@ -1060,11 +1059,11 @@ export function CustomerFinancePanel({
 
             {/* Notes */}
             <div className="space-y-2">
-              <Label htmlFor="custPaymentNotes">Notes / Remarks</Label>
+              <Label htmlFor="custPaymentNotes">{t('financePanels.notesRemarksLabel')}</Label>
               <Input
                 id="custPaymentNotes"
                 type="text"
-                placeholder="e.g., Advance receipt for shoot lock"
+                placeholder={t('financePanels.notesPlaceholderCustomer')}
                 value={paymentNotes}
                 onChange={(e) => setPaymentNotes(e.target.value)}
               />
@@ -1077,7 +1076,7 @@ export function CustomerFinancePanel({
                 onClick={() => setIsRecordPaymentOpen(false)}
                 disabled={isSubmittingPayment}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -1092,12 +1091,12 @@ export function CustomerFinancePanel({
                 {isSubmittingPayment ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Recording Payment...
+                    {t('financePanels.recordingPayment')}
                   </>
                 ) : (
                   <>
                     <Check className="w-4 h-4" />
-                    Confirm Payment
+                    {t('financePanels.confirmPaymentBtn')}
                   </>
                 )}
               </Button>

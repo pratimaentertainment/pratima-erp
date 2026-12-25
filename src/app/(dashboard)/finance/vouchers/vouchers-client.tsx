@@ -62,6 +62,7 @@ import {
   getVouchersAction,
   voidFinancialVoucherAction,
 } from '@/actions/accounting.actions';
+import { useTranslation } from '@/providers/i18n-context';
 import { VoucherType, EntryType, AccountType } from '@prisma/client';
 
 interface VoucherEntryState {
@@ -132,6 +133,7 @@ export function VouchersClient({
   initialSummary,
   accounts = [],
 }: VouchersClientProps) {
+  const { t } = useTranslation();
   const [vouchers, setVouchers] = useState<any[]>(initialVouchers);
   const [summary, setSummary] = useState(initialSummary);
   const [activeTab, setActiveTab] = useState<string>('ALL');
@@ -240,7 +242,7 @@ export function VouchersClient({
   // Remove line entry row
   const handleRemoveRow = (index: number) => {
     if (entries.length <= 2) {
-      toast.error('A double-entry voucher must contain at least two entries.');
+      toast.error(t('vouchers.toastMinTwoEntries'));
       return;
     }
     setEntries((prev) => prev.filter((_, idx) => idx !== index));
@@ -307,7 +309,7 @@ export function VouchersClient({
 
     if (!canSubmit) {
       toast.error(
-        `Cannot save voucher: Debits and Credits must be equal. Out of balance by ${formatINR(difference)}.`
+        t('vouchers.toastImbalanceSubmit', { amount: formatINR(difference) })
       );
       return;
     }
@@ -327,11 +329,11 @@ export function VouchersClient({
       });
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to create financial voucher');
+        toast.error(res.error || t('vouchers.toastCreateFailed'));
         return;
       }
 
-      toast.success(`Voucher ${res.data.voucherNumber} posted successfully!`);
+      toast.success(t('vouchers.toastPosted', { number: res.data.voucherNumber }));
       setCreateModalOpen(false);
 
       // Refresh list
@@ -341,7 +343,7 @@ export function VouchersClient({
         setSummary(refreshed.data.summary);
       }
     } catch (err: any) {
-      toast.error(err.message || 'Error occurred while creating voucher');
+      toast.error(err.message || t('vouchers.toastCreateError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -356,7 +358,7 @@ export function VouchersClient({
   // Void Voucher Handler
   const handleVoidVoucher = async () => {
     if (!selectedVoucher || !voidReason.trim()) {
-      toast.error('Please enter a valid reason to void this voucher.');
+      toast.error(t('vouchers.toastVoidReasonRequired'));
       return;
     }
 
@@ -375,10 +377,10 @@ export function VouchersClient({
           setSummary(refreshed.data.summary);
         }
       } else {
-        toast.error(res.error || 'Failed to void voucher');
+        toast.error(res.error || t('vouchers.toastVoidFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'Error occurred while voiding voucher');
+      toast.error(err.message || t('vouchers.toastVoidError'));
     } finally {
       setIsVoiding(false);
     }
@@ -390,13 +392,13 @@ export function VouchersClient({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-3xl font-bold tracking-tight">Financial Daybook & Vouchers</h2>
+            <h2 className="text-3xl font-bold tracking-tight">{t('vouchers.pageTitle')}</h2>
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30">
-              Double-Entry Engine
+              {t('vouchers.engineBadge')}
             </Badge>
           </div>
           <p className="text-muted-foreground text-sm mt-1">
-            Record payments, receipts, cash-bank contras, and journal vouchers with real-time debit/credit balancing.
+            {t('vouchers.pageSubtitle')}
           </p>
         </div>
 
@@ -407,7 +409,7 @@ export function VouchersClient({
             className="text-xs bg-rose-600 hover:bg-rose-700 text-white"
           >
             <ArrowUpRight className="h-4 w-4 mr-1" />
-            New Payment
+            {t('vouchers.newPaymentBtn')}
           </Button>
 
           <Button
@@ -416,7 +418,7 @@ export function VouchersClient({
             className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
           >
             <ArrowDownRight className="h-4 w-4 mr-1" />
-            New Receipt
+            {t('vouchers.newReceiptBtn')}
           </Button>
 
           <Button
@@ -426,7 +428,7 @@ export function VouchersClient({
             className="text-xs"
           >
             <Plus className="h-4 w-4 mr-1" />
-            Other Voucher
+            {t('vouchers.otherVoucherBtn')}
           </Button>
         </div>
       </div>
@@ -436,7 +438,7 @@ export function VouchersClient({
         <Card className="border-rose-500/20 bg-rose-500/5">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-rose-700 dark:text-rose-400 uppercase flex items-center justify-between">
-              <span>Total Payments Out</span>
+              <span>{t('vouchers.kpiPaymentsOut')}</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
             </CardTitle>
           </CardHeader>
@@ -445,7 +447,7 @@ export function VouchersClient({
               {formatINR(summary.totalPayments)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Crew fees, rentals & expenses
+              {t('vouchers.kpiPaymentsSub')}
             </p>
           </CardContent>
         </Card>
@@ -453,7 +455,7 @@ export function VouchersClient({
         <Card className="border-emerald-500/20 bg-emerald-500/5">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase flex items-center justify-between">
-              <span>Total Receipts In</span>
+              <span>{t('vouchers.kpiReceiptsIn')}</span>
               <ArrowDownRight className="h-3.5 w-3.5" />
             </CardTitle>
           </CardHeader>
@@ -462,7 +464,7 @@ export function VouchersClient({
               {formatINR(summary.totalReceipts)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Client advances & shoot receipts
+              {t('vouchers.kpiReceiptsSub')}
             </p>
           </CardContent>
         </Card>
@@ -470,7 +472,7 @@ export function VouchersClient({
         <Card className="border-amber-500/20 bg-amber-500/5">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-amber-700 dark:text-amber-400 uppercase flex items-center justify-between">
-              <span>Contra Transfers</span>
+              <span>{t('vouchers.kpiContra')}</span>
               <ArrowRightLeft className="h-3.5 w-3.5" />
             </CardTitle>
           </CardHeader>
@@ -479,7 +481,7 @@ export function VouchersClient({
               {formatINR(summary.totalContra)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Cash & bank reconciliations
+              {t('vouchers.kpiContraSub')}
             </p>
           </CardContent>
         </Card>
@@ -487,7 +489,7 @@ export function VouchersClient({
         <Card className="border-purple-500/20 bg-purple-500/5">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-purple-700 dark:text-purple-400 uppercase flex items-center justify-between">
-              <span>Journal Adjustments</span>
+              <span>{t('vouchers.kpiJournals')}</span>
               <Scale className="h-3.5 w-3.5" />
             </CardTitle>
           </CardHeader>
@@ -496,7 +498,7 @@ export function VouchersClient({
               {formatINR(summary.totalJournals)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Accruals & non-cash entries
+              {t('vouchers.kpiJournalsSub')}
             </p>
           </CardContent>
         </Card>
@@ -508,7 +510,7 @@ export function VouchersClient({
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search voucher #, narration, reference or ledger..."
+              placeholder={t('vouchers.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9"
@@ -516,26 +518,29 @@ export function VouchersClient({
           </div>
 
           <div className="text-xs text-muted-foreground">
-            Showing {filteredVouchers.length} of {summary.totalCount} posted vouchers
+            {t('vouchers.showingPostedCount', {
+              shown: filteredVouchers.length,
+              total: summary.totalCount,
+            })}
           </div>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <TabsList className="grid grid-cols-2 sm:grid-cols-5 w-full">
             <TabsTrigger value="ALL" className="text-xs">
-              All Daybook ({summary.totalCount})
+              {t('vouchers.allDaybookTab', { count: summary.totalCount })}
             </TabsTrigger>
             <TabsTrigger value={VoucherType.PAYMENT} className="text-xs">
-              Payments
+              {t('vouchers.tabPayments')}
             </TabsTrigger>
             <TabsTrigger value={VoucherType.RECEIPT} className="text-xs">
-              Receipts
+              {t('vouchers.tabReceipts')}
             </TabsTrigger>
             <TabsTrigger value={VoucherType.CONTRA} className="text-xs">
-              Contra
+              {t('vouchers.tabContra')}
             </TabsTrigger>
             <TabsTrigger value={VoucherType.JOURNAL} className="text-xs">
-              Journal
+              {t('vouchers.tabJournal')}
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -546,26 +551,27 @@ export function VouchersClient({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-28">Date</TableHead>
-              <TableHead className="w-32">Voucher No</TableHead>
-              <TableHead className="w-28">Type</TableHead>
-              <TableHead>Ledger Accounts Involved</TableHead>
-              <TableHead>Narration / Reference</TableHead>
-              <TableHead className="text-right w-36">Total Amount</TableHead>
-              <TableHead className="w-20 text-right">View</TableHead>
+              <TableHead className="w-28">{t('vouchers.colDate')}</TableHead>
+              <TableHead className="w-32">{t('vouchers.colVoucherNo')}</TableHead>
+              <TableHead className="w-28">{t('vouchers.colType')}</TableHead>
+              <TableHead>{t('vouchers.colLedgersInvolved')}</TableHead>
+              <TableHead>{t('vouchers.colNarrationRef')}</TableHead>
+              <TableHead className="text-right w-36">{t('vouchers.colTotalAmount')}</TableHead>
+              <TableHead className="w-20 text-right">{t('vouchers.colView')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredVouchers.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
-                  No vouchers found for the selected filter. Click &quot;New Payment&quot; or &quot;New Receipt&quot; to post a transaction.
+                  {t('vouchers.emptyDesc')}
                 </TableCell>
               </TableRow>
             ) : (
               filteredVouchers.map((voucher) => {
+                const vType = (voucher.type as VoucherType) || VoucherType.JOURNAL;
                 const typeCfg =
-                  VOUCHER_TYPE_CONFIG[voucher.type as VoucherType] ||
+                  VOUCHER_TYPE_CONFIG[vType] ||
                   VOUCHER_TYPE_CONFIG[VoucherType.JOURNAL];
 
                 const debitEntries = voucher.entries.filter(
@@ -598,14 +604,14 @@ export function VouchersClient({
                           variant="outline"
                           className={`text-[10px] font-semibold ${typeCfg.bg} ${typeCfg.color} ${typeCfg.border}`}
                         >
-                          {typeCfg.label.split(' ')[0]}
+                          {t(`vouchers.types.${vType}.shortLabel`)}
                         </Badge>
                         {voucher.isVoided && (
                           <Badge
                             variant="destructive"
                             className="text-[9px] uppercase tracking-wider px-1.5 py-0 h-4 font-bold bg-rose-600/90 text-white"
                           >
-                            VOIDED
+                            {t('vouchers.voidedBadge')}
                           </Badge>
                         )}
                       </div>
@@ -630,11 +636,11 @@ export function VouchersClient({
 
                     <TableCell>
                       <div className="text-xs text-foreground font-medium truncate max-w-md">
-                        {voucher.narration || 'No narration provided'}
+                        {voucher.narration || t('vouchers.noNarration')}
                       </div>
                       {voucher.referenceId && (
                         <span className="font-mono text-[10px] text-muted-foreground">
-                          Ref: {voucher.referenceId}
+                          {t('vouchers.refPrefix')} {voucher.referenceId}
                         </span>
                       )}
                     </TableCell>
@@ -649,7 +655,7 @@ export function VouchersClient({
                         size="icon"
                         onClick={() => handleOpenDetailsModal(voucher)}
                         className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                        title="View Double-Entry Voucher"
+                        title={t('vouchers.viewVoucherTooltip')}
                       >
                         <Eye className="h-3.5 w-3.5" />
                       </Button>
@@ -668,16 +674,16 @@ export function VouchersClient({
           <form onSubmit={handleSubmitVoucher}>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <span>Create Double-Entry Financial Voucher</span>
+                <span>{t('vouchers.createModalTitle')}</span>
                 <Badge
                   variant="outline"
                   className={`text-xs ${VOUCHER_TYPE_CONFIG[voucherType].bg} ${VOUCHER_TYPE_CONFIG[voucherType].color}`}
                 >
-                  {VOUCHER_TYPE_CONFIG[voucherType].label}
+                  {t(`vouchers.types.${voucherType}.label`)}
                 </Badge>
               </DialogTitle>
               <DialogDescription>
-                {VOUCHER_TYPE_CONFIG[voucherType].description}
+                {t(`vouchers.types.${voucherType}.desc`)}
               </DialogDescription>
             </DialogHeader>
 
@@ -685,7 +691,7 @@ export function VouchersClient({
               {/* Top Controls: Type, Date, Reference */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="v-type">Voucher Type *</Label>
+                  <Label htmlFor="v-type">{t('vouchers.voucherTypeLabel')}</Label>
                   <Select
                     value={voucherType}
                     onValueChange={(val) => {
@@ -696,9 +702,9 @@ export function VouchersClient({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {Object.values(VoucherType).map((t) => (
-                        <SelectItem key={t} value={t}>
-                          {VOUCHER_TYPE_CONFIG[t].label}
+                      {Object.values(VoucherType).map((vTypeItem) => (
+                        <SelectItem key={vTypeItem} value={vTypeItem}>
+                          {t(`vouchers.types.${vTypeItem}.label`)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -706,7 +712,7 @@ export function VouchersClient({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="v-date">Voucher Date *</Label>
+                  <Label htmlFor="v-date">{t('vouchers.voucherDateLabel')}</Label>
                   <Input
                     id="v-date"
                     type="date"
@@ -717,10 +723,10 @@ export function VouchersClient({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="v-ref">Reference ID / Bill #</Label>
+                  <Label htmlFor="v-ref">{t('vouchers.refIdLabel')}</Label>
                   <Input
                     id="v-ref"
-                    placeholder="e.g. BKG-2026-004, INV-892"
+                    placeholder={t('vouchers.refIdPlaceholder')}
                     value={referenceId}
                     onChange={(e) => setReferenceId(e.target.value)}
                   />
@@ -729,10 +735,10 @@ export function VouchersClient({
 
               {/* General Narration */}
               <div className="space-y-1.5">
-                <Label htmlFor="v-narr">Narration / Transaction Description</Label>
+                <Label htmlFor="v-narr">{t('vouchers.narrationLabel')}</Label>
                 <Input
                   id="v-narr"
-                  placeholder="e.g. Paid advance shoot fee to lead cinematographer for Sharma destination wedding"
+                  placeholder={t('vouchers.narrationPlaceholder')}
                   value={narration}
                   onChange={(e) => setNarration(e.target.value)}
                 />
@@ -743,7 +749,7 @@ export function VouchersClient({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                     <Scale className="h-3.5 w-3.5 text-primary" />
-                    Double-Entry Line Items ({entries.length})
+                    {t('vouchers.lineItemsTitle', { count: entries.length })}
                   </span>
                   <Button
                     type="button"
@@ -753,7 +759,7 @@ export function VouchersClient({
                     className="h-7 text-xs"
                   >
                     <Plus className="h-3 w-3 mr-1" />
-                    Add Entry Row
+                    {t('vouchers.addEntryRow')}
                   </Button>
                 </div>
 
@@ -776,10 +782,10 @@ export function VouchersClient({
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value={EntryType.DEBIT} className="text-blue-600 font-semibold">
-                              Dr (Debit)
+                              {t('vouchers.drDebit')}
                             </SelectItem>
                             <SelectItem value={EntryType.CREDIT} className="text-amber-600 font-semibold">
-                              Cr (Credit)
+                              {t('vouchers.crCredit')}
                             </SelectItem>
                           </SelectContent>
                         </Select>
@@ -794,7 +800,7 @@ export function VouchersClient({
                           }}
                         >
                           <SelectTrigger className="h-8">
-                            <SelectValue placeholder="Select ledger account..." />
+                            <SelectValue placeholder={t('vouchers.selectLedgerPlaceholder')} />
                           </SelectTrigger>
                           <SelectContent className="max-h-56">
                             {accounts.map((acc) => (
@@ -836,7 +842,7 @@ export function VouchersClient({
                         onClick={() => handleRemoveRow(idx)}
                         disabled={entries.length <= 2}
                         className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
-                        title="Remove row"
+                        title={t('vouchers.removeRowTooltip')}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
@@ -849,21 +855,21 @@ export function VouchersClient({
               <div className="p-3.5 rounded-lg border bg-muted/30 space-y-2">
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
                   <div>
-                    <span className="text-muted-foreground">Total Debits</span>
+                    <span className="text-muted-foreground">{t('vouchers.totalDebits')}</span>
                     <div className="font-mono text-sm font-bold text-blue-600 dark:text-blue-400">
                       {formatINR(totalDebits)}
                     </div>
                   </div>
 
                   <div>
-                    <span className="text-muted-foreground">Total Credits</span>
+                    <span className="text-muted-foreground">{t('vouchers.totalCredits')}</span>
                     <div className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400">
                       {formatINR(totalCredits)}
                     </div>
                   </div>
 
                   <div>
-                    <span className="text-muted-foreground">Imbalance Diff</span>
+                    <span className="text-muted-foreground">{t('vouchers.imbalanceDiff')}</span>
                     <div
                       className={`font-mono text-sm font-bold ${
                         difference === 0 && totalDebits > 0
@@ -879,13 +885,13 @@ export function VouchersClient({
                 {isBalanced ? (
                   <div className="flex items-center justify-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold pt-1 border-t border-emerald-500/20">
                     <CheckCircle2 className="h-4 w-4" />
-                    <span>Double-Entry Balanced: Total Debits equal Total Credits!</span>
+                    <span>{t('vouchers.balancedBanner')}</span>
                   </div>
                 ) : (
                   <div className="flex items-center justify-center gap-1.5 text-xs text-rose-600 dark:text-rose-400 font-medium pt-1 border-t border-rose-500/20">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>
-                      Out of balance by {formatINR(difference)}. Add an offsetting line entry to balance.
+                      {t('vouchers.imbalanceBanner', { amount: formatINR(difference) })}
                     </span>
                   </div>
                 )}
@@ -899,10 +905,10 @@ export function VouchersClient({
                 onClick={() => setCreateModalOpen(false)}
                 disabled={isSubmitting}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={!canSubmit || isSubmitting}>
-                {isSubmitting ? 'Posting Voucher...' : 'Save & Post Voucher'}
+                {isSubmitting ? t('payouts.postingVoucher') : t('vouchers.savePostBtn')}
               </Button>
             </DialogFooter>
           </form>
@@ -923,14 +929,14 @@ export function VouchersClient({
                 </Badge>
                 {selectedVoucher?.isVoided && (
                   <Badge variant="destructive" className="text-xs font-bold bg-rose-600">
-                    VOIDED
+                    {t('vouchers.voidedBadge')}
                   </Badge>
                 )}
               </div>
             </div>
-            <DialogTitle className="text-lg">Journal Voucher Details</DialogTitle>
+            <DialogTitle className="text-lg">{t('vouchers.detailsTitle')}</DialogTitle>
             <DialogDescription>
-              Posted on {formatDate(selectedVoucher?.date, 'dd MMMM yyyy')}
+              {t('vouchers.postedOn', { date: formatDate(selectedVoucher?.date, 'dd MMMM yyyy') })}
             </DialogDescription>
           </DialogHeader>
 
@@ -939,16 +945,16 @@ export function VouchersClient({
               <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 space-y-1">
                 <div className="font-bold flex items-center gap-1.5 text-xs">
                   <AlertCircle className="h-4 w-4" />
-                  <span>THIS VOUCHER HAS BEEN VOIDED / REVERSED</span>
+                  <span>{t('vouchers.voidedBannerTitle')}</span>
                 </div>
                 {selectedVoucher.voidReason && (
                   <p className="text-xs text-foreground mt-1">
-                    <span className="font-semibold text-muted-foreground">Reason:</span> {selectedVoucher.voidReason}
+                    <span className="font-semibold text-muted-foreground">{t('vouchers.reasonColon')}</span> {selectedVoucher.voidReason}
                   </p>
                 )}
                 {selectedVoucher.voidedAt && (
                   <p className="text-[10px] text-muted-foreground">
-                    Voided on {formatDate(selectedVoucher.voidedAt, 'dd MMM yyyy, hh:mm a')}
+                    {t('vouchers.voidedOn', { date: formatDate(selectedVoucher.voidedAt, 'dd MMM yyyy, hh:mm a') })}
                   </p>
                 )}
               </div>
@@ -956,14 +962,14 @@ export function VouchersClient({
 
             {selectedVoucher?.narration && (
               <div className="p-3 rounded-md bg-muted/40 border">
-                <span className="text-[11px] text-muted-foreground uppercase font-bold">Narration:</span>
+                <span className="text-[11px] text-muted-foreground uppercase font-bold">{t('vouchers.narrationColon')}</span>
                 <p className="text-foreground mt-0.5 text-xs">{selectedVoucher.narration}</p>
               </div>
             )}
 
             {selectedVoucher?.referenceId && (
               <div className="flex items-center gap-2">
-                <span className="text-muted-foreground">Reference Link:</span>
+                <span className="text-muted-foreground">{t('vouchers.refLinkColon')}</span>
                 <span className="font-mono font-semibold text-foreground">
                   {selectedVoucher.referenceId}
                 </span>
@@ -975,9 +981,9 @@ export function VouchersClient({
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/40">
-                    <TableHead className="text-xs">Account / Ledger</TableHead>
-                    <TableHead className="text-right text-xs">Debit (₹)</TableHead>
-                    <TableHead className="text-right text-xs">Credit (₹)</TableHead>
+                    <TableHead className="text-xs">{t('vouchers.colAccountLedger')}</TableHead>
+                    <TableHead className="text-right text-xs">{t('vouchers.colDebitRupee')}</TableHead>
+                    <TableHead className="text-right text-xs">{t('vouchers.colCreditRupee')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -998,7 +1004,7 @@ export function VouchersClient({
                     </TableRow>
                   ))}
                   <TableRow className="bg-muted/30 font-bold">
-                    <TableCell>Total</TableCell>
+                    <TableCell>{t('vouchers.totalLabel')}</TableCell>
                     <TableCell className="text-right font-mono">
                       {formatINR(selectedVoucher?.totalAmount)}
                     </TableCell>
@@ -1022,7 +1028,7 @@ export function VouchersClient({
                   className="gap-1.5"
                 >
                   <AlertCircle className="h-3.5 w-3.5" />
-                  Void Voucher
+                  {t('vouchers.voidVoucherBtn')}
                 </Button>
               )}
             </div>
@@ -1034,14 +1040,14 @@ export function VouchersClient({
                   if (selectedVoucher) {
                     const summaryText = `VOUCHER: ${selectedVoucher.voucherNumber} (${selectedVoucher.type})\nDate: ${formatDate(selectedVoucher.date)}\nTotal: ${formatINR(selectedVoucher.totalAmount)}\nNarration: ${selectedVoucher.narration || 'N/A'}`;
                     navigator.clipboard.writeText(summaryText);
-                    toast.success('Voucher summary copied to clipboard!');
+                    toast.success(t('vouchers.toastSummaryCopied'));
                   }
                 }}
               >
-                Copy Summary
+                {t('vouchers.copySummaryBtn')}
               </Button>
               <Button type="button" onClick={() => setDetailsModalOpen(false)}>
-                Close
+                {t('common.close')}
               </Button>
             </div>
           </DialogFooter>
@@ -1054,22 +1060,20 @@ export function VouchersClient({
           <DialogHeader>
             <DialogTitle className="text-destructive flex items-center gap-2">
               <AlertCircle className="h-5 w-5" />
-              Void Voucher #{selectedVoucher?.voucherNumber}
+              {t('vouchers.voidModalTitle', { number: selectedVoucher?.voucherNumber || '' })}
             </DialogTitle>
             <DialogDescription>
-              Under Indian MCA and accounting compliance rules, vouchers cannot be deleted.
-              Voiding this voucher will mark it voided and automatically post an offsetting
-              reversal journal voucher to balance the ledgers.
+              {t('vouchers.voidModalDesc')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-2">
             <Label htmlFor="voidReason" className="text-xs font-semibold">
-              Mandatory Reason for Voiding <span className="text-destructive">*</span>
+              {t('vouchers.voidReasonLabel')} <span className="text-destructive">*</span>
             </Label>
             <Textarea
               id="voidReason"
-              placeholder="e.g., Client requested date rescheduling, duplicate entry, incorrect amount..."
+              placeholder={t('vouchers.voidReasonPlaceholder')}
               value={voidReason}
               onChange={(e) => setVoidReason(e.target.value)}
               className="text-xs min-h-[80px]"
@@ -1083,7 +1087,7 @@ export function VouchersClient({
               onClick={() => setVoidModalOpen(false)}
               disabled={isVoiding}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -1091,7 +1095,7 @@ export function VouchersClient({
               onClick={handleVoidVoucher}
               disabled={isVoiding || voidReason.trim().length < 3}
             >
-              {isVoiding ? 'Posting Reversal...' : 'Confirm & Post Reversal'}
+              {isVoiding ? t('vouchers.postingReversal') : t('vouchers.confirmPostReversal')}
             </Button>
           </DialogFooter>
         </DialogContent>
