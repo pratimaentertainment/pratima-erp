@@ -425,7 +425,10 @@ async function runAudit() {
     select: { id: true, tenantId: true, payoutStatus: true, payoutAmount: true, voucherId: true },
   });
   const allEventAsgForRecon = await prisma.eventAssignment.findMany({
-    include: { eventBooking: { select: { tenantId: true, deletedAt: null } } },
+    where: {
+      eventBooking: { deletedAt: null },
+    },
+    include: { eventBooking: { select: { tenantId: true, deletedAt: true } } },
   });
 
   console.log('\n=== PER-TENANT DOUBLE-ENTRY RECONCILIATION SUMMARY ===');
