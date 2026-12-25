@@ -1,7 +1,20 @@
 export type LanguageDirection = 'ltr' | 'rtl';
 export type LanguageStatus = 'ready' | 'coming_soon';
 export type LanguageRolloutPhase = 'M1' | 'M2' | 'M3';
-export type SupportedReadyLocale = 'en' | 'mr' | 'hi';
+export type SupportedReadyLocale =
+  | 'en'
+  | 'mr'
+  | 'hi'
+  | 'gu'
+  | 'kn'
+  | 'te'
+  | 'ta'
+  | 'bn'
+  | 'ml'
+  | 'pa'
+  | 'or'
+  | 'as';
+export type ReadyLocale = SupportedReadyLocale;
 
 export interface LanguageMeta {
   code: string;
@@ -17,11 +30,25 @@ export interface LanguageMeta {
 export const LOCALE_COOKIE_NAME = 'framiq_locale';
 export const LOCALE_STORAGE_KEY = 'framiq_locale';
 export const DEFAULT_LOCALE: SupportedReadyLocale = 'en';
-export const READY_LOCALES: readonly SupportedReadyLocale[] = ['en', 'mr', 'hi'];
+export const READY_LOCALES: readonly SupportedReadyLocale[] = [
+  'en',
+  'mr',
+  'hi',
+  'gu',
+  'kn',
+  'te',
+  'ta',
+  'bn',
+  'ml',
+  'pa',
+  'or',
+  'as',
+];
 
 /**
  * Complete 23-language registry for India: English + all 22 Eighth Schedule Indian languages.
- * Only 'en', 'mr', and 'hi' are active in M1; the remaining 20 roll out cleanly in M2 and M3.
+ * M1 ('en', 'mr', 'hi') and M2 ('gu', 'kn', 'te', 'ta', 'bn', 'ml', 'pa', 'or', 'as') are active;
+ * the remaining 11 languages roll out in M3.
  */
 export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
   // M1 — Active Ready Languages
@@ -56,15 +83,15 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     phase: 'M1',
   },
 
-  // M2 — Major Commercial & Regional Expansion (Coming Soon)
+  // M2 — Major Commercial & Regional Expansion (Active)
   {
     code: 'gu',
     englishName: 'Gujarati',
     nativeName: 'ગુજરાતી',
-    shortLabel: 'ગુજ',
+    shortLabel: 'ગુ',
     script: 'Gujarati',
     dir: 'ltr',
-    status: 'coming_soon',
+    status: 'ready',
     phase: 'M2',
   },
   {
@@ -74,7 +101,7 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     shortLabel: 'ಕ',
     script: 'Kannada',
     dir: 'ltr',
-    status: 'coming_soon',
+    status: 'ready',
     phase: 'M2',
   },
   {
@@ -84,7 +111,7 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     shortLabel: 'తె',
     script: 'Telugu',
     dir: 'ltr',
-    status: 'coming_soon',
+    status: 'ready',
     phase: 'M2',
   },
   {
@@ -94,17 +121,17 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     shortLabel: 'த',
     script: 'Tamil',
     dir: 'ltr',
-    status: 'coming_soon',
+    status: 'ready',
     phase: 'M2',
   },
   {
     code: 'bn',
     englishName: 'Bengali',
     nativeName: 'বাংলা',
-    shortLabel: 'বাং',
+    shortLabel: 'বা',
     script: 'Bengali',
     dir: 'ltr',
-    status: 'coming_soon',
+    status: 'ready',
     phase: 'M2',
   },
   {
@@ -114,7 +141,7 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     shortLabel: 'മ',
     script: 'Malayalam',
     dir: 'ltr',
-    status: 'coming_soon',
+    status: 'ready',
     phase: 'M2',
   },
   {
@@ -124,7 +151,7 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     shortLabel: 'ਪੰ',
     script: 'Gurmukhi',
     dir: 'ltr',
-    status: 'coming_soon',
+    status: 'ready',
     phase: 'M2',
   },
   {
@@ -134,7 +161,7 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     shortLabel: 'ଓ',
     script: 'Odia',
     dir: 'ltr',
-    status: 'coming_soon',
+    status: 'ready',
     phase: 'M2',
   },
   {
@@ -144,9 +171,11 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     shortLabel: 'অ',
     script: 'Bengali-Assamese',
     dir: 'ltr',
-    status: 'coming_soon',
+    status: 'ready',
     phase: 'M2',
   },
+
+  // M3 — Remaining Eighth Schedule Languages (Coming Soon)
   {
     code: 'kok',
     englishName: 'Konkani',
@@ -155,7 +184,7 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     script: 'Devanagari',
     dir: 'ltr',
     status: 'coming_soon',
-    phase: 'M2',
+    phase: 'M3',
   },
   {
     code: 'ur',
@@ -165,10 +194,8 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
     script: 'Perso-Arabic',
     dir: 'rtl',
     status: 'coming_soon',
-    phase: 'M2',
+    phase: 'M3',
   },
-
-  // M3 — Remaining Eighth Schedule Languages (Coming Soon)
   {
     code: 'mai',
     englishName: 'Maithili',
@@ -264,7 +291,7 @@ export const INDIAN_LANGUAGES: readonly LanguageMeta[] = [
 const READY_SET = new Set<string>(READY_LOCALES);
 
 /**
- * Safely normalizes any raw cookie/storage/URL string into an active M1 locale ('en' | 'mr' | 'hi').
+ * Safely normalizes any raw cookie/storage/URL string into an active ready locale (M1 + M2).
  * Any unknown, unready ('coming_soon'), empty, or malformed value falls back cleanly to 'en'.
  */
 export function normalizeLocale(raw?: string | null): SupportedReadyLocale {

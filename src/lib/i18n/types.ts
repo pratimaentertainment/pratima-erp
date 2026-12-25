@@ -1,4 +1,5 @@
 import { en } from './messages/en';
+export type { ReadyLocale, SupportedReadyLocale } from './languages';
 
 type DeepString<T> = T extends string
   ? string

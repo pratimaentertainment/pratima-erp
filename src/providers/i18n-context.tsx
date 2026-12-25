@@ -16,6 +16,7 @@ import {
   type LanguageMeta,
   type SupportedReadyLocale,
 } from '@/lib/i18n/languages';
+import { ensureLocaleFontLoaded } from '@/lib/i18n/fonts';
 import type { TranslationDictionary, TranslationKey, TranslationParams } from '@/lib/i18n/types';
 
 export interface I18nContextValue {
@@ -49,6 +50,7 @@ function persistLocaleClient(locale: SupportedReadyLocale) {
     document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(locale)}; Path=/; Max-Age=31536000; SameSite=Lax`;
     document.documentElement.lang = locale;
     document.documentElement.dir = getLanguageMeta(locale).dir;
+    ensureLocaleFontLoaded(locale);
   }
   if (typeof window !== 'undefined') {
     try {
@@ -105,6 +107,7 @@ export function I18nProvider({
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = getLanguageMeta(locale).dir;
+    ensureLocaleFontLoaded(locale);
   }, [locale]);
 
   useEffect(() => {

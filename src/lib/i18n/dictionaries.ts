@@ -28,17 +28,33 @@ export async function loadDictionary(rawLocale?: string | null): Promise<Transla
 
   const promise = (async (): Promise<TranslationDictionary> => {
     try {
-      if (locale === 'mr') {
-        const mod = await import('./messages/mr');
-        dictionaryCache.mr = mod.mr;
-        return mod.mr;
+      switch (locale) {
+        case 'mr':
+          return (dictionaryCache.mr = (await import('./messages/mr')).mr);
+        case 'hi':
+          return (dictionaryCache.hi = (await import('./messages/hi')).hi);
+        case 'gu':
+          return (dictionaryCache.gu = (await import('./messages/gu')).gu);
+        case 'kn':
+          return (dictionaryCache.kn = (await import('./messages/kn')).kn);
+        case 'te':
+          return (dictionaryCache.te = (await import('./messages/te')).te);
+        case 'ta':
+          return (dictionaryCache.ta = (await import('./messages/ta')).ta);
+        case 'bn':
+          return (dictionaryCache.bn = (await import('./messages/bn')).bn);
+        case 'ml':
+          return (dictionaryCache.ml = (await import('./messages/ml')).ml);
+        case 'pa':
+          return (dictionaryCache.pa = (await import('./messages/pa')).pa);
+        case 'or':
+          return (dictionaryCache.or = (await import('./messages/or')).or);
+        case 'as':
+          return (dictionaryCache.as = (await import('./messages/as')).as);
+        case 'en':
+        default:
+          return FALLBACK_DICTIONARY;
       }
-      if (locale === 'hi') {
-        const mod = await import('./messages/hi');
-        dictionaryCache.hi = mod.hi;
-        return mod.hi;
-      }
-      return FALLBACK_DICTIONARY;
     } catch {
       return FALLBACK_DICTIONARY;
     } finally {
