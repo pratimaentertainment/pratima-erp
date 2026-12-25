@@ -24,6 +24,7 @@ import {
   isActiveFollowUpStatus,
   partitionLeadFollowUps,
 } from '@/lib/utils/follow-up.utils';
+import { useTranslation } from '@/providers/i18n-context';
 
 export function LeadDetailClient({
   lead,
@@ -38,6 +39,7 @@ export function LeadDetailClient({
   invoices?: any[];
   referenceNowIso: string;
 }) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [completingId, setCompletingId] = useState<string | null>(null);
@@ -143,6 +145,85 @@ export function LeadDetailClient({
   const lastContact = completedFollowUps[0];
   const nextFollowUp = activeFollowUps[0];
 
+  const getLeadStageLabel = (status: string) => {
+    switch (status) {
+      case 'NEW':
+        return t('leads.stages.newShort');
+      case 'QUALIFIED':
+        return t('leads.stages.qualified');
+      case 'QUOTATION_SENT':
+        return t('leads.stages.quotationSent');
+      case 'NEGOTIATION':
+        return t('leads.stages.negotiation');
+      case 'WON':
+        return t('leads.stages.wonShort');
+      case 'LOST':
+        return t('leads.stages.lost');
+      default:
+        return status;
+    }
+  };
+
+  const getFollowUpStatusLabel = (status: string) => {
+    switch (status) {
+      case 'COMPLETED':
+        return t('common.status.completed');
+      case 'CANCELLED':
+        return t('common.status.cancelled');
+      case 'RESCHEDULED':
+        return t('dashboard.rescheduled');
+      default:
+        return t('common.status.pending');
+    }
+  };
+
+  const getFollowUpTypeLabel = (type: string) => {
+    switch (type) {
+      case 'CALL':
+        return t('followUps.types.call');
+      case 'WHATSAPP':
+        return t('followUps.types.whatsapp');
+      case 'EMAIL':
+        return t('followUps.types.email');
+      case 'MEETING':
+        return t('followUps.types.meeting');
+      case 'VIDEO_CALL':
+        return t('followUps.types.videoCall');
+      default:
+        return type;
+    }
+  };
+
+  const getTimelineLabel = (action: string) => {
+    switch (action) {
+      case 'LEAD_CREATED':
+        return t('leads.timelineActions.leadCreated');
+      case 'LEAD_UPDATED':
+        return t('leads.timelineActions.leadUpdated');
+      case 'LEAD_STAGE_CHANGED':
+      case 'STATUS_CHANGED':
+        return t('leads.timelineActions.leadStageChanged');
+      case 'FOLLOW_UP_CREATED':
+        return t('leads.timelineActions.followUpCreated');
+      case 'FOLLOW_UP_COMPLETED':
+        return t('leads.timelineActions.followUpCompleted');
+      case 'FOLLOW_UP_RESCHEDULED':
+        return t('leads.timelineActions.followUpRescheduled');
+      case 'QUOTATION_CREATED':
+        return t('leads.timelineActions.quotationCreated');
+      case 'QUOTATION_SENT':
+        return t('leads.timelineActions.quotationSent');
+      case 'QUOTATION_ACCEPTED':
+        return t('leads.timelineActions.quotationAccepted');
+      case 'BOOKING_CONFIRMED':
+        return t('leads.timelineActions.bookingConfirmed');
+      case 'CUSTOMER_CREATED':
+        return t('leads.timelineActions.customerCreated');
+      default:
+        return formatTimelineActionLabel(action);
+    }
+  };
+
   const handleMarkCompleted = (followUpId: string) => {
     setCompletingId(followUpId);
 
@@ -155,15 +236,15 @@ export function LeadDetailClient({
       try {
         const res = await markFollowUpCompleted(followUpId);
         if (res.success) {
-          toast.success('Follow-up marked as completed');
+          toast.success(t('leads.toastFollowUpCompleted'));
           router.refresh();
         } else {
           setFollowUpList(followUps);
-          toast.error(res.error || 'Failed to complete follow-up');
+          toast.error(res.error || t('leads.toastFollowUpCompleteFailed'));
         }
       } catch (err: any) {
         setFollowUpList(followUps);
-        toast.error(err?.message || 'Unexpected error completing follow-up');
+        toast.error(err?.message || t('leads.toastFollowUpCompleteError'));
       } finally {
         setCompletingId(null);
       }
@@ -172,12 +253,19 @@ export function LeadDetailClient({
 
   return (
     <div className="space-y-6">
+      <div className="mb-2">
+        <h1 className="text-2xl font-bold tracking-tight">
+          {t('leads.detailTitle', { code: lead.leadCode || '' })}
+        </h1>
+        <p className="text-muted-foreground">{t('leads.detailSubtitle')}</p>
+      </div>
+
       {/* Top Action Bar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-card p-4 rounded-xl border shadow-sm">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-sm font-semibold text-muted-foreground">Status:</span>
+          <span className="text-sm font-semibold text-muted-foreground">{t('leads.statusPrefix')}</span>
           <Badge variant={lead.status === 'WON' ? 'default' : 'secondary'} className="font-semibold">
-            {lead.status}
+            {getLeadStageLabel(lead.status)}
           </Badge>
           <Badge variant="outline" className="font-mono text-xs">
             {lead.leadCode}
@@ -185,10 +273,12 @@ export function LeadDetailClient({
           {quotationsCount > 0 ? (
             <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950 dark:text-purple-300">
               <FileCheck className="w-3.5 h-3.5 mr-1" />
-              {quotationsCount} {quotationsCount === 1 ? 'Quotation' : 'Quotations'} Generated
+              {quotationsCount === 1
+                ? t('leads.quotationSingleGenerated')
+                : t('leads.quotationsGeneratedCount', { count: quotationsCount })}
             </Badge>
           ) : (
-            <span className="text-xs text-muted-foreground">No quotations created yet</span>
+            <span className="text-xs text-muted-foreground">{t('leads.noQuotationsYet')}</span>
           )}
         </div>
 
@@ -199,7 +289,7 @@ export function LeadDetailClient({
                 size="default"
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm w-full sm:w-auto gap-2"
               >
-                <span>Go to Customer Dashboard</span>
+                <span>{t('leads.goToCustomerDashboard')}</span>
                 <ArrowRight className="w-4 h-4" />
               </Button>
             </Link>
@@ -214,7 +304,7 @@ export function LeadDetailClient({
                   className="border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 font-semibold shadow-sm w-full sm:w-auto gap-1.5"
                 >
                   <FileText className="w-4 h-4 text-emerald-600" />
-                  View Voucher
+                  {t('leads.viewVoucher')}
                 </Button>
               </Link>
 
@@ -225,7 +315,7 @@ export function LeadDetailClient({
                 className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm h-9 px-3.5 rounded-lg shadow-sm transition-colors w-full sm:w-auto"
               >
                 <MessageCircle className="w-4 h-4 fill-white" />
-                <span>WhatsApp Voucher</span>
+                <span>{t('leads.whatsappVoucher')}</span>
               </a>
 
               <Button
@@ -235,7 +325,7 @@ export function LeadDetailClient({
                 className="font-semibold shadow-sm w-full sm:w-auto gap-1.5 text-slate-700"
               >
                 <CalendarCheck className="w-4 h-4 text-slate-500" />
-                Update Booking
+                {t('leads.updateBooking')}
               </Button>
             </>
           ) : (
@@ -245,7 +335,7 @@ export function LeadDetailClient({
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm w-full sm:w-auto gap-1.5"
             >
               <CalendarCheck className="w-4 h-4" />
-              Confirm Booking
+              {t('leads.confirmBookingBtn')}
             </Button>
           )}
 
@@ -256,7 +346,7 @@ export function LeadDetailClient({
               className="font-semibold shadow-sm w-full sm:w-auto"
             >
               <Plus className="w-4 h-4 mr-2" />
-              Create Quotation
+              {t('leads.createQuotation')}
             </Button>
           </Link>
         </div>
@@ -269,9 +359,9 @@ export function LeadDetailClient({
           
           <Tabs defaultValue="details" className="w-full">
             <TabsList className="grid w-full grid-cols-3 max-w-[500px]">
-              <TabsTrigger value="details">Lead Details</TabsTrigger>
+              <TabsTrigger value="details">{t('leads.tabDetails')}</TabsTrigger>
               <TabsTrigger value="quotations" className="relative">
-                Quotations
+                {t('nav.quotations')}
                 {quotationsCount > 0 && (
                   <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-primary/10 text-primary">
                     {quotationsCount}
@@ -279,7 +369,7 @@ export function LeadDetailClient({
                 )}
               </TabsTrigger>
               <TabsTrigger value="followups">
-                Follow-Ups
+                {t('nav.followUps')}
                 {pendingFollowUps > 0 && (
                   <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-yellow-100 text-yellow-800">
                     {pendingFollowUps}
@@ -298,10 +388,10 @@ export function LeadDetailClient({
                   </div>
                   <div>
                     <h4 className="text-sm font-bold text-emerald-900 dark:text-emerald-100 flex items-center gap-2">
-                      Deal Won • Customer Handoff Complete
+                      {t('leads.wonBannerTitle')}
                     </h4>
                     <p className="text-xs text-emerald-700/80 dark:text-emerald-300/80 mt-0.5">
-                      This lead has converted to a customer. Full financial ledger, invoices, projects, and deliverables are managed on the Customer Dashboard.
+                      {t('leads.wonBannerDesc')}
                     </p>
                   </div>
                 </div>
@@ -310,7 +400,7 @@ export function LeadDetailClient({
                     size="sm"
                     className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm w-full sm:w-auto gap-1.5 h-9"
                   >
-                    <span>Go to Customer Dashboard</span>
+                    <span>{t('leads.goToCustomerDashboard')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </Button>
                 </Link>
@@ -322,7 +412,7 @@ export function LeadDetailClient({
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
                 <CardTitle className="text-lg flex items-center gap-2">
                   <User className="w-5 h-5 text-muted-foreground" />
-                  Customer Information
+                  {t('inquiries.formCustomerInfo')}
                 </CardTitle>
                 {isLeadWon && (
                   <Link href={customerDashboardUrl}>
@@ -332,31 +422,34 @@ export function LeadDetailClient({
                       className="text-xs border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 font-semibold gap-1.5 h-8"
                     >
                       <ExternalLink className="w-3.5 h-3.5 text-emerald-600" />
-                      Customer 360
+                      {t('leads.customer360')}
                     </Button>
                   </Link>
                 )}
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <span className="text-muted-foreground block mb-1">Name</span>
+                  <span className="text-muted-foreground block mb-1">{t('leads.nameLabel')}</span>
                   <span className="font-medium">
-                    {[lead.customer?.firstName, lead.customer?.lastName].filter(Boolean).join(' ').trim() || lead.customer?.name || lead.customerName || 'Unknown Client'}
+                    {[lead.customer?.firstName, lead.customer?.lastName].filter(Boolean).join(' ').trim() ||
+                      lead.customer?.name ||
+                      lead.customerName ||
+                      t('inquiries.unknownClient')}
                   </span>
                   {lead.customer?.customerCode && (
                     <span className="ml-2 text-xs font-mono text-muted-foreground">({lead.customer.customerCode})</span>
                   )}
                 </div>
                 <div>
-                  <span className="text-muted-foreground block mb-1 flex items-center gap-1"><Phone className="w-3 h-3"/> Phone</span>
+                  <span className="text-muted-foreground block mb-1 flex items-center gap-1"><Phone className="w-3 h-3"/> {t('common.phone')}</span>
                   <span>{lead.customer?.phone || lead.customerPhone || 'N/A'}</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block mb-1 flex items-center gap-1"><Mail className="w-3 h-3"/> Email</span>
+                  <span className="text-muted-foreground block mb-1 flex items-center gap-1"><Mail className="w-3 h-3"/> {t('common.email')}</span>
                   <span>{lead.customer?.email || lead.customerEmail || 'N/A'}</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block mb-1 flex items-center gap-1"><Building className="w-3 h-3"/> Company</span>
+                  <span className="text-muted-foreground block mb-1 flex items-center gap-1"><Building className="w-3 h-3"/> {t('leads.companyLabel')}</span>
                   <span>{lead.customer?.companyName || 'N/A'}</span>
                 </div>
               </CardContent>
@@ -367,45 +460,47 @@ export function LeadDetailClient({
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
                   <Briefcase className="w-5 h-5 text-muted-foreground" />
-                  Deal Details
+                  {t('leads.dealDetails')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <span className="text-muted-foreground block mb-1">Stage</span>
+                  <span className="text-muted-foreground block mb-1">{t('leads.colStage')}</span>
                   <span className={`px-2 py-1 rounded-full text-xs font-semibold ${getStatusColor(lead.status)}`}>
-                    {lead.status}
+                    {getLeadStageLabel(lead.status)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block mb-1">Probability</span>
+                  <span className="text-muted-foreground block mb-1">{t('leads.probabilityLabel')}</span>
                   <span>{lead.probability}%</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block mb-1">Expected Revenue</span>
+                  <span className="text-muted-foreground block mb-1">{t('leads.expectedRevenue')}</span>
                   <span className="font-medium text-green-600">{lead.expectedRevenue ? `₹${lead.expectedRevenue}` : 'N/A'}</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block mb-1">Assigned Executive</span>
-                  <span>{lead.assignedTo?.name || 'Unassigned'}</span>
+                  <span className="text-muted-foreground block mb-1">{t('inquiries.assignedExecutive')}</span>
+                  <span>{lead.assignedTo?.name || t('common.unassigned')}</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block mb-1">Quotations</span>
+                  <span className="text-muted-foreground block mb-1">{t('nav.quotations')}</span>
                   {quotationsCount > 0 ? (
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-purple-700 dark:text-purple-300">{quotationsCount} Generated</span>
+                      <span className="font-semibold text-purple-700 dark:text-purple-300">
+                        {t('leads.generatedCount', { count: quotationsCount })}
+                      </span>
                       <Link href={`/quotations/create/${lead.id}`} className="text-xs font-semibold text-primary hover:underline">
-                        + New Quote
+                        {t('leads.newQuoteLink')}
                       </Link>
                     </div>
                   ) : (
                     <Link href={`/quotations/create/${lead.id}`} className="text-xs text-primary font-semibold hover:underline flex items-center gap-1">
-                      <Plus className="w-3 h-3" /> Create Quote
+                      <Plus className="w-3 h-3" /> {t('leads.createQuoteLink')}
                     </Link>
                   )}
                 </div>
                 <div>
-                  <span className="text-muted-foreground block mb-1">Invoice Status</span>
+                  <span className="text-muted-foreground block mb-1">{t('leads.invoiceStatus')}</span>
                   {hasActiveInvoice ? (
                     <div className="flex items-center gap-1.5 font-medium">
                       <span
@@ -418,26 +513,32 @@ export function LeadDetailClient({
                         {primaryInvoice.status}
                       </span>
                       <span className="font-mono text-xs text-muted-foreground" suppressHydrationWarning>
-                        ({formatMoney(invoiceBalanceDue)} due)
+                        {t('leads.dueAmount', { amount: formatMoney(invoiceBalanceDue) })}
                       </span>
                     </div>
                   ) : (
-                    <span className="text-muted-foreground text-sm">Not Invoiced</span>
+                    <span className="text-muted-foreground text-sm">{t('leads.notInvoiced')}</span>
                   )}
                 </div>
                 
                 {/* Embedded Follow-up KPIs */}
                 <div className="col-span-2 pt-4 border-t mt-2 grid grid-cols-3 gap-4">
                   <div>
-                    <span className="text-muted-foreground block mb-1 text-xs">Last Contact</span>
-                    <span className="font-medium">{lastContact ? format(new Date(lastContact.followUpDate), 'PP') : 'None'}</span>
+                    <span className="text-muted-foreground block mb-1 text-xs">{t('leads.lastContact')}</span>
+                    <span className="font-medium">
+                      {lastContact ? format(new Date(lastContact.followUpDate), 'PP') : t('common.none')}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block mb-1 text-xs">Next Follow-up</span>
-                    <span className="font-medium text-blue-600">{nextFollowUp ? format(new Date(nextFollowUp.followUpDate), 'PP') : 'Not Scheduled'}</span>
+                    <span className="text-muted-foreground block mb-1 text-xs">{t('leads.nextFollowUp')}</span>
+                    <span className="font-medium text-blue-600">
+                      {nextFollowUp
+                        ? format(new Date(nextFollowUp.followUpDate), 'PP')
+                        : t('leads.notScheduled')}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block mb-1 text-xs">Total / Pending</span>
+                    <span className="text-muted-foreground block mb-1 text-xs">{t('leads.totalPendingLabel')}</span>
                     <span className="font-medium">{totalFollowUps} / {pendingFollowUps}</span>
                   </div>
                 </div>
@@ -450,12 +551,12 @@ export function LeadDetailClient({
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
                   <FileText className="w-5 h-5 text-muted-foreground" />
-                  Notes
+                  {t('common.notes')}
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-gray-700 whitespace-pre-wrap">
-                  {lead.notes || 'No notes available.'}
+                  {lead.notes || t('leads.noNotesAvailable')}
                 </p>
               </CardContent>
             </Card>
@@ -465,13 +566,13 @@ export function LeadDetailClient({
           <TabsContent value="quotations" className="space-y-6 mt-6">
             <div className="flex justify-between items-center">
               <div>
-                <h2 className="text-lg font-semibold">Quotations & Proposals</h2>
-                <p className="text-xs text-muted-foreground">Commercial quotes generated for this lead</p>
+                <h2 className="text-lg font-semibold">{t('leads.quotationsProposals')}</h2>
+                <p className="text-xs text-muted-foreground">{t('leads.quotationsProposalsDesc')}</p>
               </div>
               <Link href={`/quotations/create/${lead.id}`}>
                 <Button size="sm">
                   <Plus className="w-4 h-4 mr-1.5" />
-                  New Quotation
+                  {t('dashboard.newQuotation')}
                 </Button>
               </Link>
             </div>
@@ -482,14 +583,14 @@ export function LeadDetailClient({
                   <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
                     <FileText className="w-6 h-6" />
                   </div>
-                  <h3 className="font-semibold text-base">No Quotations Generated Yet</h3>
+                  <h3 className="font-semibold text-base">{t('leads.noQuotationsTitle')}</h3>
                   <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                    Generate a tailored commercial quotation for this client with automated pricing, taxes, and package items.
+                    {t('leads.noQuotationsDesc')}
                   </p>
                   <Link href={`/quotations/create/${lead.id}`}>
                     <Button className="mt-2">
                       <Plus className="w-4 h-4 mr-2" />
-                      Create First Quotation
+                      {t('leads.createFirstQuotation')}
                     </Button>
                   </Link>
                 </CardContent>
@@ -516,7 +617,7 @@ export function LeadDetailClient({
                               {quote.status}
                             </span>
                             <span className="font-mono text-xs text-muted-foreground">
-                              Rev #{latestRev?.revisionNumber || 1}
+                              {t('leads.revNumber', { num: latestRev?.revisionNumber || 1 })}
                             </span>
                             <span className="text-xs text-muted-foreground flex items-center gap-1" suppressHydrationWarning>
                               <CalendarIcon className="w-3 h-3" />
@@ -532,13 +633,13 @@ export function LeadDetailClient({
                           <Link href={`/sales/quotations/${quote.id}`}>
                             <Button variant="outline" size="sm">
                               <Eye className="w-3.5 h-3.5 mr-1.5" />
-                              View Detail
+                              {t('leads.viewDetail')}
                             </Button>
                           </Link>
                           <Link href={`/sales/quotations/${quote.id}/print`} target="_blank">
                             <Button variant="outline" size="sm">
                               <Printer className="w-3.5 h-3.5 mr-1.5" />
-                              Print / PDF
+                              {t('leads.printPdf')}
                             </Button>
                           </Link>
                         </div>
@@ -553,14 +654,14 @@ export function LeadDetailClient({
           <TabsContent value="followups" className="space-y-6 mt-6">
             <div className="flex justify-between items-center">
               <div>
-                <h2 className="text-lg font-semibold">Follow-Ups</h2>
+                <h2 className="text-lg font-semibold">{t('nav.followUps')}</h2>
                 <p className="text-xs text-muted-foreground">
-                  Active scheduled touches stay pinned at top; completed history sits below.
+                  {t('leads.followUpsPinnedHint')}
                 </p>
               </div>
               <Button onClick={() => setIsFollowUpDialogOpen(true)}>
                 <Plus className="w-4 h-4 mr-2" />
-                Schedule Follow-Up
+                {t('leads.scheduleFollowUp')}
               </Button>
             </div>
 
@@ -568,7 +669,7 @@ export function LeadDetailClient({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                  <span>Pending / Active Follow-Ups ({activeFollowUps.length})</span>
+                  <span>{t('leads.pendingActiveCount', { count: activeFollowUps.length })}</span>
                 </h3>
               </div>
 
@@ -576,7 +677,7 @@ export function LeadDetailClient({
                 <Card className="border-dashed bg-muted/20">
                   <CardContent className="py-5 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <p className="text-sm text-muted-foreground">
-                      No pending follow-ups — schedule the next call.
+                      {t('leads.noPendingCallPrompt')}
                     </p>
                     <Button
                       variant="outline"
@@ -585,7 +686,7 @@ export function LeadDetailClient({
                       className="shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5 mr-1.5" />
-                      Schedule Follow-Up
+                      {t('leads.scheduleFollowUp')}
                     </Button>
                   </CardContent>
                 </Card>
@@ -618,7 +719,7 @@ export function LeadDetailClient({
                                   followUp.status
                                 )}`}
                               >
-                                {followUp.status}
+                                {getFollowUpStatusLabel(followUp.status)}
                               </span>
                               <span
                                 className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
@@ -630,14 +731,16 @@ export function LeadDetailClient({
                                 }`}
                               >
                                 {urgency === 'overdue'
-                                  ? 'Overdue'
+                                  ? t('common.status.overdue')
                                   : urgency === 'today'
                                   ? isPastDueTimestamp
-                                    ? 'Due Earlier Today'
-                                    : 'Due Today'
-                                  : 'Upcoming'}
+                                    ? t('leads.dueEarlierToday')
+                                    : t('leads.dueToday')
+                                  : t('common.upcoming')}
                               </span>
-                              <span className="text-sm font-semibold">{followUp.type}</span>
+                              <span className="text-sm font-semibold">
+                                {getFollowUpTypeLabel(followUp.type)}
+                              </span>
                               <span className="text-xs text-muted-foreground flex items-center gap-1">
                                 <CalendarIcon className="w-3 h-3" />
                                 {format(new Date(followUp.followUpDate), 'PP p')}
@@ -645,7 +748,8 @@ export function LeadDetailClient({
                             </div>
                             {followUp.assignedTo?.name && (
                               <p className="text-xs text-muted-foreground">
-                                Assigned to: <span className="font-medium text-foreground">{followUp.assignedTo.name}</span>
+                                {t('leads.assignedToUser')}{' '}
+                                <span className="font-medium text-foreground">{followUp.assignedTo.name}</span>
                               </p>
                             )}
                             {followUp.notes && (
@@ -664,12 +768,12 @@ export function LeadDetailClient({
                                 {isItemCompleting ? (
                                   <>
                                     <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                                    Completing...
+                                    {t('leads.completing')}
                                   </>
                                 ) : (
                                   <>
                                     <CheckCircle className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
-                                    Mark Completed
+                                    {t('leads.markCompleted')}
                                   </>
                                 )}
                               </Button>
@@ -686,12 +790,12 @@ export function LeadDetailClient({
             {/* Bottom Section: Completed & Closed History sorted by completedAt DESC */}
             <div className="border-t pt-5 space-y-3">
               <h3 className="text-sm font-semibold text-muted-foreground">
-                Completed History ({completedFollowUps.length})
+                {t('leads.completedHistoryCount', { count: completedFollowUps.length })}
               </h3>
 
               {completedFollowUps.length === 0 ? (
                 <p className="text-xs text-muted-foreground italic py-2">
-                  No completed follow-ups yet.
+                  {t('leads.noCompletedHistory')}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -705,16 +809,22 @@ export function LeadDetailClient({
                                 followUp.status
                               )}`}
                             >
-                              {followUp.status}
+                              {getFollowUpStatusLabel(followUp.status)}
                             </span>
-                            <span className="text-sm font-semibold">{followUp.type}</span>
+                            <span className="text-sm font-semibold">
+                              {getFollowUpTypeLabel(followUp.type)}
+                            </span>
                             <span className="text-xs text-muted-foreground flex items-center gap-1">
                               <CalendarIcon className="w-3 h-3" />
-                              Scheduled: {format(new Date(followUp.followUpDate), 'PP p')}
+                              {t('dashboard.scheduledLabel', {
+                                date: format(new Date(followUp.followUpDate), 'PP p'),
+                              })}
                             </span>
                             {followUp.completedAt && (
                               <span className="text-xs text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 px-1.5 py-0.5 rounded font-medium border border-emerald-200 dark:border-emerald-800">
-                                Completed: {format(new Date(followUp.completedAt), 'PP p')}
+                                {t('leads.completedAtLabel', {
+                                  date: format(new Date(followUp.completedAt), 'PP p'),
+                                })}
                               </span>
                             )}
                           </div>
@@ -723,7 +833,7 @@ export function LeadDetailClient({
                           )}
                           {followUp.outcome && (
                             <p className="text-xs text-muted-foreground mt-1.5 font-medium">
-                              Outcome: {followUp.outcome}
+                              {t('leads.outcomeLabel', { outcome: followUp.outcome })}
                             </p>
                           )}
                         </div>
@@ -731,7 +841,7 @@ export function LeadDetailClient({
                           {followUp.status === 'COMPLETED' && (
                             <span className="inline-flex items-center text-xs font-medium text-emerald-600 dark:text-emerald-400 gap-1">
                               <CheckCircle className="w-4 h-4" />
-                              Completed
+                              {t('common.status.completed')}
                             </span>
                           )}
                         </div>
@@ -751,22 +861,22 @@ export function LeadDetailClient({
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Clock className="w-5 h-5 text-muted-foreground" />
-              Activity Timeline
+              {t('leads.activityTimeline')}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="relative border-l border-gray-200 ml-3 space-y-6">
               {timeline.length === 0 ? (
-                <div className="text-sm text-muted-foreground pl-4">No activities logged yet.</div>
+                <div className="text-sm text-muted-foreground pl-4">{t('leads.noActivitiesLogged')}</div>
               ) : (
-                timeline.map((entry, idx) => (
+                timeline.map((entry) => (
                   <div key={entry.id} className="mb-6 ml-6 relative">
                     <span className="absolute -left-8 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-100 ring-4 ring-white">
                       <CheckCircle className="w-3 h-3 text-blue-600" />
                     </span>
                     <div className="flex flex-col space-y-1">
                       <span className="text-xs font-semibold text-foreground">
-                        {formatTimelineActionLabel(entry.action)}
+                        {getTimelineLabel(entry.action)}
                       </span>
                       {entry.notes && (
                         <p className="text-sm text-gray-600">{entry.notes}</p>

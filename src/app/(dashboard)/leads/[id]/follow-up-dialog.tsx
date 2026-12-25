@@ -9,8 +9,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { createFollowUp } from '@/actions/follow-up.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 export function FollowUpDialog({ leadId, onClose }: { leadId: string, onClose: () => void }) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     type: 'CALL',
@@ -39,7 +41,7 @@ export function FollowUpDialog({ leadId, onClose }: { leadId: string, onClose: (
 
     try {
       if (!formData.followUpDate || !formData.followUpTime) {
-        throw new Error('Follow-up date and time are required');
+        throw new Error(t('leads.dialogDateRequired'));
       }
 
       const dateTime = new Date(`${formData.followUpDate}T${formData.followUpTime}`);
@@ -61,13 +63,13 @@ export function FollowUpDialog({ leadId, onClose }: { leadId: string, onClose: (
       const result = await createFollowUp(payload);
       
       if (result.success) {
-        toast.success('Follow-up scheduled successfully');
+        toast.success(t('leads.dialogScheduledToast'));
         onClose();
       } else {
         toast.error(result.error);
       }
     } catch (error: any) {
-      toast.error(error.message || 'Failed to schedule follow-up');
+      toast.error(error.message || t('leads.dialogScheduleError'));
     } finally {
       setLoading(false);
     }
@@ -77,38 +79,38 @@ export function FollowUpDialog({ leadId, onClose }: { leadId: string, onClose: (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
       <Card className="w-full max-w-lg shadow-lg">
         <CardHeader>
-          <CardTitle>Schedule Follow-Up</CardTitle>
+          <CardTitle>{t('leads.scheduleFollowUp')}</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Type</Label>
+                <Label>{t('leads.dialogType')}</Label>
                 <Select value={formData.type} onValueChange={(val) => handleSelectChange('type', val)}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select type" />
+                    <SelectValue placeholder={t('leads.dialogSelectType')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="CALL">Call</SelectItem>
-                    <SelectItem value="WHATSAPP">WhatsApp</SelectItem>
-                    <SelectItem value="EMAIL">Email</SelectItem>
-                    <SelectItem value="MEETING">Meeting</SelectItem>
-                    <SelectItem value="VIDEO_CALL">Video Call</SelectItem>
+                    <SelectItem value="CALL">{t('followUps.types.call')}</SelectItem>
+                    <SelectItem value="WHATSAPP">{t('followUps.types.whatsapp')}</SelectItem>
+                    <SelectItem value="EMAIL">{t('followUps.types.email')}</SelectItem>
+                    <SelectItem value="MEETING">{t('followUps.types.meeting')}</SelectItem>
+                    <SelectItem value="VIDEO_CALL">{t('followUps.types.videoCall')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-2">
-                <Label>Priority</Label>
+                <Label>{t('common.priority.label')}</Label>
                 <Select value={formData.priority} onValueChange={(val) => handleSelectChange('priority', val)}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select priority" />
+                    <SelectValue placeholder={t('leads.dialogSelectPriority')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="LOW">Low</SelectItem>
-                    <SelectItem value="MEDIUM">Medium</SelectItem>
-                    <SelectItem value="HIGH">High</SelectItem>
+                    <SelectItem value="LOW">{t('common.priority.low')}</SelectItem>
+                    <SelectItem value="MEDIUM">{t('common.priority.medium')}</SelectItem>
+                    <SelectItem value="HIGH">{t('common.priority.high')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -116,43 +118,43 @@ export function FollowUpDialog({ leadId, onClose }: { leadId: string, onClose: (
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Date</Label>
+                <Label>{t('leads.dialogDate')}</Label>
                 <Input type="date" name="followUpDate" value={formData.followUpDate} onChange={handleChange} required />
               </div>
               <div className="space-y-2">
-                <Label>Time</Label>
+                <Label>{t('leads.dialogTime')}</Label>
                 <Input type="time" name="followUpTime" value={formData.followUpTime} onChange={handleChange} required />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Reminder Date (Optional)</Label>
+                <Label>{t('leads.dialogReminderDate')}</Label>
                 <Input type="date" name="reminderDate" value={formData.reminderDate} onChange={handleChange} />
               </div>
               <div className="space-y-2">
-                <Label>Reminder Time (Optional)</Label>
+                <Label>{t('leads.dialogReminderTime')}</Label>
                 <Input type="time" name="reminderTime" value={formData.reminderTime} onChange={handleChange} />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label>Notes</Label>
+              <Label>{t('common.notes')}</Label>
               <Textarea 
                 name="notes" 
                 value={formData.notes} 
                 onChange={handleChange} 
-                placeholder="Details for this follow-up..." 
+                placeholder={t('leads.dialogNotesPlaceholder')} 
                 rows={3}
               />
             </div>
 
             <div className="flex justify-end gap-2 pt-4">
               <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={loading}>
-                {loading ? 'Scheduling...' : 'Schedule Follow-Up'}
+                {loading ? t('leads.dialogScheduling') : t('leads.scheduleFollowUp')}
               </Button>
             </div>
           </form>

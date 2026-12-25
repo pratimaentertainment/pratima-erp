@@ -30,6 +30,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { createInquiry, updateInquiry } from '@/actions/inquiry.actions';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface InquiryFormProps {
   initialData?: any;
@@ -48,6 +49,7 @@ export function InquiryForm({
   onSuccess,
   onCancel,
 }: InquiryFormProps) {
+  const { t } = useTranslation();
   const [loading, setLoading] = React.useState(false);
   const isEditing = !!initialData?.id;
 
@@ -142,22 +144,22 @@ export function InquiryForm({
       if (isEditing) {
         const res = await updateInquiry(initialData.id, payload);
         if (res.success) {
-          toast.success('Inquiry updated successfully');
+          toast.success(t('inquiries.toastUpdated'));
           onSuccess(res.data);
         } else {
-          toast.error(res.error || 'Failed to update inquiry');
+          toast.error(res.error || t('inquiries.toastUpdateFailed'));
         }
       } else {
         const res = await createInquiry(payload);
         if (res.success) {
-          toast.success('Inquiry created successfully');
+          toast.success(t('inquiries.toastCreated'));
           onSuccess(res.data);
         } else {
-          toast.error(res.error || 'Failed to create inquiry');
+          toast.error(res.error || t('inquiries.toastCreateFailed'));
         }
       }
     } catch (err: any) {
-      toast.error(err.message || 'An unexpected error occurred');
+      toast.error(err.message || t('inquiries.toastUnexpectedError'));
     } finally {
       setLoading(false);
     }
@@ -169,16 +171,16 @@ export function InquiryForm({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-2">
         {/* Customer Information Header */}
         <div className="col-span-1 sm:col-span-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b pb-1">
-          Customer Information
+          {t('inquiries.formCustomerInfo')}
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="firstName">
-            First Name <span className="text-red-500">*</span>
+            {t('inquiries.formFirstName')} <span className="text-red-500">*</span>
           </Label>
           <Input
             id="firstName"
-            placeholder="John"
+            placeholder={t('inquiries.formFirstNamePlaceholder')}
             {...register('firstName')}
           />
           {errors.firstName && (
@@ -188,11 +190,11 @@ export function InquiryForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="lastName">
-            Last Name <span className="text-red-500">*</span>
+            {t('inquiries.formLastName')} <span className="text-red-500">*</span>
           </Label>
           <Input
             id="lastName"
-            placeholder="Doe"
+            placeholder={t('inquiries.formLastNamePlaceholder')}
             {...register('lastName')}
           />
           {errors.lastName && (
@@ -202,7 +204,7 @@ export function InquiryForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="phone">
-            Phone <span className="text-red-500">*</span>
+            {t('common.phone')} <span className="text-red-500">*</span>
           </Label>
           <Input
             id="phone"
@@ -215,7 +217,7 @@ export function InquiryForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="whatsapp">WhatsApp</Label>
+          <Label htmlFor="whatsapp">{t('common.whatsapp')}</Label>
           <Input
             id="whatsapp"
             placeholder="+91 9876543210"
@@ -227,7 +229,7 @@ export function InquiryForm({
         </div>
 
         <div className="space-y-1.5 col-span-1 sm:col-span-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">{t('common.email')}</Label>
           <Input
             id="email"
             type="email"
@@ -241,12 +243,12 @@ export function InquiryForm({
 
         {/* Inquiry Details Header */}
         <div className="col-span-1 sm:col-span-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b pb-1 mt-2">
-          Inquiry Details
+          {t('inquiries.formInquiryDetails')}
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="inquiryDate">
-            Inquiry Date <span className="text-red-500">*</span>
+            {t('inquiries.formInquiryDate')} <span className="text-red-500">*</span>
           </Label>
           <Input id="inquiryDate" type="date" {...register('inquiryDate')} />
           {errors.inquiryDate && (
@@ -255,7 +257,7 @@ export function InquiryForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="eventDate">Event Date</Label>
+          <Label htmlFor="eventDate">{t('inquiries.eventDate')}</Label>
           <Input id="eventDate" type="date" {...register('eventDate')} />
           {errors.eventDate && (
             <p className="text-xs text-destructive">{errors.eventDate.message}</p>
@@ -268,7 +270,7 @@ export function InquiryForm({
           name="eventType"
           render={({ field }) => (
             <FormItem className="space-y-1.5">
-              <FormLabel>Event Type</FormLabel>
+              <FormLabel>{t('inquiries.eventType')}</FormLabel>
               <Select 
                 defaultValue={field.value} 
                 onValueChange={field.onChange} 
@@ -277,7 +279,7 @@ export function InquiryForm({
               >
                 <FormControl>
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select Event Type" />
+                    <SelectValue placeholder={t('inquiries.formSelectEventType')} />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
@@ -297,11 +299,11 @@ export function InquiryForm({
         {selectedEventType === 'Other' && (
           <div className="space-y-1.5 animate-in fade-in-50 duration-200">
             <Label htmlFor="otherEventType">
-              Custom Event Name <span className="text-red-500">*</span>
+              {t('inquiries.formCustomEventName')} <span className="text-red-500">*</span>
             </Label>
             <Input
               id="otherEventType"
-              placeholder="e.g. Arangetram, Housewarming, Baby Shower"
+              placeholder={t('inquiries.formOtherEventPlaceholder')}
               {...register('otherEventType')}
             />
             {errors.otherEventType && (
@@ -311,10 +313,10 @@ export function InquiryForm({
         )}
 
         <div className="space-y-1.5">
-          <Label htmlFor="venue">Venue / City</Label>
+          <Label htmlFor="venue">{t('inquiries.venueCity')}</Label>
           <Input
             id="venue"
-            placeholder="e.g. Pune, Taj Lands End Mumbai"
+            placeholder={t('inquiries.formVenuePlaceholder')}
             {...register('venue')}
           />
           {errors.venue && (
@@ -323,10 +325,10 @@ export function InquiryForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="budgetRange">Estimated Budget (₹)</Label>
+          <Label htmlFor="budgetRange">{t('inquiries.estimatedBudgetRupee')}</Label>
           <Input
             id="budgetRange"
-            placeholder="e.g. ₹85,000 or ₹1,00,000 - ₹1,50,000"
+            placeholder={t('inquiries.formBudgetPlaceholder')}
             {...register('budgetRange')}
           />
           {errors.budgetRange && (
@@ -335,10 +337,10 @@ export function InquiryForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="preferredContactTime">Preferred Contact Time</Label>
+          <Label htmlFor="preferredContactTime">{t('inquiries.preferredContactTime')}</Label>
           <Input
             id="preferredContactTime"
-            placeholder="e.g. Evening, 5 PM - 7 PM"
+            placeholder={t('inquiries.formContactTimePlaceholder')}
             {...register('preferredContactTime')}
           />
           {errors.preferredContactTime && (
@@ -353,7 +355,7 @@ export function InquiryForm({
           name="leadSourceId"
           render={({ field }) => (
             <FormItem className="space-y-1.5">
-              <FormLabel>Source</FormLabel>
+              <FormLabel>{t('inquiries.colSource')}</FormLabel>
               <Select 
                 defaultValue={field.value} 
                 onValueChange={field.onChange} 
@@ -362,7 +364,7 @@ export function InquiryForm({
               >
                 <FormControl>
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select Source" />
+                    <SelectValue placeholder={t('inquiries.formSelectSource')} />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
@@ -383,26 +385,26 @@ export function InquiryForm({
           name="priority"
           render={({ field }) => (
             <FormItem className="space-y-1.5">
-              <FormLabel>Priority</FormLabel>
+              <FormLabel>{t('common.priority.label')}</FormLabel>
               <Select 
                 defaultValue={field.value} 
                 onValueChange={field.onChange} 
                 value={field.value}
                 items={[
-                  { value: 'LOW', label: 'Low' },
-                  { value: 'MEDIUM', label: 'Medium' },
-                  { value: 'HIGH', label: 'High' },
+                  { value: 'LOW', label: t('common.priority.low') },
+                  { value: 'MEDIUM', label: t('common.priority.medium') },
+                  { value: 'HIGH', label: t('common.priority.high') },
                 ]}
               >
                 <FormControl>
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select Priority" />
+                    <SelectValue placeholder={t('inquiries.formSelectPriority')} />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  <SelectItem value="LOW">Low</SelectItem>
-                  <SelectItem value="MEDIUM">Medium</SelectItem>
-                  <SelectItem value="HIGH">High</SelectItem>
+                  <SelectItem value="LOW">{t('common.priority.low')}</SelectItem>
+                  <SelectItem value="MEDIUM">{t('common.priority.medium')}</SelectItem>
+                  <SelectItem value="HIGH">{t('common.priority.high')}</SelectItem>
                 </SelectContent>
               </Select>
               <FormMessage />
@@ -415,7 +417,7 @@ export function InquiryForm({
           name="assignedToId"
           render={({ field }) => (
             <FormItem className="space-y-1.5 col-span-1 sm:col-span-2">
-              <FormLabel>Assign To</FormLabel>
+              <FormLabel>{t('inquiries.formAssignTo')}</FormLabel>
               <Select 
                 defaultValue={field.value} 
                 onValueChange={field.onChange} 
@@ -424,7 +426,7 @@ export function InquiryForm({
               >
                 <FormControl>
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select Executive" />
+                    <SelectValue placeholder={t('inquiries.formSelectExecutive')} />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
@@ -441,10 +443,10 @@ export function InquiryForm({
         />
 
         <div className="space-y-1.5 col-span-1 sm:col-span-2">
-          <Label htmlFor="notes">Notes</Label>
+          <Label htmlFor="notes">{t('common.notes')}</Label>
           <Textarea
             id="notes"
-            placeholder="Initial requirements, context, or special requests..."
+            placeholder={t('inquiries.formNotesPlaceholder')}
             rows={3}
             {...register('notes')}
           />
@@ -454,11 +456,15 @@ export function InquiryForm({
       <div className="flex justify-end gap-2 pt-4 border-t">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </Button>
         )}
         <Button type="submit" disabled={loading}>
-          {loading ? 'Saving...' : isEditing ? 'Update Inquiry' : 'Save Inquiry'}
+          {loading
+            ? t('common.saving')
+            : isEditing
+            ? t('inquiries.updateInquiry')
+            : t('inquiries.saveInquiry')}
         </Button>
       </div>
     </form>

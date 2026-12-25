@@ -70,13 +70,6 @@ export default async function InquiriesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Inquiries</h1>
-        <p className="text-muted-foreground mt-2">
-          Review incoming prospects, check budget &amp; venue details, contact on WhatsApp, and convert qualified inquiries to Leads.
-        </p>
-      </div>
-
       <InquiryClient 
         initialData={serializePrisma(inquiries)} 
         leadSources={activeLeadSources} 

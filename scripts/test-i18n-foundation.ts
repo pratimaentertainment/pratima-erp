@@ -128,10 +128,14 @@ async function runTests() {
   passedSuites++;
   console.log('✓ Suite 2 passed: normalizeLocale validates all 12 ready locales & rejects 11 M3/invalid locales');
 
-  // Suite 3: 235-Key Parity, Zero Empty Values, Zero Native Digits Across All 11 Non-English Dictionaries
+  // Suite 3: Full Key Parity, Zero Empty Values, Zero Native Digits Across All 11 Non-English Dictionaries
   const enLeaves = collectLeafEntries(en);
   const enMap = new Map(enLeaves.map((e) => [e.key, e.value]));
-  assert.equal(enMap.size, 235, 'Expected exact 235 keys in English baseline dictionary');
+  assert.ok(enMap.size > 235, `Expected expanded M4-A dictionary (>235 keys), got ${enMap.size}`);
+  for (const requiredSection of ['common.', 'inquiries.', 'leads.', 'followUps.'] as const) {
+    const sectionCount = Array.from(enMap.keys()).filter((k) => k.startsWith(requiredSection)).length;
+    assert.ok(sectionCount > 0, `Expected non-empty "${requiredSection}" keys in English dictionary`);
+  }
 
   const nonEnglishLocales = expectedReadyCodes.filter((c) => c !== 'en') as SupportedReadyLocale[];
   assert.equal(nonEnglishLocales.length, 11);
@@ -169,7 +173,7 @@ async function runTests() {
   }
   passedSuites += 2; // Suites 3 & 4
   console.log(
-    `✓ Suite 3 passed: 100% ${enMap.size}-key parity, non-empty strings & zero native regional digits across all 11 dictionaries`
+    `✓ Suite 3 passed: 100% ${enMap.size}-key parity (235 -> ${enMap.size}), non-empty strings & zero native regional digits across all 11 dictionaries`
   );
   console.log(`✓ Suite 4 passed: 100% {{param}} placeholder parity across all 12 locales`);
 

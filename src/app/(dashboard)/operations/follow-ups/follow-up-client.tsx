@@ -43,12 +43,14 @@ import {
   Users,
   Eye,
   EyeOff,
+  ChevronLeft,
 } from 'lucide-react';
 import {
   isClosedLeadStatus,
   sortActiveFollowUpsAsc,
   sortCompletedFollowUpsDesc,
 } from '@/lib/utils/follow-up.utils';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface FollowUpRecord {
   id: string;
@@ -113,23 +115,6 @@ function cleanPhoneNumber(phone?: string | null): string {
   return digits;
 }
 
-const TYPE_FILTER_ITEMS = [
-  { value: 'ALL', label: 'Type: All' },
-  { value: 'CALL', label: 'Type: Call' },
-  { value: 'WHATSAPP', label: 'Type: WhatsApp' },
-  { value: 'EMAIL', label: 'Type: Email' },
-  { value: 'MEETING', label: 'Type: Meeting' },
-  { value: 'VIDEO_CALL', label: 'Type: Video Call' },
-];
-
-const PRIORITY_FILTER_ITEMS = [
-  { value: 'ALL', label: 'Priority: All' },
-  { value: 'URGENT', label: 'Priority: Urgent' },
-  { value: 'HIGH', label: 'Priority: High' },
-  { value: 'MEDIUM', label: 'Priority: Medium' },
-  { value: 'LOW', label: 'Priority: Low' },
-];
-
 export function FollowUpClient({
   initialData,
   referenceNowIso,
@@ -137,6 +122,7 @@ export function FollowUpClient({
   initialData: FollowUpDashboardData;
   referenceNowIso: string;
 }) {
+  const { t } = useTranslation();
   const [data, setData] = React.useState<FollowUpDashboardData>(initialData);
   const [prevInitialData, setPrevInitialData] = React.useState<FollowUpDashboardData>(initialData);
   const [viewMode, setViewMode] = React.useState<'board' | 'list'>('board');
@@ -251,10 +237,54 @@ export function FollowUpClient({
   const filteredUpcoming = React.useMemo(() => filterList(scopedUpcoming), [scopedUpcoming, filterList]);
   const filteredCompleted = React.useMemo(() => filterList(scopedCompleted), [scopedCompleted, filterList]);
 
+  const typeFilterItems = React.useMemo(
+    () => [
+      { value: 'ALL', label: t('followUps.typeAll') },
+      { value: 'CALL', label: t('followUps.typePrefix', { label: t('followUps.types.call') }) },
+      { value: 'WHATSAPP', label: t('followUps.typePrefix', { label: t('followUps.types.whatsapp') }) },
+      { value: 'EMAIL', label: t('followUps.typePrefix', { label: t('followUps.types.email') }) },
+      { value: 'MEETING', label: t('followUps.typePrefix', { label: t('followUps.types.meeting') }) },
+      {
+        value: 'VIDEO_CALL',
+        label: t('followUps.typePrefix', { label: t('followUps.types.videoCall') }),
+      },
+    ],
+    [t]
+  );
+
+  const priorityFilterItems = React.useMemo(
+    () => [
+      { value: 'ALL', label: t('followUps.priorityAll') },
+      { value: 'URGENT', label: t('followUps.priorityPrefix', { label: t('common.priority.urgent') }) },
+      { value: 'HIGH', label: t('followUps.priorityPrefix', { label: t('common.priority.high') }) },
+      { value: 'MEDIUM', label: t('followUps.priorityPrefix', { label: t('common.priority.medium') }) },
+      { value: 'LOW', label: t('followUps.priorityPrefix', { label: t('common.priority.low') }) },
+    ],
+    [t]
+  );
+
   const displayTypeLabel =
-    TYPE_FILTER_ITEMS.find((t) => t.value === typeFilter)?.label || 'Type: All';
+    typeFilterItems.find((item) => item.value === typeFilter)?.label || t('followUps.typeAll');
   const displayPriorityLabel =
-    PRIORITY_FILTER_ITEMS.find((p) => p.value === priorityFilter)?.label || 'Priority: All';
+    priorityFilterItems.find((item) => item.value === priorityFilter)?.label ||
+    t('followUps.priorityAll');
+
+  const getTypeLabel = (type: string) => {
+    switch (type) {
+      case 'CALL':
+        return t('followUps.types.call');
+      case 'WHATSAPP':
+        return t('followUps.types.whatsapp');
+      case 'EMAIL':
+        return t('followUps.types.email');
+      case 'MEETING':
+        return t('followUps.types.meeting');
+      case 'VIDEO_CALL':
+        return t('followUps.types.videoCall');
+      default:
+        return type;
+    }
+  };
 
   // Quick Complete Execution
   const handleQuickComplete = async (item: FollowUpRecord, outcome?: string, notes?: string) => {
@@ -277,16 +307,16 @@ export function FollowUpClient({
     try {
       const res = await completeFollowUpQuickAction(item.id, notes, outcome);
       if (res.success) {
-        toast.success(res.message || 'Follow-up completed');
+        toast.success(res.message || t('followUps.toastCompleted'));
         setCompleteModalItem(null);
         setCompleteNotes('');
       } else {
         setData(prev);
-        toast.error(res.error || 'Failed to complete follow-up');
+        toast.error(res.error || t('leads.toastFollowUpCompleteFailed'));
       }
     } catch (err: any) {
       setData(prev);
-      toast.error(err.message || 'Error completing follow-up');
+      toast.error(err.message || t('followUps.toastCompleteError'));
     } finally {
       setIsCompleting(false);
     }
@@ -303,7 +333,7 @@ export function FollowUpClient({
         rescheduleReason
       );
       if (res.success) {
-        toast.success(res.message || 'Follow-up rescheduled');
+        toast.success(res.message || t('followUps.toastRescheduled'));
         if (res.data) {
           const updated = res.data;
           const targetDate = new Date(rescheduleDate);
@@ -329,10 +359,10 @@ export function FollowUpClient({
         setRescheduleDate('');
         setRescheduleReason('');
       } else {
-        toast.error(res.error || 'Failed to reschedule');
+        toast.error(res.error || t('followUps.toastRescheduleFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'An unexpected error occurred');
+      toast.error(err.message || t('followUps.toastUnexpectedError'));
     } finally {
       setIsRescheduling(false);
     }
@@ -358,13 +388,29 @@ export function FollowUpClient({
   const getPriorityBadge = (priority: string) => {
     switch (priority) {
       case 'URGENT':
-        return <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4 uppercase font-bold">Urgent</Badge>;
+        return (
+          <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4 uppercase font-bold">
+            {t('common.priority.urgent')}
+          </Badge>
+        );
       case 'HIGH':
-        return <Badge className="text-[10px] px-1.5 py-0 h-4 bg-orange-500 text-white uppercase font-bold">High</Badge>;
+        return (
+          <Badge className="text-[10px] px-1.5 py-0 h-4 bg-orange-500 text-white uppercase font-bold">
+            {t('common.priority.high')}
+          </Badge>
+        );
       case 'MEDIUM':
-        return <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 text-muted-foreground uppercase">Medium</Badge>;
+        return (
+          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 text-muted-foreground uppercase">
+            {t('common.priority.medium')}
+          </Badge>
+        );
       default:
-        return <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 uppercase">Low</Badge>;
+        return (
+          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 uppercase">
+            {t('common.priority.low')}
+          </Badge>
+        );
     }
   };
 
@@ -374,10 +420,10 @@ export function FollowUpClient({
     const customerName =
       [customer?.firstName, customer?.lastName].filter(Boolean).join(' ').trim() ||
       customer?.name ||
-      'Valued Client';
+      t('followUps.valuedClient');
     const phone = customer?.phone || '';
     const cleanPhone = cleanPhoneNumber(phone);
-    const assignedName = item.assignedTo?.name || item.lead?.assignedTo?.name || 'Unassigned';
+    const assignedName = item.assignedTo?.name || item.lead?.assignedTo?.name || t('common.unassigned');
     const dateObj = new Date(item.followUpDate);
     const isOverdueItem =
       category === 'overdue' ||
@@ -398,7 +444,7 @@ export function FollowUpClient({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold">
             {getTypeIcon(item.type)}
-            <span className="capitalize">{item.type.toLowerCase().replace('_', ' ')}</span>
+            <span>{getTypeLabel(item.type)}</span>
             <span className="text-muted-foreground/60">•</span>
             <span
               className={`text-[11px] font-medium ${
@@ -410,9 +456,9 @@ export function FollowUpClient({
               }`}
             >
               {category === 'overdue'
-                ? `Overdue (${format(dateObj, 'dd MMM, p')})`
+                ? t('followUps.overdueAt', { date: format(dateObj, 'dd MMM, p') })
                 : category === 'today'
-                ? `Today at ${format(dateObj, 'p')}`
+                ? t('followUps.todayAt', { time: format(dateObj, 'p') })
                 : format(dateObj, 'dd MMM, p')}
             </span>
           </div>
@@ -441,7 +487,7 @@ export function FollowUpClient({
                 variant="outline"
                 className="text-[10px] px-1.5 py-0 h-4 font-medium bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800"
               >
-                Rescheduled
+                {t('dashboard.rescheduled')}
               </Badge>
             )}
             {item.lead?.package?.name && (
@@ -476,7 +522,7 @@ export function FollowUpClient({
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Chat on WhatsApp"
+                title={t('leads.chatOnWhatsapp')}
                 className="inline-flex items-center justify-center h-7 w-7 rounded-md bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 transition-colors"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
@@ -487,7 +533,7 @@ export function FollowUpClient({
             {phone ? (
               <a
                 href={`tel:${phone}`}
-                title="Call Customer"
+                title={t('inquiries.callClient')}
                 className="inline-flex items-center justify-center h-7 w-7 rounded-md bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800 transition-colors"
               >
                 <Phone className="w-3.5 h-3.5" />
@@ -504,7 +550,7 @@ export function FollowUpClient({
                   setRescheduleDate(format(new Date(item.followUpDate), "yyyy-MM-dd'T'HH:mm"));
                 }}
                 className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                title="Reschedule Follow-Up"
+                title={t('followUps.rescheduleTooltip')}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </Button>
@@ -516,14 +562,14 @@ export function FollowUpClient({
                 size="sm"
                 onClick={() => setCompleteModalItem(item)}
                 className="h-7 text-xs font-semibold px-2 bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
-                title="Mark as Completed"
+                title={t('followUps.markDoneTooltip')}
               >
                 <Check className="w-3 h-3" />
-                <span>Done</span>
+                <span>{t('followUps.doneBtn')}</span>
               </Button>
             ) : (
               <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px]">
-                Completed
+                {t('common.status.completed')}
               </Badge>
             )}
           </div>
@@ -534,11 +580,41 @@ export function FollowUpClient({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/dashboard"
+            className="p-2 border rounded-lg hover:bg-accent transition-colors"
+            title={t('followUps.backToDashboard')}
+          >
+            <ChevronLeft className="w-5 h-5 text-muted-foreground" />
+          </Link>
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">
+              {t('followUps.pageTitle')}
+            </h1>
+            <p className="text-muted-foreground text-xs sm:text-sm mt-1">
+              {t('followUps.pageSubtitle')}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Link href="/leads">
+            <Button variant="outline" size="sm" className="h-9 text-xs font-semibold gap-1.5">
+              <span>{t('followUps.viewAllLeads')}</span>
+            </Button>
+          </Link>
+        </div>
+      </div>
+
       {/* Top Value KPI Bar */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="p-4 rounded-xl border bg-card flex items-center justify-between shadow-xs">
           <div>
-            <div className="text-xs text-muted-foreground font-medium">Pending Follow-ups</div>
+            <div className="text-xs text-muted-foreground font-medium">
+              {t('followUps.pendingFollowUps')}
+            </div>
             <div className="text-2xl font-black text-foreground mt-0.5">{visibleStats.totalPending}</div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
@@ -550,7 +626,7 @@ export function FollowUpClient({
           <div>
             <div className="text-xs text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1">
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Overdue</span>
+              <span>{t('followUps.overdueStat')}</span>
             </div>
             <div className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5">
               {visibleStats.overdueCount}
@@ -565,7 +641,7 @@ export function FollowUpClient({
           <div>
             <div className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1">
               <CalendarDays className="w-3.5 h-3.5" />
-              <span>Due Today</span>
+              <span>{t('followUps.dueTodayStat')}</span>
             </div>
             <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5">
               {visibleStats.todayCount}
@@ -578,7 +654,9 @@ export function FollowUpClient({
 
         <div className="p-4 rounded-xl border bg-card flex items-center justify-between shadow-xs">
           <div>
-            <div className="text-xs text-muted-foreground font-medium">Upcoming</div>
+            <div className="text-xs text-muted-foreground font-medium">
+              {t('followUps.upcomingStat')}
+            </div>
             <div className="text-2xl font-black text-foreground mt-0.5">{visibleStats.upcomingCount}</div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center text-muted-foreground">
@@ -594,7 +672,7 @@ export function FollowUpClient({
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="Search by client, phone, lead..."
+              placeholder={t('followUps.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9 pr-8 h-9 text-xs"
@@ -603,6 +681,7 @@ export function FollowUpClient({
               <button
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label={t('common.clearSearch')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -613,13 +692,13 @@ export function FollowUpClient({
           <Select
             value={typeFilter}
             onValueChange={(val) => setTypeFilter(val || 'ALL')}
-            items={TYPE_FILTER_ITEMS}
+            items={typeFilterItems}
           >
             <SelectTrigger className="w-[155px] h-9 text-xs">
-              <SelectValue placeholder="Type: All">{displayTypeLabel}</SelectValue>
+              <SelectValue placeholder={t('followUps.typeAll')}>{displayTypeLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {TYPE_FILTER_ITEMS.map((item) => (
+              {typeFilterItems.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
                   {item.label}
                 </SelectItem>
@@ -631,13 +710,15 @@ export function FollowUpClient({
           <Select
             value={priorityFilter}
             onValueChange={(val) => setPriorityFilter(val || 'ALL')}
-            items={PRIORITY_FILTER_ITEMS}
+            items={priorityFilterItems}
           >
             <SelectTrigger className="w-[160px] h-9 text-xs">
-              <SelectValue placeholder="Priority: All">{displayPriorityLabel}</SelectValue>
+              <SelectValue placeholder={t('followUps.priorityAll')}>
+                {displayPriorityLabel}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {PRIORITY_FILTER_ITEMS.map((item) => (
+              {priorityFilterItems.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
                   {item.label}
                 </SelectItem>
@@ -659,7 +740,7 @@ export function FollowUpClient({
             ) : (
               <EyeOff className="w-3.5 h-3.5 text-muted-foreground" />
             )}
-            <span>Show Closed Leads (WON/LOST)</span>
+            <span>{t('followUps.showClosedLeads')}</span>
           </Button>
 
           {!showClosedLeads && hiddenClosedCount > 0 && (
@@ -668,7 +749,7 @@ export function FollowUpClient({
               onClick={() => setShowClosedLeads(true)}
               className="text-[11px] font-medium px-2.5 py-1 rounded-full border border-dashed bg-muted/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
-              {hiddenClosedCount} from WON/LOST leads hidden — click to view
+              {t('followUps.hiddenClosedNote', { count: hiddenClosedCount })}
             </button>
           )}
         </div>
@@ -685,7 +766,7 @@ export function FollowUpClient({
             }`}
           >
             <Columns3 className="w-4 h-4" />
-            <span>Columns</span>
+            <span>{t('followUps.columnsView')}</span>
           </button>
           <button
             type="button"
@@ -697,7 +778,7 @@ export function FollowUpClient({
             }`}
           >
             <LayoutList className="w-4 h-4" />
-            <span>List</span>
+            <span>{t('followUps.listView')}</span>
           </button>
         </div>
       </div>
@@ -710,7 +791,9 @@ export function FollowUpClient({
             <div className="p-3.5 border-b bg-card/90 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                <h3 className="text-xs font-bold text-foreground tracking-tight">Overdue Calls & Tasks</h3>
+                <h3 className="text-xs font-bold text-foreground tracking-tight">
+                  {t('followUps.colOverdueTitle')}
+                </h3>
               </div>
               <Badge variant="destructive" className="text-xs font-bold px-2 py-0.5 rounded-full">
                 {filteredOverdue.length}
@@ -721,8 +804,8 @@ export function FollowUpClient({
               {filteredOverdue.length === 0 ? (
                 <div className="h-44 border-2 border-dashed rounded-lg flex flex-col items-center justify-center p-4 text-center text-muted-foreground/60">
                   <CheckCircle2 className="w-8 h-8 text-emerald-500/60 mb-2" />
-                  <p className="text-xs font-medium text-foreground">Zero Overdue Tasks</p>
-                  <p className="text-[11px] mt-0.5">All scheduled follow-ups are up to date.</p>
+                  <p className="text-xs font-medium text-foreground">{t('followUps.zeroOverdueTitle')}</p>
+                  <p className="text-[11px] mt-0.5">{t('followUps.zeroOverdueDesc')}</p>
                 </div>
               ) : (
                 filteredOverdue.map((item) => renderCard(item, 'overdue'))
@@ -735,7 +818,9 @@ export function FollowUpClient({
             <div className="p-3.5 border-b bg-card/90 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
-                <h3 className="text-xs font-bold text-foreground tracking-tight">Scheduled for Today</h3>
+                <h3 className="text-xs font-bold text-foreground tracking-tight">
+                  {t('followUps.colTodayTitle')}
+                </h3>
               </div>
               <Badge className="bg-indigo-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
                 {filteredToday.length}
@@ -746,8 +831,8 @@ export function FollowUpClient({
               {filteredToday.length === 0 ? (
                 <div className="h-44 border-2 border-dashed rounded-lg flex flex-col items-center justify-center p-4 text-center text-muted-foreground/60">
                   <Clock className="w-8 h-8 text-indigo-500/60 mb-2" />
-                  <p className="text-xs font-medium text-foreground">No Follow-ups for Today</p>
-                  <p className="text-[11px] mt-0.5">Check Upcoming or schedule new follow-ups from Leads.</p>
+                  <p className="text-xs font-medium text-foreground">{t('followUps.zeroTodayTitle')}</p>
+                  <p className="text-[11px] mt-0.5">{t('followUps.zeroTodayDesc')}</p>
                 </div>
               ) : (
                 filteredToday.map((item) => renderCard(item, 'today'))
@@ -760,7 +845,9 @@ export function FollowUpClient({
             <div className="p-3.5 border-b bg-card/90 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-slate-500" />
-                <h3 className="text-xs font-bold text-foreground tracking-tight">Upcoming Pipeline</h3>
+                <h3 className="text-xs font-bold text-foreground tracking-tight">
+                  {t('followUps.colUpcomingTitle')}
+                </h3>
               </div>
               <Badge variant="secondary" className="text-xs font-bold px-2 py-0.5 rounded-full">
                 {filteredUpcoming.length}
@@ -771,8 +858,8 @@ export function FollowUpClient({
               {filteredUpcoming.length === 0 ? (
                 <div className="h-44 border-2 border-dashed rounded-lg flex flex-col items-center justify-center p-4 text-center text-muted-foreground/60">
                   <Calendar className="w-8 h-8 text-muted-foreground/40 mb-2" />
-                  <p className="text-xs font-medium text-foreground">No Upcoming Follow-ups</p>
-                  <p className="text-[11px] mt-0.5">Schedule next touches from Lead detail cards.</p>
+                  <p className="text-xs font-medium text-foreground">{t('followUps.zeroUpcomingTitle')}</p>
+                  <p className="text-[11px] mt-0.5">{t('followUps.zeroUpcomingDesc')}</p>
                 </div>
               ) : (
                 filteredUpcoming.map((item) => renderCard(item, 'upcoming'))
@@ -790,12 +877,12 @@ export function FollowUpClient({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-rose-500" />
               <h3 className="text-sm font-bold text-rose-600 dark:text-rose-400">
-                Overdue Follow-ups ({filteredOverdue.length})
+                {t('followUps.listOverdueHeading', { count: filteredOverdue.length })}
               </h3>
             </div>
             {filteredOverdue.length === 0 ? (
               <div className="p-4 border rounded-xl text-center text-xs text-muted-foreground bg-muted/20">
-                No overdue follow-ups.
+                {t('followUps.listOverdueEmpty')}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -809,12 +896,12 @@ export function FollowUpClient({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-indigo-500" />
               <h3 className="text-sm font-bold text-indigo-600 dark:text-indigo-400">
-                Scheduled for Today ({filteredToday.length})
+                {t('followUps.listTodayHeading', { count: filteredToday.length })}
               </h3>
             </div>
             {filteredToday.length === 0 ? (
               <div className="p-4 border rounded-xl text-center text-xs text-muted-foreground bg-muted/20">
-                No follow-ups due today.
+                {t('followUps.listTodayEmpty')}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -828,12 +915,12 @@ export function FollowUpClient({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-slate-500" />
               <h3 className="text-sm font-bold text-foreground">
-                Upcoming Follow-ups ({filteredUpcoming.length})
+                {t('followUps.listUpcomingHeading', { count: filteredUpcoming.length })}
               </h3>
             </div>
             {filteredUpcoming.length === 0 ? (
               <div className="p-4 border rounded-xl text-center text-xs text-muted-foreground bg-muted/20">
-                No upcoming follow-ups.
+                {t('followUps.listUpcomingEmpty')}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -847,12 +934,12 @@ export function FollowUpClient({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <h3 className="text-sm font-bold text-muted-foreground">
-                Completed Recently ({filteredCompleted.length})
+                {t('followUps.listCompletedHeading', { count: filteredCompleted.length })}
               </h3>
             </div>
             {filteredCompleted.length === 0 ? (
               <div className="p-4 border rounded-xl text-center text-xs text-muted-foreground bg-muted/20">
-                No recently completed follow-ups.
+                {t('followUps.listCompletedEmpty')}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 opacity-85">
@@ -870,36 +957,45 @@ export function FollowUpClient({
             <DialogHeader>
               <DialogTitle className="text-base font-bold flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Complete Follow-up</span>
+                <span>{t('followUps.completeModalTitle')}</span>
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Log the call or interaction outcome for {completeModalItem.lead?.customer?.firstName || 'Client'} ({completeModalItem.lead?.leadCode}).
+                {t('followUps.completeModalDesc', {
+                  name: completeModalItem.lead?.customer?.firstName || t('followUps.valuedClient'),
+                  code: completeModalItem.lead?.leadCode || '',
+                })}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-2 text-xs">
               <div className="space-y-1.5">
-                <label className="font-semibold text-foreground">Interaction Outcome</label>
+                <label className="font-semibold text-foreground">
+                  {t('followUps.interactionOutcome')}
+                </label>
                 <Select value={completeOutcome} onValueChange={(val) => setCompleteOutcome(val || 'INTERESTED')}>
                   <SelectTrigger className="h-9 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="INTERESTED">Interested / Proceeding</SelectItem>
-                    <SelectItem value="CALLBACK_REQUESTED">Callback Requested</SelectItem>
-                    <SelectItem value="MET">Client Met / Meeting Done</SelectItem>
-                    <SelectItem value="NO_ANSWER">No Answer / Did Not Pick Up</SelectItem>
-                    <SelectItem value="NOT_INTERESTED">Not Interested / Dropped</SelectItem>
-                    <SelectItem value="OTHER">Other / General Note</SelectItem>
+                    <SelectItem value="INTERESTED">{t('followUps.outcomes.interested')}</SelectItem>
+                    <SelectItem value="CALLBACK_REQUESTED">
+                      {t('followUps.outcomes.callbackRequested')}
+                    </SelectItem>
+                    <SelectItem value="MET">{t('followUps.outcomes.met')}</SelectItem>
+                    <SelectItem value="NO_ANSWER">{t('followUps.outcomes.noAnswer')}</SelectItem>
+                    <SelectItem value="NOT_INTERESTED">{t('followUps.outcomes.notInterested')}</SelectItem>
+                    <SelectItem value="OTHER">{t('followUps.outcomes.other')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
-                <label className="font-semibold text-foreground">Discussion Notes & Next Steps</label>
+                <label className="font-semibold text-foreground">
+                  {t('followUps.discussionNotesLabel')}
+                </label>
                 <Textarea
                   rows={3}
-                  placeholder="e.g., Client requested quotation revision with drone addon..."
+                  placeholder={t('followUps.discussionNotesPlaceholder')}
                   value={completeNotes}
                   onChange={(e) => setCompleteNotes(e.target.value)}
                   className="text-xs resize-none"
@@ -909,7 +1005,7 @@ export function FollowUpClient({
 
             <DialogFooter>
               <Button variant="outline" size="sm" onClick={() => setCompleteModalItem(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 size="sm"
@@ -918,7 +1014,7 @@ export function FollowUpClient({
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5"
               >
                 {isCompleting ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                <span>Mark Completed</span>
+                <span>{t('leads.markCompleted')}</span>
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -932,16 +1028,19 @@ export function FollowUpClient({
             <DialogHeader>
               <DialogTitle className="text-base font-bold flex items-center gap-2">
                 <RotateCcw className="w-4 h-4 text-primary" />
-                <span>Reschedule Follow-up</span>
+                <span>{t('followUps.rescheduleModalTitle')}</span>
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Pick a new date and time for {rescheduleModalItem.lead?.customer?.firstName || 'Client'} ({rescheduleModalItem.lead?.leadCode}).
+                {t('followUps.rescheduleModalDesc', {
+                  name: rescheduleModalItem.lead?.customer?.firstName || t('followUps.valuedClient'),
+                  code: rescheduleModalItem.lead?.leadCode || '',
+                })}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-2 text-xs">
               <div className="space-y-1.5">
-                <label className="font-semibold text-foreground">New Date & Time</label>
+                <label className="font-semibold text-foreground">{t('followUps.newDateTime')}</label>
                 <Input
                   type="datetime-local"
                   value={rescheduleDate}
@@ -951,9 +1050,11 @@ export function FollowUpClient({
               </div>
 
               <div className="space-y-1.5">
-                <label className="font-semibold text-foreground">Reason for Rescheduling</label>
+                <label className="font-semibold text-foreground">
+                  {t('followUps.rescheduleReason')}
+                </label>
                 <Input
-                  placeholder="e.g., Client travelling, requested callback on Monday..."
+                  placeholder={t('followUps.rescheduleReasonPlaceholder')}
                   value={rescheduleReason}
                   onChange={(e) => setRescheduleReason(e.target.value)}
                   className="text-xs h-9"
@@ -963,7 +1064,7 @@ export function FollowUpClient({
 
             <DialogFooter>
               <Button variant="outline" size="sm" onClick={() => setRescheduleModalItem(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 size="sm"
@@ -972,7 +1073,7 @@ export function FollowUpClient({
                 className="font-semibold gap-1.5"
               >
                 {isRescheduling ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Calendar className="w-3.5 h-3.5" />}
-                <span>Confirm Reschedule</span>
+                <span>{t('followUps.confirmReschedule')}</span>
               </Button>
             </DialogFooter>
           </DialogContent>

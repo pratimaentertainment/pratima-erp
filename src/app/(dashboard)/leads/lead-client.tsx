@@ -50,12 +50,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { updateLead, deleteLead, confirmLeadBooking } from '@/actions/lead.actions';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
+import { useTranslation } from '@/providers/i18n-context';
+import type { TranslationKey } from '@/lib/i18n/types';
 
 type LeadStatusType = 'NEW' | 'QUALIFIED' | 'QUOTATION_SENT' | 'NEGOTIATION' | 'WON' | 'LOST';
 
 interface KanbanStage {
   key: LeadStatusType;
-  label: string;
+  labelKey: TranslationKey;
   dotColor: string;
   badgeBg: string;
   badgeText: string;
@@ -66,7 +68,7 @@ interface KanbanStage {
 const KANBAN_STAGES: KanbanStage[] = [
   {
     key: 'NEW',
-    label: 'New Lead',
+    labelKey: 'leads.stages.newLead',
     dotColor: 'bg-blue-500',
     badgeBg: 'bg-blue-500/10 text-blue-700 dark:text-blue-300',
     badgeText: 'text-blue-700 dark:text-blue-300',
@@ -75,7 +77,7 @@ const KANBAN_STAGES: KanbanStage[] = [
   },
   {
     key: 'QUALIFIED',
-    label: 'Qualified',
+    labelKey: 'leads.stages.qualified',
     dotColor: 'bg-indigo-500',
     badgeBg: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300',
     badgeText: 'text-indigo-700 dark:text-indigo-300',
@@ -84,7 +86,7 @@ const KANBAN_STAGES: KanbanStage[] = [
   },
   {
     key: 'QUOTATION_SENT',
-    label: 'Quotation Sent',
+    labelKey: 'leads.stages.quotationSent',
     dotColor: 'bg-purple-500',
     badgeBg: 'bg-purple-500/10 text-purple-700 dark:text-purple-300',
     badgeText: 'text-purple-700 dark:text-purple-300',
@@ -93,7 +95,7 @@ const KANBAN_STAGES: KanbanStage[] = [
   },
   {
     key: 'NEGOTIATION',
-    label: 'Negotiation',
+    labelKey: 'leads.stages.negotiation',
     dotColor: 'bg-amber-500',
     badgeBg: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
     badgeText: 'text-amber-700 dark:text-amber-300',
@@ -102,7 +104,7 @@ const KANBAN_STAGES: KanbanStage[] = [
   },
   {
     key: 'WON',
-    label: 'Won / Booked',
+    labelKey: 'leads.stages.wonBooked',
     dotColor: 'bg-emerald-500',
     badgeBg: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
     badgeText: 'text-emerald-700 dark:text-emerald-300',
@@ -111,7 +113,7 @@ const KANBAN_STAGES: KanbanStage[] = [
   },
   {
     key: 'LOST',
-    label: 'Lost',
+    labelKey: 'leads.stages.lost',
     dotColor: 'bg-rose-500',
     badgeBg: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
     badgeText: 'text-rose-700 dark:text-rose-300',
@@ -190,15 +192,18 @@ export function LeadClient({
   packages,
   franchisees = [],
 }: LeadClientProps) {
+  const { t } = useTranslation();
   const [data, setData] = React.useState<SerializedLead[]>(initialData);
   const [viewFilter, setViewFilter] = React.useState<'active' | 'all'>('active');
   const [viewMode, setViewMode] = React.useState<'board' | 'list'>('board');
   const [searchQuery, setSearchQuery] = React.useState('');
   const [transferLead, setTransferLead] = React.useState<LeadForTransfer | null>(null);
 
-  React.useEffect(() => {
+  const [prevInitialData, setPrevInitialData] = React.useState<SerializedLead[]>(initialData);
+  if (initialData !== prevInitialData) {
+    setPrevInitialData(initialData);
     setData(initialData);
-  }, [initialData]);
+  }
 
   // Drag and Drop State
   const [draggedLeadId, setDraggedLeadId] = React.useState<string | null>(null);
@@ -309,7 +314,12 @@ export function LeadClient({
     try {
       const res = await updateLead(leadId, { status: newStatus });
       if (res.success) {
-        toast.success(`Moved ${currentLead.leadCode} to ${stageInfo?.label || newStatus}`);
+        toast.success(
+          t('leads.toastMovedStage', {
+            code: currentLead.leadCode,
+            stage: stageInfo ? t(stageInfo.labelKey) : newStatus,
+          })
+        );
         if (res.lead) {
           setData((prev) =>
             prev.map((l) =>
@@ -328,12 +338,12 @@ export function LeadClient({
       } else {
         // Rollback on server failure
         setData(previousData);
-        toast.error(res.error || 'Failed to update stage');
+        toast.error(res.error || t('leads.toastMoveFailed'));
       }
     } catch (err: any) {
       // Rollback on network / unexpected error
       setData(previousData);
-      toast.error(err.message || 'Error occurred while moving lead');
+      toast.error(err.message || t('leads.toastMoveError'));
     }
   };
 
@@ -373,7 +383,7 @@ export function LeadClient({
 
       const res = await updateLead(editingId, payload);
       if (res.success) {
-        toast.success('Updated successfully');
+        toast.success(t('leads.toastUpdated'));
         setData((prev) =>
           prev.map((item) =>
             item.id === editingId
@@ -389,7 +399,7 @@ export function LeadClient({
         );
         setIsDialogOpen(false);
       } else {
-        toast.error(res.error || 'Failed to update');
+        toast.error(res.error || t('leads.toastUpdateFailed'));
       }
     } finally {
       setLoading(false);
@@ -397,27 +407,23 @@ export function LeadClient({
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this lead?')) return;
+    if (!confirm(t('leads.confirmDelete'))) return;
     const res = await deleteLead(id);
     if (res.success) {
-      toast.success('Deleted successfully');
+      toast.success(t('leads.toastDeleted'));
       setData((prev) => prev.filter((item) => item.id !== id));
     } else {
-      toast.error(res.error || 'Failed to delete');
+      toast.error(res.error || t('leads.toastDeleteFailed'));
     }
   };
 
   const handleConfirmBooking = async (leadId: string) => {
-    if (
-      !confirm(
-        'Confirm booking for this lead? This will mark the lead as WON, transition the client into the Customer module, and generate their customer portal access.'
-      )
-    ) {
+    if (!confirm(t('leads.confirmBookingPrompt'))) {
       return;
     }
     const res = await confirmLeadBooking(leadId);
     if (res.success) {
-      toast.success('Booking confirmed! Client transitioned to Customer module with portal access.');
+      toast.success(t('leads.toastBookingConfirmed'));
       setData((prev) =>
         prev.map((item) =>
           item.id === leadId
@@ -426,12 +432,26 @@ export function LeadClient({
         )
       );
     } else {
-      toast.error(res.error || 'Failed to confirm booking');
+      toast.error(res.error || t('leads.toastBookingFailed'));
     }
+  };
+
+  const formatFollowUpStatusLabel = (status?: string) => {
+    if (status === 'COMPLETED') return t('common.status.completed');
+    if (status === 'RESCHEDULED') return t('dashboard.rescheduled');
+    if (status === 'CANCELLED') return t('common.status.cancelled');
+    return t('common.status.pending');
   };
 
   return (
     <div className="space-y-5">
+      <div className="flex justify-between items-center mb-1">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{t('nav.leads')}</h1>
+          <p className="text-muted-foreground">{t('leads.subtitle')}</p>
+        </div>
+      </div>
+
       {/* Control & Header Toolbar */}
       <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center bg-card border rounded-xl p-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
@@ -446,7 +466,7 @@ export function LeadClient({
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <span>Active Leads</span>
+              <span>{t('dashboard.activeLeads')}</span>
               <span className="px-1.5 py-0.2 rounded-full bg-muted text-[11px] font-semibold">
                 {activeLeadsCount}
               </span>
@@ -460,7 +480,7 @@ export function LeadClient({
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <span>All Leads</span>
+              <span>{t('leads.allTab')}</span>
               <span className="px-1.5 py-0.2 rounded-full bg-muted text-[11px] font-semibold">
                 {data.length}
               </span>
@@ -471,7 +491,7 @@ export function LeadClient({
           <div className="relative w-full sm:w-72">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="Search leads, clients, phone..."
+              placeholder={t('leads.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9 pr-8 h-9 text-sm"
@@ -480,6 +500,7 @@ export function LeadClient({
               <button
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label={t('common.clearSearch')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -491,11 +512,11 @@ export function LeadClient({
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
           <div className="hidden lg:flex items-center gap-4 text-xs font-medium border-r pr-4 mr-1">
             <div>
-              <span className="text-muted-foreground">Active Pipeline: </span>
+              <span className="text-muted-foreground">{t('leads.activePipeline')} </span>
               <span className="font-semibold text-foreground">{formatINR(totalPipelineRevenue)}</span>
             </div>
             <div>
-              <span className="text-muted-foreground">Won: </span>
+              <span className="text-muted-foreground">{t('leads.wonLabel')} </span>
               <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                 {formatINR(wonRevenue)}
               </span>
@@ -514,7 +535,7 @@ export function LeadClient({
               }`}
             >
               <Columns3 className="w-4 h-4" />
-              <span>Board</span>
+              <span>{t('leads.boardView')}</span>
             </button>
             <button
               type="button"
@@ -526,7 +547,7 @@ export function LeadClient({
               }`}
             >
               <LayoutList className="w-4 h-4" />
-              <span>List</span>
+              <span>{t('leads.listView')}</span>
             </button>
           </div>
         </div>
@@ -562,7 +583,7 @@ export function LeadClient({
                   <div className="flex items-center gap-2">
                     <span className={`w-2.5 h-2.5 rounded-full ${stage.dotColor}`} />
                     <h3 className="text-xs font-semibold tracking-tight text-foreground">
-                      {stage.label}
+                      {t(stage.labelKey)}
                     </h3>
                     <span
                       className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${stage.badgeBg}`}
@@ -587,8 +608,8 @@ export function LeadClient({
                           : 'border-muted-foreground/20 text-muted-foreground/60'
                       }`}
                     >
-                      <p className="text-xs font-medium">No leads in this stage</p>
-                      <p className="text-[11px] mt-1">Drop leads here to update stage</p>
+                      <p className="text-xs font-medium">{t('leads.noLeadsInStage')}</p>
+                      <p className="text-[11px] mt-1">{t('leads.dropToUpdateStage')}</p>
                     </div>
                   ) : (
                     stageLeads.map((item) => {
@@ -599,7 +620,7 @@ export function LeadClient({
                           .trim() ||
                         item.customer?.name ||
                         item.customerName ||
-                        'Unknown Client';
+                        t('inquiries.unknownClient');
                       const customerPhone =
                         item.customer?.phone || item.customerPhone || '';
                       const customerEmail =
@@ -638,7 +659,7 @@ export function LeadClient({
                               </a>
                             </div>
                             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
-                              {item.probability || 50}% Prob
+                              {t('leads.probBadge', { pct: item.probability || 50 })}
                             </span>
                           </div>
 
@@ -651,7 +672,7 @@ export function LeadClient({
                               {customerName}
                             </h4>
                             <div className="text-xs text-muted-foreground truncate mt-0.5">
-                              {customerPhone || customerEmail || 'No contact specified'}
+                              {customerPhone || customerEmail || t('leads.noContactSpecified')}
                             </div>
                           </div>
 
@@ -659,7 +680,7 @@ export function LeadClient({
                           <div className="flex items-center justify-between gap-2 pt-1 border-t border-dashed">
                             <div>
                               <div className="text-[11px] text-muted-foreground font-medium">
-                                Expected Rev
+                                {t('leads.expectedRevShort')}
                               </div>
                               <div className="text-sm font-bold text-foreground">
                                 {formatINR(item.expectedRevenue)}
@@ -688,34 +709,28 @@ export function LeadClient({
                               <div className="flex items-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-1 rounded-md">
                                 <Clock className="w-3 h-3 shrink-0" />
                                 <span className="truncate">
-                                  Next:{' '}
-                                  {format(
-                                    new Date(pendingFollowUp.followUpDate),
-                                    'dd MMM yyyy'
-                                  )}
+                                  {t('leads.nextLabel', {
+                                    date: format(new Date(pendingFollowUp.followUpDate), 'dd MMM yyyy'),
+                                  })}
                                 </span>
                               </div>
                             ) : latestFollowUp ? (
                               <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/60 px-2 py-1 rounded-md">
                                 <Clock className="w-3 h-3 shrink-0" />
                                 <span className="truncate">
-                                  Last:{' '}
-                                  {format(
-                                    new Date(latestFollowUp.followUpDate),
-                                    'dd MMM'
-                                  )}{' '}
-                                  ({latestFollowUp.status.toLowerCase()})
+                                  {t('leads.lastLabel', {
+                                    date: format(new Date(latestFollowUp.followUpDate), 'dd MMM'),
+                                  })}{' '}
+                                  ({formatFollowUpStatusLabel(latestFollowUp.status)})
                                 </span>
                               </div>
                             ) : item.expectedBookingDate ? (
                               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground bg-muted/40 px-2 py-1 rounded-md">
                                 <Calendar className="w-3 h-3 shrink-0" />
                                 <span className="truncate">
-                                  Event:{' '}
-                                  {format(
-                                    new Date(item.expectedBookingDate),
-                                    'dd MMM yyyy'
-                                  )}
+                                  {t('leads.eventLabel', {
+                                    date: format(new Date(item.expectedBookingDate), 'dd MMM yyyy'),
+                                  })}
                                 </span>
                               </div>
                             ) : item.notes ? (
@@ -724,7 +739,7 @@ export function LeadClient({
                               </div>
                             ) : (
                               <div className="text-[11px] text-muted-foreground/60 italic">
-                                No follow-up scheduled
+                                {t('leads.noFollowUpScheduled')}
                               </div>
                             )}
                           </div>
@@ -733,11 +748,13 @@ export function LeadClient({
                           <div className="flex items-center justify-between gap-1 pt-2 border-t">
                             <div
                               className="flex items-center gap-1 text-[11px] text-muted-foreground truncate max-w-[100px]"
-                              title={`Assigned: ${item.assignedTo?.name || 'Unassigned'}`}
+                              title={t('leads.assignedLabel', {
+                                name: item.assignedTo?.name || t('common.unassigned'),
+                              })}
                             >
                               <UserIcon className="w-3 h-3 shrink-0" />
                               <span className="truncate">
-                                {item.assignedTo?.name || 'Unassigned'}
+                                {item.assignedTo?.name || t('common.unassigned')}
                               </span>
                             </div>
 
@@ -749,7 +766,7 @@ export function LeadClient({
                                   href={`https://wa.me/${waCleanPhone}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  title="Chat on WhatsApp"
+                                  title={t('leads.chatOnWhatsapp')}
                                   onClick={(e) => e.stopPropagation()}
                                   className="inline-flex items-center justify-center h-6 w-6 rounded-md bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800 transition-colors"
                                 >
@@ -761,7 +778,7 @@ export function LeadClient({
                               {customerPhone ? (
                                 <a
                                   href={`tel:${customerPhone}`}
-                                  title="Call Client"
+                                  title={t('inquiries.callClient')}
                                   onClick={(e) => e.stopPropagation()}
                                   className="inline-flex items-center justify-center h-6 w-6 rounded-md bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-400 dark:border-blue-800 transition-colors"
                                 >
@@ -772,7 +789,7 @@ export function LeadClient({
                               {/* Create Quotation Button */}
                               <a
                                 href={`/quotations/create/${item.id}`}
-                                title="Create Quotation"
+                                title={t('leads.createQuotation')}
                                 onClick={(e) => e.stopPropagation()}
                                 className="inline-flex items-center justify-center h-6 w-6 rounded-md bg-purple-50 text-purple-600 hover:bg-purple-100 hover:text-purple-700 border border-purple-200 dark:bg-purple-950/50 dark:text-purple-400 dark:border-purple-800 transition-colors"
                               >
@@ -783,7 +800,7 @@ export function LeadClient({
                               {item.status === 'WON' ? (
                                 <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
                                   <CheckCircle2 className="w-2.5 h-2.5 mr-0.5" />
-                                  Booked
+                                  {t('leads.bookedBadge')}
                                 </span>
                               ) : (
                                 <Button
@@ -794,9 +811,9 @@ export function LeadClient({
                                     handleConfirmBooking(item.id);
                                   }}
                                   className="h-6 px-1.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100 hover:text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                                  title="Confirm Booking & Activate Portal"
+                                  title={t('leads.confirmBookingTooltip')}
                                 >
-                                  Confirm
+                                  {t('leads.confirmBtn')}
                                 </Button>
                               )}
 
@@ -821,7 +838,7 @@ export function LeadClient({
                                       eventType: item.eventType,
                                     });
                                   }}
-                                  title="Transfer Lead to Franchisee Studio"
+                                  title={t('leads.transferLeadTooltip')}
                                 >
                                   <Share2 className="w-3 h-3" />
                                 </Button>
@@ -836,7 +853,7 @@ export function LeadClient({
                                   e.stopPropagation();
                                   handleOpenDialog(item);
                                 }}
-                                title="Edit Lead"
+                                title={t('leads.editLead')}
                               >
                                 <Edit className="w-3 h-3" />
                               </Button>
@@ -850,7 +867,7 @@ export function LeadClient({
                                   e.stopPropagation();
                                   handleDelete(item.id);
                                 }}
-                                title="Delete Lead"
+                                title={t('leads.deleteLead')}
                               >
                                 <Trash2 className="w-3 h-3" />
                               </Button>
@@ -873,22 +890,22 @@ export function LeadClient({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Lead Code</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Stage</TableHead>
-                <TableHead>Package</TableHead>
-                <TableHead>Source</TableHead>
-                <TableHead>Executive</TableHead>
-                <TableHead>Revenue</TableHead>
-                <TableHead>Follow-ups</TableHead>
-                <TableHead className="w-[180px] text-right">Actions</TableHead>
+                <TableHead>{t('leads.colLeadCode')}</TableHead>
+                <TableHead>{t('leads.colCustomer')}</TableHead>
+                <TableHead>{t('leads.colStage')}</TableHead>
+                <TableHead>{t('leads.colPackage')}</TableHead>
+                <TableHead>{t('leads.colSource')}</TableHead>
+                <TableHead>{t('leads.colExecutive')}</TableHead>
+                <TableHead>{t('leads.colRevenue')}</TableHead>
+                <TableHead>{t('leads.colFollowUps')}</TableHead>
+                <TableHead className="w-[180px] text-right">{t('common.actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredData.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
-                    No leads found matching your criteria.
+                    {t('leads.emptyList')}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -900,12 +917,12 @@ export function LeadClient({
                       .trim() ||
                     item.customer?.name ||
                     item.customerName ||
-                    'Unknown Client';
+                    t('inquiries.unknownClient');
                   const customerContact =
                     item.customer?.phone ||
                     item.customerPhone ||
                     item.customer?.email ||
-                    'No contact info';
+                    t('leads.noContactInfo');
                   const waCleanPhone = cleanPhoneNumber(item.customer?.phone || item.customerPhone);
 
                   const stageInfo = KANBAN_STAGES.find((s) => s.key === item.status);
@@ -929,7 +946,7 @@ export function LeadClient({
                               href={`https://wa.me/${waCleanPhone}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title="Chat on WhatsApp"
+                              title={t('leads.chatOnWhatsapp')}
                               className="text-emerald-600 hover:text-emerald-700"
                             >
                               <MessageSquare className="w-3 h-3" />
@@ -943,18 +960,18 @@ export function LeadClient({
                             stageInfo?.badgeBg || 'bg-blue-100 text-blue-800'
                           }`}
                         >
-                          {stageInfo?.label || item.status}
+                          {stageInfo ? t(stageInfo.labelKey) : item.status}
                         </span>
                       </TableCell>
                       <TableCell>{item.package?.name || 'N/A'}</TableCell>
                       <TableCell>{item.inquiry?.leadSource?.name || 'N/A'}</TableCell>
-                      <TableCell>{item.assignedTo?.name || 'Unassigned'}</TableCell>
+                      <TableCell>{item.assignedTo?.name || t('common.unassigned')}</TableCell>
                       <TableCell>
                         <div className="font-semibold text-foreground">
                           {formatINR(item.expectedRevenue)}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {item.probability || 50}% Prob.
+                          {t('leads.probBadge', { pct: item.probability || 50 })}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -963,16 +980,18 @@ export function LeadClient({
                             <div className="font-medium text-foreground">
                               {format(new Date(item.followUps[0].followUpDate), 'dd MMM yyyy')}
                             </div>
-                            <div className="text-muted-foreground capitalize">
-                              {item.followUps[0].status.toLowerCase()}
+                            <div className="text-muted-foreground">
+                              {formatFollowUpStatusLabel(item.followUps[0].status)}
                             </div>
                           </div>
                         ) : item.expectedBookingDate ? (
                           <div className="text-xs text-muted-foreground">
-                            Event: {format(new Date(item.expectedBookingDate), 'dd MMM yyyy')}
+                            {t('leads.eventLabel', {
+                              date: format(new Date(item.expectedBookingDate), 'dd MMM yyyy'),
+                            })}
                           </div>
                         ) : (
-                          <span className="text-xs text-muted-foreground/60">None</span>
+                          <span className="text-xs text-muted-foreground/60">{t('common.none')}</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right">
@@ -980,7 +999,7 @@ export function LeadClient({
                           {item.status === 'WON' ? (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300">
                               <CheckCircle2 className="w-3 h-3 mr-1" />
-                              Booked
+                              {t('leads.bookedBadge')}
                             </span>
                           ) : (
                             <Button
@@ -988,12 +1007,12 @@ export function LeadClient({
                               size="sm"
                               onClick={() => handleConfirmBooking(item.id)}
                               className="h-7 text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100 hover:text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                              title="Confirm Booking and activate Customer"
+                              title={t('leads.confirmBookingTooltip')}
                             >
-                              Confirm Booking
+                              {t('leads.confirmBookingBtn')}
                             </Button>
                           )}
-                          <a href={`/quotations/create/${item.id}`} title="Create Quotation">
+                          <a href={`/quotations/create/${item.id}`} title={t('leads.createQuotation')}>
                             <Button
                               variant="ghost"
                               size="icon"
@@ -1020,7 +1039,7 @@ export function LeadClient({
                                   eventType: item.eventType,
                                 });
                               }}
-                              title="Transfer Lead to Franchisee Studio"
+                              title={t('leads.transferLeadTooltip')}
                             >
                               <Share2 className="w-4 h-4 text-primary" />
                             </Button>
@@ -1029,7 +1048,7 @@ export function LeadClient({
                             variant="ghost"
                             size="icon"
                             onClick={() => handleOpenDialog(item)}
-                            title="Edit Lead"
+                            title={t('leads.editLead')}
                           >
                             <Edit className="w-4 h-4 text-blue-500" />
                           </Button>
@@ -1037,7 +1056,7 @@ export function LeadClient({
                             variant="ghost"
                             size="icon"
                             onClick={() => handleDelete(item.id)}
-                            title="Delete Lead"
+                            title={t('leads.deleteLead')}
                           >
                             <Trash2 className="w-4 h-4 text-red-500" />
                           </Button>
@@ -1056,12 +1075,12 @@ export function LeadClient({
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit Lead</DialogTitle>
+            <DialogTitle>{t('leads.editLead')}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Status / Stage</Label>
+                <Label>{t('leads.statusStageLabel')}</Label>
                 <Select
                   value={formData.status}
                   onValueChange={(v) => setFormData({ ...formData, status: v })}
@@ -1070,17 +1089,17 @@ export function LeadClient({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="NEW">New</SelectItem>
-                    <SelectItem value="QUALIFIED">Qualified</SelectItem>
-                    <SelectItem value="QUOTATION_SENT">Quotation Sent</SelectItem>
-                    <SelectItem value="NEGOTIATION">Negotiation</SelectItem>
-                    <SelectItem value="WON">Won</SelectItem>
-                    <SelectItem value="LOST">Lost</SelectItem>
+                    <SelectItem value="NEW">{t('leads.stages.newShort')}</SelectItem>
+                    <SelectItem value="QUALIFIED">{t('leads.stages.qualified')}</SelectItem>
+                    <SelectItem value="QUOTATION_SENT">{t('leads.stages.quotationSent')}</SelectItem>
+                    <SelectItem value="NEGOTIATION">{t('leads.stages.negotiation')}</SelectItem>
+                    <SelectItem value="WON">{t('leads.stages.wonShort')}</SelectItem>
+                    <SelectItem value="LOST">{t('leads.stages.lost')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Probability (%)</Label>
+                <Label>{t('leads.probabilityPct')}</Label>
                 <Input
                   type="number"
                   min="0"
@@ -1093,18 +1112,18 @@ export function LeadClient({
 
             {formData.status === 'LOST' && (
               <div className="space-y-2">
-                <Label>Lost Reason</Label>
+                <Label>{t('leads.lostReason')}</Label>
                 <Input
                   value={formData.lostReason || ''}
                   onChange={(e) => setFormData({ ...formData, lostReason: e.target.value })}
-                  placeholder="Why was the lead lost?"
+                  placeholder={t('leads.lostReasonPlaceholder')}
                 />
               </div>
             )}
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Expected Revenue (₹)</Label>
+                <Label>{t('leads.expectedRevenueRupee')}</Label>
                 <Input
                   type="number"
                   value={formData.expectedRevenue || ''}
@@ -1112,7 +1131,7 @@ export function LeadClient({
                 />
               </div>
               <div className="space-y-2">
-                <Label>Booking Date</Label>
+                <Label>{t('leads.bookingDate')}</Label>
                 <Input
                   type="date"
                   value={formData.expectedBookingDate || ''}
@@ -1124,16 +1143,16 @@ export function LeadClient({
             </div>
 
             <div className="space-y-2">
-              <Label>Package</Label>
+              <Label>{t('leads.packageLabel')}</Label>
               <Select
                 value={formData.packageId || 'none'}
                 onValueChange={(v) => setFormData({ ...formData, packageId: v })}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select package" />
+                  <SelectValue placeholder={t('leads.selectPackage')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">-- None --</SelectItem>
+                  <SelectItem value="none">{t('leads.noneOption')}</SelectItem>
                   {packages.map((pkg) => (
                     <SelectItem key={pkg.id} value={pkg.id}>
                       {pkg.name}
@@ -1144,16 +1163,16 @@ export function LeadClient({
             </div>
 
             <div className="space-y-2">
-              <Label>Assign To</Label>
+              <Label>{t('inquiries.formAssignTo')}</Label>
               <Select
                 value={formData.assignedToId || 'none'}
                 onValueChange={(v) => setFormData({ ...formData, assignedToId: v })}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Assign executive" />
+                  <SelectValue placeholder={t('leads.assignExecutive')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">-- Unassigned --</SelectItem>
+                  <SelectItem value="none">{t('leads.unassignedOption')}</SelectItem>
                   {users.map((u) => (
                     <SelectItem key={u.id} value={u.id}>
                       {u.name}
@@ -1164,7 +1183,7 @@ export function LeadClient({
             </div>
 
             <div className="space-y-2">
-              <Label>Notes</Label>
+              <Label>{t('common.notes')}</Label>
               <Textarea
                 value={formData.notes || ''}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -1173,10 +1192,10 @@ export function LeadClient({
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button onClick={handleSave} disabled={loading}>
-              {loading ? 'Saving...' : 'Save Changes'}
+              {loading ? t('common.saving') : t('common.saveChanges')}
             </Button>
           </DialogFooter>
         </DialogContent>

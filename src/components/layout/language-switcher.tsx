@@ -7,6 +7,8 @@ import { INDIAN_LANGUAGES } from '@/lib/i18n/languages';
 import { useTranslation } from '@/providers/i18n-context';
 import { cn } from '@/lib/utils';
 
+const READY_LANGUAGES = INDIAN_LANGUAGES.filter((lang) => lang.status === 'ready');
+
 export function LanguageSwitcher() {
   const { locale, languageMeta, isLoadingLocale, setLocale, t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -46,23 +48,17 @@ export function LanguageSwitcher() {
     }
   }, [open]);
 
-  const { readyLanguages, comingSoonLanguages } = useMemo(() => {
+  const filteredLanguages = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matches = INDIAN_LANGUAGES.filter((lang) => {
-      if (!q) return true;
-      return (
+    if (!q) return READY_LANGUAGES;
+    return READY_LANGUAGES.filter(
+      (lang) =>
         lang.englishName.toLowerCase().includes(q) ||
         lang.nativeName.toLowerCase().includes(q) ||
         lang.code.toLowerCase().includes(q) ||
         lang.script.toLowerCase().includes(q) ||
         lang.shortLabel.toLowerCase().includes(q)
-      );
-    });
-
-    return {
-      readyLanguages: matches.filter((lang) => lang.status === 'ready'),
-      comingSoonLanguages: matches.filter((lang) => lang.status === 'coming_soon'),
-    };
+    );
   }, [query]);
 
   const handleSelectLocale = async (code: string) => {
@@ -115,100 +111,50 @@ export function LanguageSwitcher() {
             </div>
           </div>
 
-          {/* Language List */}
-          <div className="max-h-80 overflow-y-auto p-1.5 space-y-2">
-            {readyLanguages.length === 0 && comingSoonLanguages.length === 0 ? (
+          {/* 12 Ready Languages List */}
+          <div className="max-h-80 overflow-y-auto p-1.5">
+            {filteredLanguages.length === 0 ? (
               <div className="py-6 text-center text-xs text-muted-foreground">
                 {t('topbar.noLanguagesMatch')}
               </div>
             ) : (
-              <>
-                {readyLanguages.length > 0 && (
-                  <div>
-                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      {t('topbar.readyLanguagesHeading')}
-                    </div>
-                    <div className="space-y-0.5">
-                      {readyLanguages.map((lang) => {
-                        const isActive = lang.code === locale;
-                        return (
-                          <button
-                            key={lang.code}
-                            type="button"
-                            onClick={() => void handleSelectLocale(lang.code)}
-                            className={cn(
-                              'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
-                              isActive
-                                ? 'bg-primary/10 text-primary font-semibold'
-                                : 'text-foreground hover:bg-muted/70'
-                            )}
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="inline-flex h-6 min-w-8 items-center justify-center rounded border border-border/70 bg-background px-1 text-[10px] font-semibold text-foreground shrink-0">
-                                {lang.shortLabel}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="truncate font-medium leading-tight">{lang.nativeName}</p>
-                                <p className="truncate text-[11px] text-muted-foreground leading-tight">
-                                  {lang.englishName}
-                                </p>
-                              </div>
-                            </div>
-                            {isActive && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {comingSoonLanguages.length > 0 && (
-                  <div className="pt-1 border-t border-border/60">
-                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      {t('topbar.comingSoonLanguagesHeading')}
-                    </div>
-                    <div className="space-y-0.5">
-                      {comingSoonLanguages.map((lang) => (
-                        <div
-                          key={lang.code}
-                          aria-disabled="true"
-                          className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground/80 opacity-75 select-none"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="inline-flex h-6 min-w-8 items-center justify-center rounded border border-border/50 bg-muted/40 px-1 text-[10px] font-medium shrink-0">
-                              {lang.shortLabel}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-foreground/75 leading-tight">
-                                {lang.nativeName}
-                              </p>
-                              <p className="truncate text-[10px] text-muted-foreground leading-tight">
-                                {lang.englishName} • {lang.script}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            {lang.dir === 'rtl' && (
-                              <span className="rounded bg-muted px-1 py-0.5 text-[9px] font-mono uppercase text-muted-foreground">
-                                {t('topbar.rtlTag')}
-                              </span>
-                            )}
-                            <span className="rounded-full border border-border bg-muted/50 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">
-                              {t('topbar.comingSoonBadge')}
-                            </span>
+              <div>
+                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {t('topbar.readyLanguagesHeading')}
+                </div>
+                <div className="space-y-0.5">
+                  {filteredLanguages.map((lang) => {
+                    const isActive = lang.code === locale;
+                    return (
+                      <button
+                        key={lang.code}
+                        type="button"
+                        onClick={() => void handleSelectLocale(lang.code)}
+                        className={cn(
+                          'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
+                          isActive
+                            ? 'bg-primary/10 text-primary font-semibold'
+                            : 'text-foreground hover:bg-muted/70'
+                        )}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="inline-flex h-6 min-w-8 items-center justify-center rounded border border-border/70 bg-background px-1 text-[10px] font-semibold text-foreground shrink-0">
+                            {lang.shortLabel}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium leading-tight">{lang.nativeName}</p>
+                            <p className="truncate text-[11px] text-muted-foreground leading-tight">
+                              {lang.englishName}
+                            </p>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
+                        {isActive && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
-          </div>
-
-          {/* Rollout Note */}
-          <div className="px-3 py-2 border-t border-border/70 bg-muted/20 text-[10px] text-muted-foreground leading-snug">
-            {t('topbar.comingSoonNote')}
           </div>
         </div>
       )}

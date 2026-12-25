@@ -38,6 +38,7 @@ import {
 } from '@/actions/booking.actions';
 import type { ConcurrentWarningPayload } from '@/services/booking.service';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface ConfirmBookingModalProps {
   lead: {
@@ -91,6 +92,7 @@ export function ConfirmBookingModal({
   onOpenChange,
   onSuccess,
 }: ConfirmBookingModalProps) {
+  const { t } = useTranslation();
   const router = useRouter();
 
   const clientName =
@@ -139,8 +141,10 @@ export function ConfirmBookingModal({
   // Submitting state
   const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
 
-  // Reset form when modal opens
-  React.useEffect(() => {
+  // Reset form when modal opens (adjust state during render to avoid cascading effect renders)
+  const [prevIsOpen, setPrevIsOpen] = React.useState<boolean>(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
     if (isOpen) {
       setStartDate(initialDateStr);
       setEndDate(initialDateStr);
@@ -148,23 +152,32 @@ export function ConfirmBookingModal({
       setLocation('');
       setNotes('');
       setAssignedStaff([]);
-      // Fetch staff
-      getAvailableStaffAction().then((res) => {
-        if (res.success && res.data) {
-          setAvailableStaff(res.data);
-        }
-      });
     }
-  }, [isOpen, initialDateStr, lead, clientName]);
+  }
+
+  // Fetch staff when modal opens
+  React.useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    getAvailableStaffAction().then((res) => {
+      if (active && res.success && res.data) {
+        setAvailableStaff(res.data);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   // Trigger concurrency check whenever startDate or endDate changes
   React.useEffect(() => {
     if (!isOpen || !startDate) return;
 
     let active = true;
-    setIsCheckingConcurrency(true);
 
     const timer = setTimeout(async () => {
+      if (!active) return;
+      setIsCheckingConcurrency(true);
       try {
         const res = await checkConcurrentEventsAction({
           startDate,
@@ -191,7 +204,7 @@ export function ConfirmBookingModal({
 
   const handleAddStaffRow = () => {
     if (availableStaff.length === 0) {
-      toast.info('No staff members registered under this studio.');
+      toast.info(t('leads.bookingNoStaffToast'));
       return;
     }
     const defaultStaff = availableStaff[0].id;
@@ -212,7 +225,7 @@ export function ConfirmBookingModal({
     e.preventDefault();
 
     if (!startDate) {
-      toast.error('Please specify the event start date.');
+      toast.error(t('leads.bookingStartDateRequired'));
       return;
     }
 
@@ -233,8 +246,8 @@ export function ConfirmBookingModal({
       if (res.success) {
         toast.success(
           res.data.concurrentWarning.hasConcurrentEvents
-            ? 'Booking confirmed with concurrent event soft-lock.'
-            : 'Event booking successfully confirmed and locked!'
+            ? t('leads.bookingSuccessConcurrent')
+            : t('leads.bookingSuccessLocked')
         );
         onOpenChange(false);
         if (onSuccess) {
@@ -242,10 +255,10 @@ export function ConfirmBookingModal({
         }
         router.refresh();
       } else {
-        toast.error(res.error || 'Failed to confirm booking.');
+        toast.error(res.error || t('leads.bookingConfirmFailed'));
       }
     } catch (err: any) {
-      toast.error(err?.message || 'An error occurred while confirming booking.');
+      toast.error(err?.message || t('leads.bookingConfirmFailed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -259,10 +272,10 @@ export function ConfirmBookingModal({
             <CalendarCheck className="w-6 h-6 text-emerald-700" />
           </div>
           <DialogTitle className="text-xl font-bold text-slate-900">
-            Confirm & Schedule Booking
+            {t('leads.bookingModalTitle')}
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-600">
-            Lock production dates for <strong className="text-slate-800">{clientName}</strong>, convert this lead to <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 font-bold ml-1">WON</Badge>, and allocate crew resources.
+            {t('leads.bookingModalDesc', { name: clientName })}
           </DialogDescription>
         </DialogHeader>
 
@@ -272,7 +285,7 @@ export function ConfirmBookingModal({
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                Event Start Date *
+                {t('leads.bookingStartDate')}
               </Label>
               <Input
                 type="date"
@@ -291,7 +304,7 @@ export function ConfirmBookingModal({
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                Event End Date
+                {t('leads.bookingEndDate')}
               </Label>
               <Input
                 type="date"
@@ -308,7 +321,7 @@ export function ConfirmBookingModal({
             {isCheckingConcurrency ? (
               <div className="flex items-center gap-2 text-[11px] text-slate-500 py-1 px-3 bg-slate-50 rounded-lg border border-slate-200">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />
-                <span>Checking date concurrency & studio crew availability...</span>
+                <span>{t('leads.bookingCheckingConcurrency')}</span>
               </div>
             ) : concurrencyPayload?.hasConcurrentEvents ? (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 space-y-2.5">
@@ -316,8 +329,9 @@ export function ConfirmBookingModal({
                   <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                   <div className="flex-1">
                     <h4 className="font-bold text-amber-900 text-xs flex items-center gap-1.5">
-                      Resource Notice: {concurrencyPayload.totalConcurrent} Concurrent Event
-                      {concurrencyPayload.totalConcurrent > 1 ? 's' : ''} Already Scheduled
+                      {t('leads.bookingConcurrentNotice', {
+                        count: concurrencyPayload.totalConcurrent,
+                      })}
                     </h4>
                     <p className="text-[11px] text-amber-800 leading-snug mt-0.5">
                       {concurrencyPayload.warningMessage}
@@ -328,7 +342,7 @@ export function ConfirmBookingModal({
                 {/* Overlapping Events Breakdown with Assigned Staff */}
                 <div className="space-y-2 pt-1">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-amber-900">
-                    Existing Bookings on this Date:
+                    {t('leads.bookingExistingBookings')}
                   </p>
                   <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
                     {concurrencyPayload.events.map((evt) => (
@@ -343,12 +357,14 @@ export function ConfirmBookingModal({
                           </span>
                         </div>
                         <div className="flex items-center gap-3 text-slate-600 text-[10px]">
-                          <span>Client: {evt.customerName}</span>
-                          {evt.location && <span>Venue: {evt.location}</span>}
+                          <span>{t('leads.bookingClientLabel')} {evt.customerName}</span>
+                          {evt.location && <span>{t('leads.bookingVenueLabel')} {evt.location}</span>}
                         </div>
                         {/* Assigned Crew List */}
                         <div className="pt-1 flex flex-wrap items-center gap-1.5">
-                          <span className="text-[9px] font-semibold text-slate-500">Crew Assigned:</span>
+                          <span className="text-[9px] font-semibold text-slate-500">
+                            {t('leads.bookingCrewAssigned')}
+                          </span>
                           {evt.assignedStaff && evt.assignedStaff.length > 0 ? (
                             evt.assignedStaff.map((staff, idx) => (
                               <Badge
@@ -360,7 +376,9 @@ export function ConfirmBookingModal({
                               </Badge>
                             ))
                           ) : (
-                            <span className="text-[9px] text-slate-400 italic">No crew assigned yet</span>
+                            <span className="text-[9px] text-slate-400 italic">
+                              {t('leads.bookingNoCrewYet')}
+                            </span>
                           )}
                         </div>
                       </div>
@@ -370,15 +388,13 @@ export function ConfirmBookingModal({
 
                 <div className="flex items-center gap-1 text-[10px] text-amber-800/90 italic pt-0.5">
                   <Info className="w-3 h-3 text-amber-600" />
-                  <span>
-                    Note: There is another booking on this date. You can still proceed.
-                  </span>
+                  <span>{t('leads.bookingProceedNote')}</span>
                 </div>
               </div>
             ) : (
               <div className="flex items-center gap-2 text-[11px] text-emerald-800 py-1.5 px-3 bg-emerald-50 rounded-lg border border-emerald-200">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Schedule Clear: No conflicting bookings recorded for this date.</span>
+                <span>{t('leads.bookingScheduleClear')}</span>
               </div>
             )}
           </div>
@@ -386,12 +402,14 @@ export function ConfirmBookingModal({
           {/* Booking Title & Venue Details */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">Booking Title *</Label>
+              <Label className="text-xs font-semibold text-slate-700">
+                {t('leads.bookingTitleLabel')}
+              </Label>
               <Input
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Wedding Photography - Client Name"
+                placeholder={t('leads.bookingTitlePlaceholder')}
                 className="text-xs"
               />
             </div>
@@ -399,12 +417,12 @@ export function ConfirmBookingModal({
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
                 <MapPin className="w-3 h-3 text-slate-400" />
-                Shoot Venue / Location
+                {t('leads.bookingLocationLabel')}
               </Label>
               <Input
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Grand Palace Hotel, Mumbai"
+                placeholder={t('leads.bookingLocationPlaceholder')}
                 className="text-xs"
               />
             </div>
@@ -413,13 +431,15 @@ export function ConfirmBookingModal({
           {/* Linked Quotation Selector */}
           {lead.quotations && lead.quotations.length > 0 && (
             <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-700">Link Approved Quotation</Label>
+              <Label className="text-xs font-semibold text-slate-700">
+                {t('leads.bookingLinkQuotation')}
+              </Label>
               <select
                 value={selectedQuotationId}
                 onChange={(e) => setSelectedQuotationId(e.target.value)}
                 className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
               >
-                <option value="">-- None / Custom Booking --</option>
+                <option value="">{t('leads.bookingNoneCustom')}</option>
                 {lead.quotations.map((q) => (
                   <option key={q.id} value={q.id}>
                     {q.quoteNumber || q.quotationNumber || 'Proposal'} — {formatMoney(Number(q.grandTotal || q.totalAmount || 0), 'INR')} ({q.status})
@@ -434,7 +454,7 @@ export function ConfirmBookingModal({
             <div className="flex items-center justify-between">
               <Label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-slate-500" />
-                Allocate Crew Members (Optional)
+                {t('leads.bookingAllocateCrew')}
               </Label>
               <Button
                 type="button"
@@ -444,7 +464,7 @@ export function ConfirmBookingModal({
                 className="h-7 text-xs gap-1 border-slate-300 text-slate-700 hover:bg-slate-50"
               >
                 <Plus className="w-3 h-3" />
-                Add Crew
+                {t('leads.bookingAddCrew')}
               </Button>
             </div>
 
@@ -490,18 +510,20 @@ export function ConfirmBookingModal({
               </div>
             ) : (
               <p className="text-[11px] text-slate-400 italic">
-                No crew allocated yet. You can assign photographers and cinematographers now or later via the calendar.
+                {t('leads.bookingNoCrewAllocated')}
               </p>
             )}
           </div>
 
           {/* Internal Notes */}
           <div className="space-y-1 border-t border-slate-200 pt-3">
-            <Label className="text-xs font-semibold text-slate-700">Internal Booking Notes</Label>
+            <Label className="text-xs font-semibold text-slate-700">
+              {t('leads.bookingInternalNotes')}
+            </Label>
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Any special client instructions, key contact person phone, or deliverable highlights..."
+              placeholder={t('leads.bookingNotesPlaceholder')}
               rows={2}
               className="text-xs resize-none"
             />
@@ -516,7 +538,7 @@ export function ConfirmBookingModal({
               disabled={isSubmitting}
               className="text-xs"
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -527,12 +549,12 @@ export function ConfirmBookingModal({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Confirming Booking...
+                  {t('leads.bookingConfirming')}
                 </>
               ) : (
                 <>
                   <CalendarCheck className="w-4 h-4" />
-                  Confirm & Lock Booking
+                  {t('leads.bookingConfirmLock')}
                 </>
               )}
             </Button>

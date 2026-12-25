@@ -59,6 +59,7 @@ import {
   getVisibleInquiryNotes,
   parseInquiryBudgetAmount,
 } from '@/lib/utils/inquiry-budget';
+import { useTranslation } from '@/providers/i18n-context';
 
 function getSourceBadgeStyle(sourceName?: string | null) {
   if (!sourceName) {
@@ -100,7 +101,8 @@ function toUtcDayStartMs(input: Date | string): number | null {
 
 function getRelativeReceivedLabel(
   dateInput: Date | string | null | undefined,
-  referenceDayStartMs: number
+  referenceDayStartMs: number,
+  t: ReturnType<typeof useTranslation>['t']
 ): { dateLabel: string; relativeLabel: string; isRecent: boolean } {
   if (!dateInput) {
     return { dateLabel: '—', relativeLabel: '', isRecent: false };
@@ -115,15 +117,18 @@ function getRelativeReceivedLabel(
     return { dateLabel, relativeLabel: '', isRecent: false };
   }
   const diffDays = Math.round((referenceDayStartMs - dayMs) / MS_PER_DAY);
-  if (diffDays <= 0) return { dateLabel, relativeLabel: 'Today', isRecent: true };
-  if (diffDays === 1) return { dateLabel, relativeLabel: 'Yesterday', isRecent: true };
-  if (diffDays <= 7) return { dateLabel, relativeLabel: `${diffDays}d ago`, isRecent: false };
+  if (diffDays <= 0) return { dateLabel, relativeLabel: t('common.today'), isRecent: true };
+  if (diffDays === 1) return { dateLabel, relativeLabel: t('common.yesterday'), isRecent: true };
+  if (diffDays <= 7) {
+    return { dateLabel, relativeLabel: t('common.daysAgo', { count: diffDays }), isRecent: false };
+  }
   return { dateLabel, relativeLabel: format(parsed, 'yyyy'), isRecent: false };
 }
 
 function getEventUrgencyBadge(
   eventDateInput: Date | string | null | undefined,
-  referenceDayStartMs: number
+  referenceDayStartMs: number,
+  t: ReturnType<typeof useTranslation>['t']
 ): { label: string; className: string } | null {
   if (!eventDateInput) return null;
   const eventDayMs = toUtcDayStartMs(eventDateInput);
@@ -131,21 +136,21 @@ function getEventUrgencyBadge(
   const diffDays = Math.round((eventDayMs - referenceDayStartMs) / MS_PER_DAY);
   if (diffDays < 0) {
     return {
-      label: 'Past date',
+      label: t('inquiries.pastDateBadge'),
       className:
         'bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800',
     };
   }
   if (diffDays === 0) {
     return {
-      label: 'Today',
+      label: t('common.today'),
       className:
         'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800',
     };
   }
   if (diffDays <= 7) {
     return {
-      label: `In ${diffDays}d`,
+      label: t('common.inDays', { count: diffDays }),
       className:
         'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800',
     };
@@ -153,14 +158,14 @@ function getEventUrgencyBadge(
   return null;
 }
 
-function getDisplayClientName(item: SerializedInquiry): string {
+function getDisplayClientName(item: SerializedInquiry, fallbackUnknown = 'Unknown Client'): string {
   return (
     item.name ||
     [item.firstName, item.lastName].filter(Boolean).join(' ').trim() ||
     [item.customer?.firstName, item.customer?.lastName].filter(Boolean).join(' ').trim() ||
     item.customer?.name ||
     item.customerName ||
-    'Unknown Client'
+    fallbackUnknown
   );
 }
 
@@ -246,6 +251,7 @@ export function InquiryClient({
   currentUserId,
   referenceNowIso,
 }: InquiryClientProps) {
+  const { t } = useTranslation();
   const [data, setData] = React.useState<SerializedInquiry[]>(initialData);
   const [prevInitialData, setPrevInitialData] = React.useState(initialData);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
@@ -268,11 +274,7 @@ export function InquiryClient({
   }, [referenceNowIso]);
 
   const handleConvertToLead = async (inquiryId: string) => {
-    if (
-      !confirm(
-        'Convert this inquiry into a Lead? This will create a sales pipeline record (with budget, venue & notes preserved) and archive the inquiry.'
-      )
-    ) {
+    if (!confirm(t('inquiries.confirmConvert'))) {
       return;
     }
 
@@ -280,7 +282,7 @@ export function InquiryClient({
     try {
       const res = await createLeadFromInquiry(inquiryId, {});
       if (res.success) {
-        toast.success('Inquiry successfully converted to Lead!');
+        toast.success(t('inquiries.toastConverted'));
         setData((prev) =>
           prev.map((item) =>
             item.id === inquiryId ? { ...item, status: 'CONVERTED', lead: res.lead } : item
@@ -293,10 +295,10 @@ export function InquiryClient({
         }
         router.refresh();
       } else {
-        toast.error(res.error || 'Failed to convert inquiry to lead');
+        toast.error(res.error || t('inquiries.toastConvertFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'An error occurred during conversion');
+      toast.error(err.message || t('inquiries.toastConvertError'));
     } finally {
       setConvertingId(null);
     }
@@ -327,17 +329,17 @@ export function InquiryClient({
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this inquiry?')) return;
+    if (!confirm(t('inquiries.confirmDelete'))) return;
     const res = await deleteInquiry(id);
     if (res.success) {
-      toast.success('Inquiry deleted successfully');
+      toast.success(t('inquiries.toastDeleted'));
       setData((prev) => prev.filter((item) => item.id !== id));
       if (quickViewInquiry?.id === id) {
         setQuickViewInquiry(null);
       }
       router.refresh();
     } else {
-      toast.error(res.error || 'Failed to delete');
+      toast.error(res.error || t('inquiries.toastDeleteFailed'));
     }
   };
 
@@ -397,28 +399,41 @@ export function InquiryClient({
 
   const displaySource =
     selectedSourceId === 'all'
-      ? 'All Sources'
+      ? t('inquiries.allSources')
       : selectedSourceId === 'direct' || selectedSourceId === 'manual'
-      ? 'Direct / Manual'
-      : leadSources.find((s) => s.id === selectedSourceId)?.name || 'Filter Source';
+      ? t('inquiries.directManual')
+      : leadSources.find((s) => s.id === selectedSourceId)?.name || t('inquiries.filterSource');
 
   const sourceFilterItems = React.useMemo(
     () => [
-      { value: 'all', label: 'All Sources' },
-      { value: 'direct', label: 'Direct / Manual' },
+      { value: 'all', label: t('inquiries.allSources') },
+      { value: 'direct', label: t('inquiries.directManual') },
       ...leadSources.map((s) => ({ value: s.id, label: s.name })),
     ],
-    [leadSources]
+    [leadSources, t]
   );
 
   const sortItems = [
-    { value: 'newest', label: 'Sort: Newest' },
-    { value: 'budget_desc', label: 'Budget: High → Low' },
-    { value: 'budget_asc', label: 'Budget: Low → High' },
+    { value: 'newest', label: t('inquiries.sortNewest') },
+    { value: 'budget_desc', label: t('inquiries.sortBudgetDesc') },
+    { value: 'budget_asc', label: t('inquiries.sortBudgetAsc') },
   ];
 
   const displaySortLabel =
-    sortItems.find((s) => s.value === sortOrder)?.label || 'Sort: Newest';
+    sortItems.find((s) => s.value === sortOrder)?.label || t('inquiries.sortNewest');
+
+  const getPriorityLabel = (priority: string) => {
+    switch (priority) {
+      case 'HIGH':
+        return t('common.priority.high');
+      case 'LOW':
+        return t('common.priority.low');
+      case 'URGENT':
+        return t('common.priority.urgent');
+      default:
+        return t('common.priority.medium');
+    }
+  };
 
   const renderPriorityBadge = (priority: string) => (
     <span
@@ -430,7 +445,7 @@ export function InquiryClient({
           : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
       }`}
     >
-      {priority}
+      {getPriorityLabel(priority)}
     </span>
   );
 
@@ -438,16 +453,21 @@ export function InquiryClient({
     status === 'CONVERTED' ? (
       <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
         <UserCheck className="w-3 h-3 mr-1" />
-        CONVERTED
+        {t('inquiries.statusConverted')}
       </span>
     ) : (
       <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-muted text-muted-foreground">
-        {status}
+        {status === 'NEW' ? t('inquiries.statusNew') : status}
       </span>
     );
 
   return (
     <div className="space-y-4">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">{t('nav.inquiries')}</h1>
+        <p className="text-muted-foreground mt-2">{t('inquiries.subtitle')}</p>
+      </div>
+
       {/* Header controls: Filter tabs, Search, Source, Sort, and New Inquiry CTA */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -459,7 +479,7 @@ export function InquiryClient({
               onClick={() => setViewFilter('active')}
               className="text-xs h-8 font-medium"
             >
-              Active Inquiries
+              {t('inquiries.activeTab')}
               <span className="ml-1.5 px-1.5 py-0.2 bg-background/80 rounded-full text-xs font-semibold">
                 {activeCount}
               </span>
@@ -471,7 +491,7 @@ export function InquiryClient({
               onClick={() => setViewFilter('all')}
               className="text-xs h-8 font-medium"
             >
-              All Inquiries
+              {t('inquiries.allTab')}
               <span className="ml-1.5 px-1.5 py-0.2 bg-background/80 rounded-full text-xs font-semibold">
                 {data.length}
               </span>
@@ -483,7 +503,7 @@ export function InquiryClient({
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search client, venue, notes..."
+              placeholder={t('inquiries.searchPlaceholder')}
               className="h-9 pl-8 pr-7 text-xs bg-background"
             />
             {searchQuery && (
@@ -491,7 +511,7 @@ export function InquiryClient({
                 type="button"
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                aria-label="Clear search"
+                aria-label={t('common.clearSearch')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -505,11 +525,11 @@ export function InquiryClient({
           >
             <SelectTrigger className="w-[155px] h-9 text-xs bg-background">
               <Filter className="w-3.5 h-3.5 mr-1 text-muted-foreground shrink-0" />
-              <SelectValue placeholder="All Sources">{displaySource}</SelectValue>
+              <SelectValue placeholder={t('inquiries.allSources')}>{displaySource}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Sources</SelectItem>
-              <SelectItem value="direct">Direct / Manual</SelectItem>
+              <SelectItem value="all">{t('inquiries.allSources')}</SelectItem>
+              <SelectItem value="direct">{t('inquiries.directManual')}</SelectItem>
               {leadSources.map((source) => (
                 <SelectItem key={source.id} value={source.id}>
                   {source.name}
@@ -527,7 +547,7 @@ export function InquiryClient({
           >
             <SelectTrigger className="w-[155px] h-9 text-xs bg-background">
               <IndianRupee className="w-3.5 h-3.5 mr-1 text-muted-foreground shrink-0" />
-              <SelectValue placeholder="Sort">{displaySortLabel}</SelectValue>
+              <SelectValue placeholder={t('inquiries.sortPlaceholder')}>{displaySortLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {sortItems.map((s) => (
@@ -540,7 +560,7 @@ export function InquiryClient({
         </div>
 
         <Button onClick={handleOpenCreate} className="shrink-0">
-          <Plus className="w-4 h-4 mr-2" /> New Inquiry
+          <Plus className="w-4 h-4 mr-2" /> {t('dashboard.newInquiry')}
         </Button>
       </div>
 
@@ -549,22 +569,23 @@ export function InquiryClient({
         {displayedInquiries.length === 0 && (
           <div className="border rounded-lg p-6 text-center text-sm text-muted-foreground bg-card">
             {searchQuery
-              ? 'No inquiries matched your search.'
+              ? t('inquiries.emptySearch')
               : viewFilter === 'active'
-              ? 'No active inquiries found. All inquiries have been processed or converted.'
-              : 'No inquiries found.'}
+              ? t('inquiries.emptyActive')
+              : t('inquiries.emptyAll')}
           </div>
         )}
         {displayedInquiries.map((item) => {
-          const clientName = getDisplayClientName(item);
+          const clientName = getDisplayClientName(item, t('inquiries.unknownClient'));
           const phone = getDisplayPhone(item);
           const whatsapp = getDisplayWhatsapp(item);
           const budgetDisplay = formatInquiryBudgetDisplay(item);
           const received = getRelativeReceivedLabel(
             item.createdAt || item.inquiryDate,
-            referenceDayStartMs
+            referenceDayStartMs,
+            t
           );
-          const urgency = getEventUrgencyBadge(item.eventDate, referenceDayStartMs);
+          const urgency = getEventUrgencyBadge(item.eventDate, referenceDayStartMs, t);
           const notePreview = getVisibleInquiryNotes(item.notes);
 
           return (
@@ -603,7 +624,7 @@ export function InquiryClient({
                     item.leadSource?.name || item.source
                   )}`}
                 >
-                  {item.leadSource?.name || item.source || 'Direct / Manual'}
+                  {item.leadSource?.name || item.source || t('inquiries.directManual')}
                 </Badge>
                 {renderStatusBadge(item.status)}
                 {urgency && (
@@ -618,10 +639,12 @@ export function InquiryClient({
               <div className="text-xs text-muted-foreground space-y-1">
                 <div className="flex items-center gap-1.5 text-foreground font-medium">
                   <Calendar className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                  <span>{item.eventType || 'Unspecified'}</span>
+                  <span>{item.eventType || t('inquiries.unspecified')}</span>
                   <span>•</span>
                   <span>
-                    {item.eventDate ? format(new Date(item.eventDate), 'dd MMM yyyy') : 'Date not set'}
+                    {item.eventDate
+                      ? format(new Date(item.eventDate), 'dd MMM yyyy')
+                      : t('inquiries.dateNotSet')}
                   </span>
                 </div>
                 {item.venue && (
@@ -645,7 +668,7 @@ export function InquiryClient({
                       className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border text-xs font-medium hover:bg-muted"
                     >
                       <Phone className="w-3.5 h-3.5 text-sky-600" />
-                      Call
+                      {t('common.call')}
                     </a>
                   )}
                   {whatsapp && (
@@ -656,7 +679,7 @@ export function InquiryClient({
                       className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100 text-xs font-medium dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      WhatsApp
+                      {t('common.whatsapp')}
                     </a>
                   )}
                 </div>
@@ -667,7 +690,7 @@ export function InquiryClient({
                     size="icon"
                     className="h-8 w-8"
                     onClick={() => setQuickViewInquiry(item)}
-                    title="Quick View Details"
+                    title={t('inquiries.quickViewDetails')}
                   >
                     <Eye className="w-4 h-4" />
                   </Button>
@@ -676,7 +699,7 @@ export function InquiryClient({
                     size="icon"
                     className="h-8 w-8"
                     onClick={() => handleOpenEdit(item)}
-                    title="Edit Inquiry"
+                    title={t('inquiries.editInquiry')}
                   >
                     <Edit className="w-4 h-4 text-blue-500" />
                   </Button>
@@ -685,7 +708,7 @@ export function InquiryClient({
                     size="icon"
                     className="h-8 w-8"
                     onClick={() => handleDelete(item.id)}
-                    title="Delete Inquiry"
+                    title={t('inquiries.deleteInquiry')}
                   >
                     <Trash2 className="w-4 h-4 text-red-500" />
                   </Button>
@@ -700,7 +723,7 @@ export function InquiryClient({
                   className="w-full h-8 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white"
                 >
                   <UserCheck className="w-3.5 h-3.5 mr-1.5" />
-                  {convertingId === item.id ? 'Converting...' : 'Convert to Lead'}
+                  {convertingId === item.id ? t('inquiries.converting') : t('inquiries.convertToLead')}
                 </Button>
               ) : (
                 <Button
@@ -709,7 +732,7 @@ export function InquiryClient({
                   onClick={() => router.push('/leads')}
                   className="w-full h-8 text-xs"
                 >
-                  View Lead <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                  {t('inquiries.viewLead')} <ArrowRight className="w-3.5 h-3.5 ml-1" />
                 </Button>
               )}
             </div>
@@ -722,13 +745,13 @@ export function InquiryClient({
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/30">
-              <TableHead className="w-[105px]">Code &amp; Rcvd</TableHead>
-              <TableHead className="min-w-[205px]">Customer &amp; Contact</TableHead>
-              <TableHead className="min-w-[230px]">Event, Date &amp; Venue</TableHead>
-              <TableHead className="w-[125px]">Budget</TableHead>
-              <TableHead className="w-[145px]">Source</TableHead>
-              <TableHead className="w-[115px]">Status &amp; Prio</TableHead>
-              <TableHead className="w-[215px] text-right">Actions</TableHead>
+              <TableHead className="w-[105px]">{t('inquiries.colCodeReceived')}</TableHead>
+              <TableHead className="min-w-[205px]">{t('inquiries.colCustomerContact')}</TableHead>
+              <TableHead className="min-w-[230px]">{t('inquiries.colEventDateVenue')}</TableHead>
+              <TableHead className="w-[125px]">{t('inquiries.colBudget')}</TableHead>
+              <TableHead className="w-[145px]">{t('inquiries.colSource')}</TableHead>
+              <TableHead className="w-[115px]">{t('inquiries.colStatusPriority')}</TableHead>
+              <TableHead className="w-[215px] text-right">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -736,24 +759,25 @@ export function InquiryClient({
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
                   {searchQuery
-                    ? 'No inquiries matched your search criteria.'
+                    ? t('inquiries.emptySearch')
                     : viewFilter === 'active'
-                    ? 'No active inquiries found. All inquiries have been processed or converted.'
-                    : 'No inquiries found.'}
+                    ? t('inquiries.emptyActive')
+                    : t('inquiries.emptyAll')}
                 </TableCell>
               </TableRow>
             )}
             {displayedInquiries.map((item) => {
-              const clientName = getDisplayClientName(item);
+              const clientName = getDisplayClientName(item, t('inquiries.unknownClient'));
               const phone = getDisplayPhone(item);
               const whatsapp = getDisplayWhatsapp(item);
               const email = getDisplayEmail(item);
               const budgetDisplay = formatInquiryBudgetDisplay(item);
               const received = getRelativeReceivedLabel(
                 item.createdAt || item.inquiryDate,
-                referenceDayStartMs
+                referenceDayStartMs,
+                t
               );
-              const urgency = getEventUrgencyBadge(item.eventDate, referenceDayStartMs);
+              const urgency = getEventUrgencyBadge(item.eventDate, referenceDayStartMs, t);
               const campaignHint = extractCampaignHint(item.notes);
               const notePreview = getVisibleInquiryNotes(item.notes);
               const hasDistinctWa = Boolean(whatsapp && phone && whatsapp !== phone);
@@ -843,7 +867,7 @@ export function InquiryClient({
                   <TableCell className="py-3 max-w-[270px]">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-medium text-sm text-foreground">
-                        {item.eventType || 'Unspecified'}
+                        {item.eventType || t('inquiries.unspecified')}
                       </span>
                       {urgency && (
                         <span
@@ -858,7 +882,7 @@ export function InquiryClient({
                       <span>
                         {item.eventDate
                           ? format(new Date(item.eventDate), 'dd MMM yyyy')
-                          : 'Date not set'}
+                          : t('inquiries.dateNotSet')}
                       </span>
                       {item.preferredContactTime && (
                         <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground/80">
@@ -912,7 +936,7 @@ export function InquiryClient({
                         item.leadSource?.name || item.source
                       )}`}
                     >
-                      {item.leadSource?.name || item.source || 'Direct / Manual'}
+                      {item.leadSource?.name || item.source || t('inquiries.directManual')}
                     </Badge>
                     {campaignHint && (
                       <div
@@ -944,7 +968,9 @@ export function InquiryClient({
                           className="h-8 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs px-2.5"
                         >
                           <UserCheck className="w-3.5 h-3.5 mr-1" />
-                          {convertingId === item.id ? 'Converting...' : 'Convert'}
+                          {convertingId === item.id
+                            ? t('inquiries.converting')
+                            : t('inquiries.convert')}
                         </Button>
                       ) : (
                         <Button
@@ -953,7 +979,7 @@ export function InquiryClient({
                           onClick={() => router.push('/leads')}
                           className="h-8 text-xs text-muted-foreground hover:text-foreground px-2"
                         >
-                          Lead <ArrowRight className="w-3 h-3 ml-1" />
+                          {t('inquiries.leadShort')} <ArrowRight className="w-3 h-3 ml-1" />
                         </Button>
                       )}
 
@@ -962,7 +988,7 @@ export function InquiryClient({
                         size="icon"
                         className="h-8 w-8"
                         onClick={() => setQuickViewInquiry(item)}
-                        title="Quick View Inquiry"
+                        title={t('inquiries.quickViewDetails')}
                       >
                         <Eye className="w-4 h-4 text-slate-600 dark:text-slate-300" />
                       </Button>
@@ -972,7 +998,7 @@ export function InquiryClient({
                         size="icon"
                         className="h-8 w-8"
                         onClick={() => handleOpenEdit(item)}
-                        title="Edit Inquiry"
+                        title={t('inquiries.editInquiry')}
                       >
                         <Edit className="w-4 h-4 text-blue-500" />
                       </Button>
@@ -982,7 +1008,7 @@ export function InquiryClient({
                         size="icon"
                         className="h-8 w-8"
                         onClick={() => handleDelete(item.id)}
-                        title="Delete Inquiry"
+                        title={t('inquiries.deleteInquiry')}
                       >
                         <Trash2 className="w-4 h-4 text-red-500" />
                       </Button>
@@ -999,7 +1025,9 @@ export function InquiryClient({
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{selectedInquiry ? 'Edit' : 'New'} Inquiry</DialogTitle>
+            <DialogTitle>
+              {selectedInquiry ? t('inquiries.editInquiry') : t('dashboard.newInquiry')}
+            </DialogTitle>
           </DialogHeader>
           <InquiryForm
             key={selectedInquiry?.id || 'new'}
@@ -1022,18 +1050,20 @@ export function InquiryClient({
       >
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           {quickViewInquiry && (() => {
-            const qClient = getDisplayClientName(quickViewInquiry);
+            const qClient = getDisplayClientName(quickViewInquiry, t('inquiries.unknownClient'));
             const qPhone = getDisplayPhone(quickViewInquiry);
             const qWhatsapp = getDisplayWhatsapp(quickViewInquiry);
             const qEmail = getDisplayEmail(quickViewInquiry);
             const qBudget = formatInquiryBudgetDisplay(quickViewInquiry);
             const qUrgency = getEventUrgencyBadge(
               quickViewInquiry.eventDate,
-              referenceDayStartMs
+              referenceDayStartMs,
+              t
             );
             const qReceived = getRelativeReceivedLabel(
               quickViewInquiry.createdAt || quickViewInquiry.inquiryDate,
-              referenceDayStartMs
+              referenceDayStartMs,
+              t
             );
 
             return (
@@ -1050,10 +1080,12 @@ export function InquiryClient({
                       </div>
                       <DialogTitle className="text-xl">{qClient}</DialogTitle>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Received {qReceived.dateLabel}
+                        {t('inquiries.receivedLabel', { date: qReceived.dateLabel })}
                         {qReceived.relativeLabel ? ` (${qReceived.relativeLabel})` : ''}
                         {quickViewInquiry.createdAt
-                          ? ` at ${format(new Date(quickViewInquiry.createdAt), 'hh:mm a')}`
+                          ? ` ${t('inquiries.atTime', {
+                              time: format(new Date(quickViewInquiry.createdAt), 'hh:mm a'),
+                            })}`
                           : ''}
                       </p>
                     </div>
@@ -1065,7 +1097,7 @@ export function InquiryClient({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border p-3 bg-muted/20">
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Phone
+                        {t('common.phone')}
                       </div>
                       <div className="font-medium mt-0.5 flex items-center gap-1.5">
                         <Phone className="w-3.5 h-3.5 text-sky-600" />
@@ -1074,7 +1106,7 @@ export function InquiryClient({
                     </div>
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        WhatsApp
+                        {t('common.whatsapp')}
                       </div>
                       <div className="font-medium mt-0.5 flex items-center gap-1.5">
                         <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
@@ -1083,7 +1115,7 @@ export function InquiryClient({
                     </div>
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Email
+                        {t('common.email')}
                       </div>
                       <div className="font-medium mt-0.5 flex items-center gap-1.5 break-all">
                         <Mail className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -1092,7 +1124,7 @@ export function InquiryClient({
                     </div>
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Preferred Contact Time
+                        {t('inquiries.preferredContactTime')}
                       </div>
                       <div className="font-medium mt-0.5 flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -1105,21 +1137,21 @@ export function InquiryClient({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border p-3">
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Event Type
+                        {t('inquiries.eventType')}
                       </div>
                       <div className="font-medium mt-0.5">
-                        {quickViewInquiry.eventType || 'Unspecified'}
+                        {quickViewInquiry.eventType || t('inquiries.unspecified')}
                       </div>
                     </div>
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Event Date
+                        {t('inquiries.eventDate')}
                       </div>
                       <div className="font-medium mt-0.5 flex items-center gap-2 flex-wrap">
                         <span>
                           {quickViewInquiry.eventDate
                             ? format(new Date(quickViewInquiry.eventDate), 'PPP')
-                            : 'Not set'}
+                            : t('inquiries.dateNotSet')}
                         </span>
                         {qUrgency && (
                           <span
@@ -1132,24 +1164,24 @@ export function InquiryClient({
                     </div>
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Venue / City
+                        {t('inquiries.venueCity')}
                       </div>
                       <div className="font-medium mt-0.5 flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                        <span>{quickViewInquiry.venue || 'Not specified'}</span>
+                        <span>{quickViewInquiry.venue || t('inquiries.notSpecified')}</span>
                       </div>
                     </div>
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Estimated Budget
+                        {t('inquiries.estimatedBudget')}
                       </div>
                       <div className="font-bold text-base mt-0.5 text-foreground">
-                        {qBudget || 'Not provided'}
+                        {qBudget || t('inquiries.notProvided')}
                       </div>
                     </div>
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Lead Source
+                        {t('inquiries.leadSource')}
                       </div>
                       <div className="mt-1">
                         <Badge
@@ -1160,16 +1192,16 @@ export function InquiryClient({
                         >
                           {quickViewInquiry.leadSource?.name ||
                             quickViewInquiry.source ||
-                            'Direct / Manual'}
+                            t('inquiries.directManual')}
                         </Badge>
                       </div>
                     </div>
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Assigned Executive
+                        {t('inquiries.assignedExecutive')}
                       </div>
                       <div className="font-medium mt-0.5">
-                        {quickViewInquiry.assignedTo?.name || 'Unassigned'}
+                        {quickViewInquiry.assignedTo?.name || t('common.unassigned')}
                       </div>
                     </div>
                   </div>
@@ -1178,10 +1210,10 @@ export function InquiryClient({
                   <div className="rounded-lg border p-3 bg-muted/10">
                     <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1.5 mb-1.5">
                       <FileText className="w-3.5 h-3.5" />
-                      Notes &amp; Inquiry Message
+                      {t('inquiries.notesAndMessage')}
                     </div>
                     <p className="text-sm whitespace-pre-wrap text-foreground/90 leading-relaxed">
-                      {quickViewInquiry.notes?.trim() || 'No notes recorded for this inquiry.'}
+                      {quickViewInquiry.notes?.trim() || t('inquiries.noNotesRecorded')}
                     </p>
                   </div>
 
@@ -1194,7 +1226,7 @@ export function InquiryClient({
                           className="inline-flex items-center gap-1.5 px-3 h-9 rounded-md border text-xs font-medium hover:bg-muted"
                         >
                           <Phone className="w-3.5 h-3.5 text-sky-600" />
-                          Call Client
+                          {t('inquiries.callClient')}
                         </a>
                       )}
                       {qWhatsapp && (
@@ -1205,7 +1237,7 @@ export function InquiryClient({
                           className="inline-flex items-center gap-1.5 px-3 h-9 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-medium dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
-                          WhatsApp
+                          {t('common.whatsapp')}
                         </a>
                       )}
                     </div>
@@ -1221,7 +1253,7 @@ export function InquiryClient({
                         }}
                       >
                         <Edit className="w-3.5 h-3.5 mr-1.5" />
-                        Edit
+                        {t('common.edit')}
                       </Button>
 
                       {quickViewInquiry.status !== 'CONVERTED' && !quickViewInquiry.lead ? (
@@ -1233,8 +1265,8 @@ export function InquiryClient({
                         >
                           <UserCheck className="w-3.5 h-3.5 mr-1.5" />
                           {convertingId === quickViewInquiry.id
-                            ? 'Converting...'
-                            : 'Convert to Lead'}
+                            ? t('inquiries.converting')
+                            : t('inquiries.convertToLead')}
                         </Button>
                       ) : (
                         <Button
@@ -1242,7 +1274,7 @@ export function InquiryClient({
                           variant="secondary"
                           onClick={() => router.push('/leads')}
                         >
-                          Open Lead <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                          {t('inquiries.openLead')} <ArrowRight className="w-3.5 h-3.5 ml-1" />
                         </Button>
                       )}
                     </div>

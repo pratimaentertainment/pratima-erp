@@ -24,10 +24,6 @@ export default async function LeadDetailPage(props: { params: Promise<{ id: stri
   return (
     <div className="p-6">
       <BreadcrumbLabelOverride segment={lead.id} label={lead.leadCode || 'Lead'} />
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Lead: {lead.leadCode}</h1>
-        <p className="text-muted-foreground">Manage lead details and pipeline progress.</p>
-      </div>
       <LeadDetailClient
         lead={serializePrisma(lead)}
         timeline={serializePrisma(timeline)}
