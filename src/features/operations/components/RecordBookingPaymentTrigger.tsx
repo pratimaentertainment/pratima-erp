@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { CreditCard } from 'lucide-react';
 import { RecordBookingPaymentModal } from './RecordBookingPaymentModal';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface RecordBookingPaymentTriggerProps {
   bookingId: string;
@@ -29,11 +30,12 @@ export function RecordBookingPaymentTrigger({
   balanceDue,
   hasInvoice,
   invoiceNumber,
-  buttonText = 'Record Payment',
+  buttonText,
   variant = 'outline',
   size = 'sm',
   className = '',
 }: RecordBookingPaymentTriggerProps) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = React.useState(false);
 
   return (
@@ -45,7 +47,7 @@ export function RecordBookingPaymentTrigger({
         className={`gap-1.5 font-medium ${className}`}
       >
         <CreditCard className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-        <span>{buttonText}</span>
+        <span>{buttonText || t('bookings.recordPayment')}</span>
       </Button>
 
       {isOpen && (

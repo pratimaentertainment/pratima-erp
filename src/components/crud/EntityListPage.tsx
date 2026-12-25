@@ -25,6 +25,7 @@ export interface EntityListPageProps<TData> {
   rowActions?: DataGridAction<TData>[];
   loading?: boolean;
   error?: React.ReactNode;
+  actionsHeader?: string;
 }
 
 export function EntityListPage<TData>({
@@ -36,7 +37,8 @@ export function EntityListPage<TData>({
   setGlobalFilter,
   rowActions,
   loading,
-  error
+  error,
+  actionsHeader = 'Actions',
 }: EntityListPageProps<TData>) {
   return (
     <ModuleListLayout
@@ -116,7 +118,7 @@ export function EntityListPage<TData>({
                     })}
                     {rowActions && rowActions.length > 0 && (
                       <th className="h-10 px-4 align-middle font-medium text-muted-foreground text-right w-[60px]">
-                        Actions
+                        {actionsHeader}
                       </th>
                     )}
                   </tr>

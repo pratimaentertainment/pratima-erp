@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dialog';
 import { getActivePackagesWithItemsAction } from '@/actions/package.actions';
 import { formatMoney } from '@/lib/currency';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface PackagePickerItem {
   packageId?: string | null;
@@ -60,9 +61,11 @@ export function PackagePicker({
   disabled = false,
   variant = 'outline',
   size = 'sm',
-  buttonLabel = 'Add from Package Catalog',
+  buttonLabel,
   isLumpSum = false,
 }: PackagePickerProps) {
+  const { t } = useTranslation();
+  const resolvedButtonLabel = buttonLabel || t('quotations.addFromCatalog');
   const [isOpen, setIsOpen] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [packages, setPackages] = React.useState<any[]>([]);
@@ -76,11 +79,11 @@ export function PackagePicker({
       const data = await getActivePackagesWithItemsAction(tenantId);
       setPackages(Array.isArray(data) ? data : []);
     } catch {
-      toast.error('Failed to load packages catalog.');
+      toast.error(t('quotations.toastPackagesLoadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [tenantId]);
+  }, [tenantId, t]);
 
   // Filter packages by search query
   const filteredPackages = React.useMemo(() => {
@@ -144,7 +147,12 @@ export function PackagePicker({
       itemsAppendedCount = 1;
     }
 
-    toast.success(`Appended ${pkg.name} (${itemsAppendedCount} line item${itemsAppendedCount > 1 ? 's' : ''}) to quotation`);
+    toast.success(
+      t('quotations.toastPackageAppended', {
+        name: pkg.name,
+        count: itemsAppendedCount,
+      })
+    );
     onPackageSelected?.(pkg);
     setIsOpen(false);
   };
@@ -167,7 +175,7 @@ export function PackagePicker({
             className={`flex items-center gap-1.5 ${className || ''}`}
           >
             <PackageIcon className="w-4 h-4 text-primary shrink-0" />
-            <span>{buttonLabel}</span>
+            <span>{resolvedButtonLabel}</span>
           </Button>
         }
       />
@@ -176,11 +184,10 @@ export function PackagePicker({
         <DialogHeader className="pb-2">
           <DialogTitle className="flex items-center gap-2 text-lg">
             <PackageIcon className="w-5 h-5 text-primary" />
-            Select Package Template
+            {t('quotations.selectPackageTitle')}
           </DialogTitle>
           <DialogDescription>
-            Choose a package to append its bundled deliverables and rates into your quotation.
-            Existing line items will not be overwritten.
+            {t('quotations.selectPackageDesc')}
           </DialogDescription>
         </DialogHeader>
 
@@ -188,7 +195,7 @@ export function PackagePicker({
         <div className="relative my-2">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search by package name, code, category..."
+            placeholder={t('quotations.searchPackagesPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-9 text-sm"
@@ -200,16 +207,16 @@ export function PackagePicker({
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
               <Loader2 className="w-6 h-6 animate-spin text-primary" />
-              <span className="text-sm">Loading studio packages...</span>
+              <span className="text-sm">{t('quotations.loadingPackages')}</span>
             </div>
           ) : filteredPackages.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2 border border-dashed rounded-lg">
               <PackageIcon className="w-8 h-8 opacity-40" />
-              <span className="text-sm font-medium">No packages found</span>
+              <span className="text-sm font-medium">{t('quotations.noPackagesFound')}</span>
               <p className="text-xs text-muted-foreground/80 max-w-sm text-center">
                 {searchQuery
-                  ? 'No packages matched your search query. Try different keywords.'
-                  : 'No active packages are currently configured for this studio.'}
+                  ? t('quotations.noPackagesMatch')
+                  : t('quotations.noActivePackages')}
               </p>
             </div>
           ) : (
@@ -248,7 +255,9 @@ export function PackagePicker({
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
                         <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1">
                           <Layers className="w-3 h-3 text-muted-foreground/70" />
-                          {itemCount} {itemCount === 1 ? 'item' : 'items'}:
+                          {itemCount === 1
+                            ? t('quotations.itemSingular', { count: itemCount })
+                            : t('quotations.itemPlural', { count: itemCount })}:
                         </span>
                         {pkg.deliverables?.slice(0, 3).map((d: any, i: number) => (
                           <span
@@ -286,7 +295,7 @@ export function PackagePicker({
                       className="h-8 px-2.5 text-xs group-hover:bg-primary group-hover:text-primary-foreground transition-all"
                     >
                       <Plus className="w-3.5 h-3.5 mr-1" />
-                      Add to Quote
+                      {t('quotations.addToQuote')}
                     </Button>
                   </div>
                 </div>

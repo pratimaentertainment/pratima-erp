@@ -15,6 +15,7 @@ export interface EntityToolbarProps<TData> {
   refreshing?: boolean;
   exportAction?: React.ReactNode;
   customSlot?: React.ReactNode;
+  searchPlaceholder?: string;
 }
 
 export function EntityToolbar<TData>({
@@ -26,7 +27,8 @@ export function EntityToolbar<TData>({
   onRefresh,
   refreshing,
   exportAction,
-  customSlot
+  customSlot,
+  searchPlaceholder
 }: EntityToolbarProps<TData>) {
   return (
     <div className="flex flex-col border-b bg-card">
@@ -46,6 +48,7 @@ export function EntityToolbar<TData>({
         filters={filters}
         onRefresh={onRefresh}
         refreshing={refreshing}
+        searchPlaceholder={searchPlaceholder}
       />
     </div>
   );

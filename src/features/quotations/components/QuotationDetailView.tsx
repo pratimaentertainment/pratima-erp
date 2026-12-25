@@ -34,6 +34,7 @@ import { formatDate } from '@/lib/date';
 import { detectDocumentFinancialAnomaly, normalizePricingMode } from '@/lib/finance/pricing-calculator';
 import { changeQuotationStatusAction, createRevisionAction } from '@/actions/quotation.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 import { WhatsAppShareButton } from './WhatsAppShareButton';
 import { ConfirmBookingModal } from './confirm-booking-modal';
 
@@ -42,6 +43,7 @@ interface QuotationDetailViewProps {
 }
 
 export function QuotationDetailView({ data }: QuotationDetailViewProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [previewFile, setPreviewFile] = React.useState<FileRecord | null>(null);
   const [confirmBookingOpen, setConfirmBookingOpen] = React.useState(false);
@@ -162,13 +164,13 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
       const res = await createRevisionAction(revisionPayload as any);
 
       if (res.success) {
-        toast.success('Revision created successfully! Opening editor...');
+        toast.success(t('quotations.toastRevisionCreated'));
         router.push(`/sales/quotations/${res.data.id}/edit`);
       } else {
-        toast.error(res.error || 'Failed to create revision');
+        toast.error(res.error || t('quotations.toastRevisionFailed'));
       }
     } catch (err: any) {
-      toast.error(err?.message || 'An error occurred while creating revision');
+      toast.error(err?.message || t('quotations.toastRevisionFailed'));
     } finally {
       setIsRevising(false);
     }
@@ -184,13 +186,13 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
       });
 
       if (res.success) {
-        toast.success('Revision request declined. Quotation restored to Sent.');
+        toast.success(t('quotations.toastRequestDeclined'));
         router.refresh();
       } else {
-        toast.error(res.error || 'Failed to decline revision request');
+        toast.error(res.error || t('quotations.toastDeclineFailed'));
       }
     } catch (err: any) {
-      toast.error(err?.message || 'An error occurred while declining request');
+      toast.error(err?.message || t('quotations.toastDeclineFailed'));
     } finally {
       setIsDeclining(false);
     }
@@ -209,7 +211,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
     if (typeof window !== 'undefined') {
       const publicQuoteUrl = `${window.location.origin}/quote/${data.id}`;
       navigator.clipboard.writeText(publicQuoteUrl);
-      toast.success('Public quotation link copied to clipboard');
+      toast.success(t('quotations.toastLinkCopied'));
     }
   };
 
@@ -220,62 +222,75 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
         status: newStatus,
       });
       if (res.success) {
-        toast.success(`Quotation marked as ${newStatus}`);
+        toast.success(t('quotations.toastStatusUpdated', { status: newStatus }));
         router.refresh();
       } else {
-        toast.error(res.error || 'Failed to update quotation status');
+        toast.error(res.error || t('quotations.toastStatusFailed'));
       }
     } catch (err: any) {
-      toast.error(err?.message || 'Error updating status');
+      toast.error(err?.message || t('quotations.toastStatusFailed'));
     }
   };
+
+  const statusLabelMap: Record<string, string> = {
+    DRAFT: t('quotations.statuses.draft'),
+    SENT: t('quotations.statuses.sent'),
+    VIEWED: t('quotations.statuses.viewed'),
+    NEGOTIATION: t('quotations.statuses.negotiation'),
+    APPROVED: t('quotations.statuses.approved'),
+    ACCEPTED: t('quotations.statuses.accepted'),
+    REJECTED: t('quotations.statuses.rejected'),
+    EXPIRED: t('quotations.statuses.expired'),
+    CONVERTED: t('quotations.statuses.converted'),
+  };
+  const translatedStatus = statusLabelMap[String(data.status || '').toUpperCase()] || data.status;
 
   // 3. Dynamic Workflow Progress Steps
   const getWorkflowSteps = (status: string) => {
     switch (status) {
       case 'DRAFT':
         return [
-          { id: '1', label: 'Draft', status: 'active' as const },
-          { id: '2', label: 'Review', status: 'pending' as const },
-          { id: '3', label: 'Sent', status: 'pending' as const },
-          { id: '4', label: 'Approved', status: 'pending' as const },
+          { id: '1', label: t('quotations.stepDraft'), status: 'active' as const },
+          { id: '2', label: t('quotations.stepReview'), status: 'pending' as const },
+          { id: '3', label: t('quotations.stepSent'), status: 'pending' as const },
+          { id: '4', label: t('quotations.stepApproved'), status: 'pending' as const },
         ];
       case 'REVIEW':
         return [
-          { id: '1', label: 'Draft', status: 'completed' as const },
-          { id: '2', label: 'Review', status: 'active' as const },
-          { id: '3', label: 'Sent', status: 'pending' as const },
-          { id: '4', label: 'Approved', status: 'pending' as const },
+          { id: '1', label: t('quotations.stepDraft'), status: 'completed' as const },
+          { id: '2', label: t('quotations.stepReview'), status: 'active' as const },
+          { id: '3', label: t('quotations.stepSent'), status: 'pending' as const },
+          { id: '4', label: t('quotations.stepApproved'), status: 'pending' as const },
         ];
       case 'SENT':
         return [
-          { id: '1', label: 'Draft', status: 'completed' as const },
-          { id: '2', label: 'Review', status: 'completed' as const },
-          { id: '3', label: 'Sent', status: 'active' as const },
-          { id: '4', label: 'Approved', status: 'pending' as const },
+          { id: '1', label: t('quotations.stepDraft'), status: 'completed' as const },
+          { id: '2', label: t('quotations.stepReview'), status: 'completed' as const },
+          { id: '3', label: t('quotations.stepSent'), status: 'active' as const },
+          { id: '4', label: t('quotations.stepApproved'), status: 'pending' as const },
         ];
       case 'APPROVED':
       case 'ACCEPTED':
       case 'CONVERTED':
         return [
-          { id: '1', label: 'Draft', status: 'completed' as const },
-          { id: '2', label: 'Review', status: 'completed' as const },
-          { id: '3', label: 'Sent', status: 'completed' as const },
-          { id: '4', label: 'Approved', status: 'completed' as const },
+          { id: '1', label: t('quotations.stepDraft'), status: 'completed' as const },
+          { id: '2', label: t('quotations.stepReview'), status: 'completed' as const },
+          { id: '3', label: t('quotations.stepSent'), status: 'completed' as const },
+          { id: '4', label: t('quotations.stepApproved'), status: 'completed' as const },
         ];
       case 'REJECTED':
         return [
-          { id: '1', label: 'Draft', status: 'completed' as const },
-          { id: '2', label: 'Review', status: 'completed' as const },
-          { id: '3', label: 'Sent', status: 'completed' as const },
-          { id: '4', label: 'Rejected', status: 'rejected' as const },
+          { id: '1', label: t('quotations.stepDraft'), status: 'completed' as const },
+          { id: '2', label: t('quotations.stepReview'), status: 'completed' as const },
+          { id: '3', label: t('quotations.stepSent'), status: 'completed' as const },
+          { id: '4', label: t('quotations.stepRejected'), status: 'rejected' as const },
         ];
       default:
         return [
-          { id: '1', label: 'Draft', status: 'completed' as const },
-          { id: '2', label: 'Review', status: 'completed' as const },
-          { id: '3', label: 'Sent', status: 'active' as const },
-          { id: '4', label: 'Approved', status: 'pending' as const },
+          { id: '1', label: t('quotations.stepDraft'), status: 'completed' as const },
+          { id: '2', label: t('quotations.stepReview'), status: 'completed' as const },
+          { id: '3', label: t('quotations.stepSent'), status: 'active' as const },
+          { id: '4', label: t('quotations.stepApproved'), status: 'pending' as const },
         ];
     }
   };
@@ -306,9 +321,9 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
 
   // 5. Dynamic Activity & Timeline
   const dynamicTimeline = [
-    { id: '1', title: 'Quotation Created', timestamp: issueDate, user: { name: data.createdBy?.name || 'System / Studio' } },
+    { id: '1', title: t('quotations.quotationCreated'), timestamp: issueDate, user: { name: data.createdBy?.name || 'System / Studio' } },
     ...(data.updatedAt && new Date(data.updatedAt).getTime() !== issueDate.getTime() ? [
-      { id: '2', title: `Status Transition: ${data.status}`, status: data.status, timestamp: new Date(data.updatedAt) }
+      { id: '2', title: t('quotations.statusTransition', { status: translatedStatus }), status: data.status, timestamp: new Date(data.updatedAt) }
     ] : [])
   ];
 
@@ -364,8 +379,8 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
       header={{
         title: quoteNumber,
         subtitle: `${title} • ${customerName}`,
-        breadcrumbs: "Sales / Quotations / Detail",
-        statusBadge: <StateBadge state={data.status} />,
+        breadcrumbs: t('quotations.breadcrumbs'),
+        statusBadge: <StateBadge state={data.status} label={translatedStatus} />,
         primaryAction: (
           <div className="flex items-center gap-2">
             {canConfirmBooking && (
@@ -376,7 +391,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                 className="h-8 px-3.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <CalendarCheck2 className="h-3.5 w-3.5" />
-                Confirm Booking
+                {t('quotations.confirmBooking')}
               </Button>
             )}
             {bookingId && (
@@ -388,7 +403,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                 className="h-8 px-3.5 text-xs font-semibold text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-300 dark:border-emerald-800 flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                View Booking
+                {t('quotations.viewBooking')}
               </Button>
             )}
             {invoiceId && (
@@ -400,13 +415,13 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                 className="h-8 px-3.5 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <FileText className="h-3.5 w-3.5" />
-                View Invoice ({data.invoice?.invoiceNumber})
+                {t('quotations.viewInvoice', { code: data.invoice?.invoiceNumber || '' })}
               </Button>
             )}
             {!isLocked && (
               <ActionBar 
                 primaryActions={[
-                  { id: 'edit', label: 'Edit / Revise', onClick: handleEdit }
+                  { id: 'edit', label: t('quotations.editRevise'), onClick: handleEdit }
                 ]} 
               />
             )}
@@ -421,8 +436,8 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
             />
             <ActionBar 
               secondaryActions={[
-                { id: 'print', label: 'Print / Save PDF', icon: <Printer className="h-4 w-4" />, onClick: handlePrint },
-                { id: 'copy', label: 'Copy Public Link', icon: <Copy className="h-4 w-4" />, onClick: handleCopyLink }
+                { id: 'print', label: t('quotations.printSavePdf'), icon: <Printer className="h-4 w-4" />, onClick: handlePrint },
+                { id: 'copy', label: t('quotations.copyPublicLink'), icon: <Copy className="h-4 w-4" />, onClick: handleCopyLink }
               ]} 
             />
           </div>
@@ -433,26 +448,26 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
           <WorkflowProgress steps={getWorkflowSteps(data.status)} />
           <EntitySummary
             items={[
-              { id: 'total', title: 'Grand Total', value: formatMoney(grandTotal, 'INR') },
-              { id: 'advance', title: 'Advance Deposit', value: formatMoney(advanceRequired, 'INR') },
-              { id: 'valid', title: 'Valid Until', value: validUntil ? formatDate(validUntil, 'dd/MM/yyyy') : 'No Expiry' },
-              { id: 'version', title: 'Revision', value: `Rev #${version}` },
-              { id: 'customer', title: 'Customer', value: customerName },
+              { id: 'total', title: t('quotations.grandTotal'), value: formatMoney(grandTotal, 'INR') },
+              { id: 'advance', title: t('quotations.advanceDeposit'), value: formatMoney(advanceRequired, 'INR') },
+              { id: 'valid', title: t('quotations.validUntil'), value: validUntil ? formatDate(validUntil, 'dd/MM/yyyy') : t('quotations.noExpiry') },
+              { id: 'version', title: t('quotations.revision'), value: t('leads.revNumber', { num: version }) },
+              { id: 'customer', title: t('quotations.customer'), value: customerName },
             ]}
           />
         </div>
       }
       sidebar={
         <EntitySidebar>
-          <EntityInfoGrid title="Status Transitions">
+          <EntityInfoGrid title={t('quotations.statusTransitions')}>
             {isLocked ? (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-900 p-3 space-y-2 text-xs">
                 <div className="flex items-center gap-1.5 font-semibold text-emerald-900 dark:text-emerald-200">
                   <Lock className="h-3.5 w-3.5" />
-                  <span>Quotation Locked ({data.status})</span>
+                  <span>{t('quotations.quotationLockedStatus', { status: translatedStatus })}</span>
                 </div>
                 <p className="text-muted-foreground leading-relaxed">
-                  Accepted, booked, or invoiced quotations cannot be reverted or re-transitioned.
+                  {t('quotations.lockedTransitionsDesc')}
                 </p>
                 {bookingId && (
                   <Button
@@ -463,7 +478,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                     className="w-full h-8 text-xs justify-start"
                   >
                     <ShieldCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-600" />
-                    Open Project {data.eventBooking?.bookingNumber || ''}
+                    {t('quotations.openProject', { code: data.eventBooking?.bookingNumber || '' })}
                   </Button>
                 )}
               </div>
@@ -472,21 +487,21 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                 transitions={[
                   ...(canConfirmBooking ? [{
                     id: 'confirm-booking',
-                    label: 'Confirm Booking',
+                    label: t('quotations.confirmBooking'),
                     icon: <CalendarCheck2 className="h-4 w-4 text-emerald-600" />,
                     onTransition: () => setConfirmBookingOpen(true),
                     variant: 'success' as const,
                     toState: 'Accepted',
                   }] : []),
-                  ...(data.status !== 'SENT' ? [{ id: 'send', label: 'Mark Sent', icon: <Send className="h-4 w-4" />, onTransition: () => handleTransition('SENT'), toState: 'Sent' }] : []),
-                  { id: 'approve', label: 'Approve', icon: <CheckCircle2 className="h-4 w-4" />, onTransition: () => handleTransition('APPROVED'), variant: 'success' as const, toState: 'Approved' },
-                  ...(data.status !== 'REJECTED' ? [{ id: 'reject', label: 'Reject', icon: <XCircle className="h-4 w-4" />, onTransition: () => handleTransition('REJECTED'), variant: 'danger' as const, toState: 'Rejected' }] : []),
+                  ...(data.status !== 'SENT' ? [{ id: 'send', label: t('quotations.markSent'), icon: <Send className="h-4 w-4" />, onTransition: () => handleTransition('SENT'), toState: 'Sent' }] : []),
+                  { id: 'approve', label: t('quotations.approve'), icon: <CheckCircle2 className="h-4 w-4" />, onTransition: () => handleTransition('APPROVED'), variant: 'success' as const, toState: 'Approved' },
+                  ...(data.status !== 'REJECTED' ? [{ id: 'reject', label: t('quotations.reject'), icon: <XCircle className="h-4 w-4" />, onTransition: () => handleTransition('REJECTED'), variant: 'danger' as const, toState: 'Rejected' }] : []),
                 ]}
               />
             )}
           </EntityInfoGrid>
           
-          <EntityInfoGrid title="Actions">
+          <EntityInfoGrid title={t('common.actions')}>
             <div className="flex flex-col gap-2 w-full">
               <WhatsAppShareButton 
                 quotation={{ ...data, quoteNumber, grandTotal, clientName: customerName, clientPhone: customerPhone }}
@@ -495,15 +510,15 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
               />
               <ActionBar
                 secondaryActions={[
-                  { id: 'print-sidebar', label: 'Print / Download PDF', icon: <Download className="h-4 w-4" />, onClick: handlePrint },
-                  { id: 'copy-sidebar', label: 'Copy Public Link', icon: <Copy className="h-4 w-4" />, onClick: handleCopyLink },
+                  { id: 'print-sidebar', label: t('quotations.printDownloadPdf'), icon: <Download className="h-4 w-4" />, onClick: handlePrint },
+                  { id: 'copy-sidebar', label: t('quotations.copyPublicLink'), icon: <Copy className="h-4 w-4" />, onClick: handleCopyLink },
                 ]}
                 className="flex-col items-start w-full"
               />
             </div>
           </EntityInfoGrid>
 
-          <EntityInfoGrid title="Timeline">
+          <EntityInfoGrid title={t('quotations.timeline')}>
             <EntityStatusTimeline events={dynamicTimeline} />
           </EntityInfoGrid>
         </EntitySidebar>
@@ -514,7 +529,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
         tabs={[
           {
             id: 'details',
-            label: 'Quotation Details',
+            label: t('quotations.tabDetails'),
             icon: <FileText className="h-4 w-4" />,
             content: (
               <div className="space-y-6 mt-6">
@@ -530,14 +545,14 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                         <div className="space-y-1 flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h4 className="text-base font-bold text-amber-950 dark:text-amber-100 tracking-tight">
-                              Client Requested Changes
+                              {t('quotations.clientRequestedChanges')}
                             </h4>
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-200/80 dark:bg-amber-900 text-amber-900 dark:text-amber-200">
-                              Action Required
+                              {t('quotations.actionRequired')}
                             </span>
                           </div>
                           <p className="text-xs text-amber-800 dark:text-amber-300/90 leading-relaxed">
-                            The client reviewed this proposal and requested revisions. Review their feedback below and either create a new revision or decline the request to keep the current quotation active.
+                            {t('quotations.clientRequestedDesc')}
                           </p>
                         </div>
                       </div>
@@ -555,12 +570,12 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                           {isDeclining ? (
                             <>
                               <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                              Declining...
+                              {t('quotations.declining')}
                             </>
                           ) : (
                             <>
                               <XCircle className="w-3.5 h-3.5 mr-1.5 text-rose-600 dark:text-rose-400" />
-                              Decline Request
+                              {t('quotations.declineRequest')}
                             </>
                           )}
                         </Button>
@@ -575,12 +590,12 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                           {isRevising ? (
                             <>
                               <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                              Creating Revision...
+                              {t('quotations.creatingRevision')}
                             </>
                           ) : (
                             <>
                               <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
-                              Accept & Revise
+                              {t('quotations.acceptAndRevise')}
                             </>
                           )}
                         </Button>
@@ -590,7 +605,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                     {/* Dynamic Feedback Quote Box */}
                     <div className="mt-4 pt-3.5 border-t border-amber-200/80 dark:border-amber-800/80">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900/80 dark:text-amber-400 mb-1.5 flex items-center gap-1.5">
-                        <span>Client Feedback / Notes</span>
+                        <span>{t('quotations.clientFeedbackNotes')}</span>
                       </p>
                       <div className="bg-white/95 dark:bg-slate-900/90 border border-amber-200/80 dark:border-amber-800 rounded-xl p-3 text-xs text-slate-800 dark:text-slate-200 font-medium leading-relaxed shadow-2xs whitespace-pre-wrap">
                         &ldquo;{rejectionReason}&rdquo;
@@ -599,29 +614,29 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                   </div>
                 )}
 
-                <EntityInfoGrid title="Client & Event Overview">
+                <EntityInfoGrid title={t('quotations.clientEventOverview')}>
                   <EntityMetadata
                     columns={2}
                     items={[
-                      { id: 'qno', label: 'Quote Number', value: quoteNumber },
-                      { id: 'cust', label: 'Customer', value: customerName },
-                      { id: 'phone', label: 'Phone', value: customerPhone || 'N/A' },
-                      { id: 'email', label: 'Email', value: customerEmail || 'N/A' },
-                      { id: 'event', label: 'Event / Service', value: eventType },
-                      { id: 'issue', label: 'Issue Date', value: formatDate(issueDate, 'dd/MM/yyyy') },
-                      { id: 'exp', label: 'Valid Until', value: validUntil ? formatDate(validUntil, 'dd/MM/yyyy') : 'No Expiry Set' },
-                      { id: 'comp', label: 'Company', value: companyName || 'N/A' },
+                      { id: 'qno', label: t('quotations.colQuoteNumber'), value: quoteNumber },
+                      { id: 'cust', label: t('quotations.customer'), value: customerName },
+                      { id: 'phone', label: t('common.phone'), value: customerPhone || 'N/A' },
+                      { id: 'email', label: t('common.email'), value: customerEmail || 'N/A' },
+                      { id: 'event', label: t('quotations.eventService'), value: eventType },
+                      { id: 'issue', label: t('quotations.colIssueDate'), value: formatDate(issueDate, 'dd/MM/yyyy') },
+                      { id: 'exp', label: t('quotations.validUntil'), value: validUntil ? formatDate(validUntil, 'dd/MM/yyyy') : t('quotations.noExpirySet') },
+                      { id: 'comp', label: t('leads.companyLabel'), value: companyName || 'N/A' },
                     ]}
                   />
                 </EntityInfoGrid>
 
                 {data.notes && (
-                  <EntityInfoGrid title="Special Notes & Customer Instructions">
+                  <EntityInfoGrid title={t('quotations.specialNotesTitle')}>
                     <div className="p-4 rounded-xl bg-muted/40 border text-xs sm:text-sm text-foreground leading-relaxed whitespace-pre-line flex items-start gap-3">
                       <FileText className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                       <div className="space-y-1">
                         <p className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">
-                          Customer Instructions & Special Requests
+                          {t('quotations.customerInstructions')}
                         </p>
                         <p className="text-slate-800 dark:text-slate-200">
                           {data.notes}
@@ -631,16 +646,16 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                   </EntityInfoGrid>
                 )}
 
-                <EntitySection title="Commercial Line Items">
+                <EntitySection title={t('quotations.commercialLineItems')}>
                   <div className="border rounded-xl p-4 sm:p-6 bg-card space-y-6 shadow-sm">
                     {isLumpSum && (
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b">
                         <div className="flex items-center gap-2">
                           <Badge variant="secondary" className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-                            Lump-Sum Package Mode
+                            {t('quotations.lumpSumMode')}
                           </Badge>
                           <span className="text-xs text-muted-foreground">
-                            Individual item rates are included within the consolidated package total.
+                            {t('quotations.lumpSumModeDesc')}
                           </span>
                         </div>
                       </div>
@@ -650,7 +665,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                       <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-800 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
                         <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                         <div>
-                          <p className="font-semibold">Legacy Financial Discrepancy Detected (Read-Only)</p>
+                          <p className="font-semibold">{t('quotations.anomalyTitle')}</p>
                           <p className="mt-0.5 opacity-90">{financialAnomaly.reason}</p>
                         </div>
                       </div>
@@ -658,18 +673,18 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
 
                     {items.length === 0 ? (
                       <div className="py-6 text-center text-sm text-muted-foreground italic">
-                        No individual line items detailed. Package-level billing applied.
+                        {t('quotations.noLineItems')}
                       </div>
                     ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm text-left">
                           <thead className="text-xs uppercase bg-muted/60 text-muted-foreground border-b">
                             <tr>
-                              <th className="py-2.5 px-3">Item / Service Component</th>
-                              <th className="py-2.5 px-3 text-center">Qty</th>
-                              <th className="py-2.5 px-3 text-right">Unit Price</th>
-                              <th className="py-2.5 px-3 text-right">Tax</th>
-                              <th className="py-2.5 px-3 text-right">Total</th>
+                              <th className="py-2.5 px-3">{t('quotations.colItemService')}</th>
+                              <th className="py-2.5 px-3 text-center">{t('quotations.colQty')}</th>
+                              <th className="py-2.5 px-3 text-right">{t('quotations.colUnitPrice')}</th>
+                              <th className="py-2.5 px-3 text-right">{t('quotations.colTax')}</th>
+                              <th className="py-2.5 px-3 text-right">{t('quotations.colTotal')}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border">
@@ -691,17 +706,17 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                                   <td className="py-3 px-3 text-center font-mono">{qty}</td>
                                   <td className="py-3 px-3 text-right font-mono">
                                     {isLumpSum ? (
-                                      <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">Included</Badge>
+                                      <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">{t('quotations.included')}</Badge>
                                     ) : formatMoney(unitPrice, 'INR')}
                                   </td>
                                   <td className="py-3 px-3 text-right font-mono text-muted-foreground">
                                     {isLumpSum ? (
-                                      <span className="text-xs">Included</span>
+                                      <span className="text-xs">{t('quotations.included')}</span>
                                     ) : (tax > 0 ? `+${formatMoney(tax, 'INR')}` : '₹0.00')}
                                   </td>
                                   <td className="py-3 px-3 text-right font-mono font-bold text-foreground">
                                     {isLumpSum ? (
-                                      <Badge variant="secondary" className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300">Included</Badge>
+                                      <Badge variant="secondary" className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300">{t('quotations.included')}</Badge>
                                     ) : formatMoney(total, 'INR')}
                                   </td>
                                 </tr>
@@ -719,6 +734,12 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
                       grandTotal={grandTotal}
                       pricingMode={pricingMode}
                       currency="INR"
+                      subtotalLabel={isLumpSum ? t('quotations.packageAmountLumpSum') : t('quotations.subtotalLabel')}
+                      discountLabel={t('quotations.colDiscount')}
+                      taxableValueLabel={t('quotations.taxableValue')}
+                      taxLabel={t('quotations.colTax')}
+                      roundOffLabel={t('quotations.roundOffLabel')}
+                      totalLabel={isLumpSum ? t('quotations.packageTotal') : t('quotations.colTotal')}
                     />
                   </div>
                 </EntitySection>
@@ -727,7 +748,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
           },
           {
             id: 'revisions',
-            label: 'Revision History',
+            label: t('quotations.tabRevisions'),
             icon: <History className="h-4 w-4" />,
             content: (
               <div className="space-y-6 mt-6">
@@ -741,12 +762,12 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
           },
           {
             id: 'terms',
-            label: 'Terms & Policies',
+            label: t('quotations.tabTerms'),
             content: (
               <div className="space-y-6 mt-6">
-                <EntityInfoGrid title="Standard Quotation Terms">
+                <EntityInfoGrid title={t('quotations.standardTermsTitle')}>
                   <div className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line p-4 rounded-lg bg-muted/40 border">
-                    {data.terms || data.termsAndConditions || data.acceptanceTerms || 'Standard studio terms apply.'}
+                    {data.terms || data.termsAndConditions || data.acceptanceTerms || t('quotations.standardTermsFallback')}
                   </div>
                 </EntityInfoGrid>
               </div>
@@ -754,7 +775,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
           },
           {
             id: 'files',
-            label: 'PDF & Documents',
+            label: t('quotations.tabFiles'),
             icon: <Paperclip className="h-4 w-4" />,
             content: (
               <div className="space-y-6 mt-6">
@@ -769,7 +790,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
           },
           {
             id: 'activity',
-            label: 'Activity',
+            label: t('quotations.tabActivity'),
             icon: <Activity className="h-4 w-4" />,
             content: (
               <div className="space-y-6 mt-6">
@@ -779,7 +800,7 @@ export function QuotationDetailView({ data }: QuotationDetailViewProps) {
           },
           {
             id: 'audit',
-            label: 'Audit Log',
+            label: t('quotations.tabAudit'),
             icon: <Shield className="h-4 w-4" />,
             content: (
               <div className="space-y-6 mt-6">

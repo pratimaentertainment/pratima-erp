@@ -5,10 +5,11 @@ import type { SystemState } from './types';
 
 interface StateBadgeProps {
   state: SystemState;
+  label?: string;
   className?: string;
 }
 
-export function StateBadge({ state, className }: StateBadgeProps) {
+export function StateBadge({ state, label, className }: StateBadgeProps) {
   const getVariant = (s: SystemState) => {
     const sLower = s.toLowerCase();
     if (['approved', 'active', 'completed', 'success', 'closed'].includes(sLower)) return 'success';
@@ -20,7 +21,7 @@ export function StateBadge({ state, className }: StateBadgeProps) {
 
   return (
     <Badge variant={getVariant(state)} className={cn("capitalize font-medium", className)}>
-      {state}
+      {label || state}
     </Badge>
   );
 }

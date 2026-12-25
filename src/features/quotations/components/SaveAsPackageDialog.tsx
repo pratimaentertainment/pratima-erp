@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dialog';
 import { saveQuotationAsPackageAction } from '@/actions/package.actions';
 import { formatMoney } from '@/lib/currency';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface SaveAsPackageDialogProps {
   /**
@@ -46,6 +47,7 @@ export function SaveAsPackageDialog({
   className,
   disabled = false,
 }: SaveAsPackageDialogProps) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [packageName, setPackageName] = React.useState('');
@@ -73,7 +75,7 @@ export function SaveAsPackageDialog({
         (it) => it && typeof it.itemName === 'string' && it.itemName.trim().length > 0
       );
       if (valid.length === 0) {
-        toast.warning('Please add at least one line item with a service name before saving as a package template.');
+        toast.warning(t('quotations.toastNeedLineItem'));
         return;
       }
       setPackageName('');
@@ -85,12 +87,12 @@ export function SaveAsPackageDialog({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!packageName.trim()) {
-      toast.error('Please provide a package name.');
+      toast.error(t('quotations.toastNeedPackageName'));
       return;
     }
 
     if (currentItems.length === 0) {
-      toast.error('No valid line items to save as a package.');
+      toast.error(t('quotations.toastNoValidItems'));
       return;
     }
 
@@ -111,14 +113,14 @@ export function SaveAsPackageDialog({
       });
 
       if (res.success) {
-        toast.success(`Package "${packageName}" successfully saved to catalog!`);
+        toast.success(t('quotations.toastPackageSaved', { name: packageName }));
         setIsOpen(false);
         onSuccess?.(res.package);
       } else {
-        toast.error(res.error || 'Failed to save quotation as package.');
+        toast.error(res.error || t('quotations.toastPackageSaveFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'An unexpected error occurred while saving the package.');
+      toast.error(err.message || t('quotations.toastPackageSaveFailed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -136,7 +138,7 @@ export function SaveAsPackageDialog({
             className={`flex items-center gap-1.5 text-xs text-foreground font-medium hover:text-primary hover:border-primary/50 transition-all ${className || ''}`}
           >
             <BookmarkPlus className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>Save as New Package</span>
+            <span>{t('quotations.saveAsPackage')}</span>
           </Button>
         }
       />
@@ -146,22 +148,21 @@ export function SaveAsPackageDialog({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-lg">
               <PackageCheck className="w-5 h-5 text-emerald-600" />
-              Save as New Package Template
+              {t('quotations.saveAsPackageTitle')}
             </DialogTitle>
             <DialogDescription>
-              Convert these current quotation line items into a reusable package template for your
-              studio catalog.
+              {t('quotations.saveAsPackageDesc')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-1">
             <div className="space-y-1.5">
               <Label htmlFor="pkg-name" className="text-xs font-semibold">
-                Package Name <span className="text-destructive">*</span>
+                {t('quotations.packageNameLabel')} <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="pkg-name"
-                placeholder="e.g. Royal Candid Photography Combo"
+                placeholder={t('quotations.packageNamePlaceholder')}
                 value={packageName}
                 onChange={(e) => setPackageName(e.target.value)}
                 className="text-sm h-9"
@@ -172,11 +173,11 @@ export function SaveAsPackageDialog({
 
             <div className="space-y-1.5">
               <Label htmlFor="pkg-desc" className="text-xs font-semibold">
-                Description / Notes <span className="text-muted-foreground font-normal">(Optional)</span>
+                {t('quotations.packageDescLabel')} <span className="text-muted-foreground font-normal">{t('quotations.optionalTag')}</span>
               </Label>
               <Textarea
                 id="pkg-desc"
-                placeholder="Included cameras, delivery timeline, or special terms..."
+                placeholder={t('quotations.packageDescPlaceholder')}
                 value={packageDescription}
                 onChange={(e) => setPackageDescription(e.target.value)}
                 rows={2}
@@ -189,10 +190,10 @@ export function SaveAsPackageDialog({
               <div className="flex items-center justify-between text-xs font-semibold border-b pb-1.5">
                 <span className="flex items-center gap-1 text-muted-foreground">
                   <Layers className="w-3.5 h-3.5" />
-                  Line Items to Bundle ({currentItems.length})
+                  {t('quotations.lineItemsBundle', { count: currentItems.length })}
                 </span>
                 <span className="text-foreground">
-                  Total: {formatMoney(totalBasePrice)}
+                  {t('quotations.totalColon', { amount: formatMoney(totalBasePrice) })}
                 </span>
               </div>
 
@@ -219,7 +220,7 @@ export function SaveAsPackageDialog({
               onClick={() => setIsOpen(false)}
               disabled={isSubmitting}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -230,12 +231,12 @@ export function SaveAsPackageDialog({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Saving Package...
+                  {t('quotations.savingPackage')}
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  Save Package Template
+                  {t('quotations.savePackageTemplate')}
                 </>
               )}
             </Button>

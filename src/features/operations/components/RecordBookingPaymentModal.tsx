@@ -38,6 +38,7 @@ import {
   recordBookingPaymentAction,
   getBookingPaymentContextAction,
 } from '@/actions/booking-payment.actions';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface RecordBookingPaymentModalProps {
   bookingId: string;
@@ -66,6 +67,7 @@ export function RecordBookingPaymentModal({
   onClose,
   onSuccess,
 }: RecordBookingPaymentModalProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [isLoadingContext, setIsLoadingContext] = React.useState(false);
@@ -91,27 +93,36 @@ export function RecordBookingPaymentModal({
 
   // Fetch updated financial context on open
   React.useEffect(() => {
-    if (isOpen && bookingId) {
-      setIsLoadingContext(true);
-      getBookingPaymentContextAction(bookingId)
-        .then((res) => {
-          if (res.success && res.data) {
-            const d = res.data;
-            setBookingNumber(d.bookingNumber);
-            setClientName(d.clientName);
-            setHasInvoice(d.hasInvoice);
-            setInvoiceNumber(d.invoiceNumber);
-            setTotalAmount(d.totalAmount);
-            setPaidAmount(d.paidAmount);
-            setBalanceDue(d.balanceDue);
-            if (!d.hasInvoice && d.totalAmount > 0) {
-              setTotalAgreedIfNoInvoice(d.totalAmount.toString());
-            }
+    if (!isOpen || !bookingId) return;
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => {
+        if (!cancelled) setIsLoadingContext(true);
+        return getBookingPaymentContextAction(bookingId);
+      })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.success && res.data) {
+          const d = res.data;
+          setBookingNumber(d.bookingNumber);
+          setClientName(d.clientName);
+          setHasInvoice(d.hasInvoice);
+          setInvoiceNumber(d.invoiceNumber);
+          setTotalAmount(d.totalAmount);
+          setPaidAmount(d.paidAmount);
+          setBalanceDue(d.balanceDue);
+          if (!d.hasInvoice && d.totalAmount > 0) {
+            setTotalAgreedIfNoInvoice(d.totalAmount.toString());
           }
-        })
-        .catch((err) => console.error('[PAYMENT_CONTEXT_ERROR]', err))
-        .finally(() => setIsLoadingContext(false));
-    }
+        }
+      })
+      .catch((err) => console.error('[PAYMENT_CONTEXT_ERROR]', err))
+      .finally(() => {
+        if (!cancelled) setIsLoadingContext(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, bookingId]);
 
   const handleQuickAmount = (val: number) => {
@@ -122,18 +133,18 @@ export function RecordBookingPaymentModal({
     e.preventDefault();
     const numAmount = parseFloat(amount);
     if (isNaN(numAmount) || numAmount <= 0) {
-      toast.error('Please enter a valid payment amount greater than zero.');
+      toast.error(t('bookings.toastInvalidAmount'));
       return;
     }
 
     if (!hasInvoice) {
       const numAgreed = parseFloat(totalAgreedIfNoInvoice);
       if (isNaN(numAgreed) || numAgreed <= 0) {
-        toast.error('Please enter the total agreed contract amount for this booking.');
+        toast.error(t('bookings.toastNeedContractAmount'));
         return;
       }
       if (numAmount > numAgreed) {
-        toast.error('Payment amount cannot exceed the total agreed contract amount.');
+        toast.error(t('bookings.toastExceedsContract'));
         return;
       }
     }
@@ -151,7 +162,7 @@ export function RecordBookingPaymentModal({
       });
 
       if (res.success) {
-        toast.success(res.message || 'Payment recorded successfully!');
+        toast.success(res.message || t('bookings.toastPaymentRecorded'));
         setAmount('');
         setTransactionRef('');
         setNotes('');
@@ -161,10 +172,10 @@ export function RecordBookingPaymentModal({
         }
         router.refresh();
       } else {
-        toast.error(res.error || 'Failed to record payment');
+        toast.error(res.error || t('bookings.toastPaymentFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'Unexpected error recording payment');
+      toast.error(err.message || t('bookings.toastPaymentFailed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -180,10 +191,13 @@ export function RecordBookingPaymentModal({
             </div>
             <div>
               <DialogTitle className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Record Client Payment
+                {t('bookings.recordPaymentTitle')}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Log advance or milestone payment for {bookingNumber || 'Booking'} ({clientName})
+                {t('bookings.recordPaymentDesc', {
+                  number: bookingNumber || 'Booking',
+                  name: clientName,
+                })}
               </DialogDescription>
             </div>
           </div>
@@ -192,26 +206,26 @@ export function RecordBookingPaymentModal({
         {isLoadingContext ? (
           <div className="py-8 text-center space-y-2">
             <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
-            <p className="text-xs text-muted-foreground">Fetching booking financials...</p>
+            <p className="text-xs text-muted-foreground">{t('bookings.fetchingFinancials')}</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 pt-1">
             {/* Financial Summary Card */}
             <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground font-medium">Billed / Contract Budget:</span>
+                <span className="text-muted-foreground font-medium">{t('bookings.billedBudget')}</span>
                 <span className="font-bold text-foreground">
                   ₹{totalAmount.toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground font-medium">Previously Paid:</span>
+                <span className="text-muted-foreground font-medium">{t('bookings.previouslyPaid')}</span>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400">
                   ₹{paidAmount.toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="border-t border-slate-200 dark:border-slate-800 pt-2 flex items-center justify-between text-xs font-bold">
-                <span className="text-slate-700 dark:text-slate-300">Remaining Balance:</span>
+                <span className="text-slate-700 dark:text-slate-300">{t('bookings.remainingBalance')}</span>
                 <span className="text-base text-indigo-600 dark:text-indigo-400">
                   ₹{Math.max(0, balanceDue).toLocaleString('en-IN')}
                 </span>
@@ -220,14 +234,15 @@ export function RecordBookingPaymentModal({
               {hasInvoice ? (
                 <div className="pt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <FileText className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Linked Invoice: <strong className="font-mono">{invoiceNumber || 'INV-Active'}</strong></span>
+                  <span>
+                    {t('bookings.linkedInvoice')}{' '}
+                    <strong className="font-mono">{invoiceNumber || 'INV-Active'}</strong>
+                  </span>
                 </div>
               ) : (
                 <div className="p-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 rounded-lg text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <span>
-                    No invoice is linked to this booking yet. Recording this payment will <strong>automatically generate</strong> an official primary invoice in the background.
-                  </span>
+                  <span>{t('bookings.autoInvoiceNotice')}</span>
                 </div>
               )}
             </div>
@@ -236,7 +251,7 @@ export function RecordBookingPaymentModal({
             {!hasInvoice && (
               <div className="space-y-1.5">
                 <Label htmlFor="totalAgreed" className="text-xs font-semibold">
-                  Total Agreed Contract Amount (₹) <span className="text-destructive">*</span>
+                  {t('bookings.totalAgreedContract')} <span className="text-destructive">*</span>
                 </Label>
                 <div className="relative">
                   <IndianRupee className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
@@ -253,7 +268,7 @@ export function RecordBookingPaymentModal({
                   />
                 </div>
                 <p className="text-[10px] text-muted-foreground">
-                  The primary invoice will be generated for this grand total amount.
+                  {t('bookings.agreedContractHint')}
                 </p>
               </div>
             )}
@@ -262,7 +277,7 @@ export function RecordBookingPaymentModal({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Label htmlFor="payAmount" className="text-xs font-semibold">
-                  Payment Amount Received (₹) <span className="text-destructive">*</span>
+                  {t('bookings.paymentAmountReceived')} <span className="text-destructive">*</span>
                 </Label>
                 {balanceDue > 0 && (
                   <button
@@ -270,7 +285,9 @@ export function RecordBookingPaymentModal({
                     onClick={() => handleQuickAmount(balanceDue)}
                     className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
                   >
-                    Pay Full Balance (₹{balanceDue.toLocaleString('en-IN')})
+                    {t('bookings.payFullBalance', {
+                      amount: `₹${balanceDue.toLocaleString('en-IN')}`,
+                    })}
                   </button>
                 )}
               </div>
@@ -310,29 +327,29 @@ export function RecordBookingPaymentModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="payMethod" className="text-xs font-semibold">
-                  Payment Mode <span className="text-destructive">*</span>
+                  {t('bookings.paymentMode')} <span className="text-destructive">*</span>
                 </Label>
                 <Select
                   value={paymentMethod}
                   onValueChange={(val: any) => setPaymentMethod(val as PaymentMethod)}
                 >
                   <SelectTrigger id="payMethod" className="h-9 text-xs font-medium">
-                    <SelectValue placeholder="Select mode" />
+                    <SelectValue placeholder={t('bookings.paymentMode')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={PaymentMethod.UPI} className="text-xs">UPI (GPay / PhonePe / Paytm)</SelectItem>
-                    <SelectItem value={PaymentMethod.BANK_TRANSFER} className="text-xs">Bank Transfer (NEFT / IMPS / RTGS)</SelectItem>
-                    <SelectItem value={PaymentMethod.CASH} className="text-xs">Cash at Studio</SelectItem>
-                    <SelectItem value={PaymentMethod.CARD} className="text-xs">Debit / Credit Card</SelectItem>
-                    <SelectItem value={PaymentMethod.CHEQUE} className="text-xs">Cheque</SelectItem>
-                    <SelectItem value={PaymentMethod.OTHER} className="text-xs">Other / Portal</SelectItem>
+                    <SelectItem value={PaymentMethod.UPI} className="text-xs">{t('bookings.paymentMethods.upiApps')}</SelectItem>
+                    <SelectItem value={PaymentMethod.BANK_TRANSFER} className="text-xs">{t('bookings.paymentMethods.bankTransferImps')}</SelectItem>
+                    <SelectItem value={PaymentMethod.CASH} className="text-xs">{t('bookings.paymentMethods.cashStudio')}</SelectItem>
+                    <SelectItem value={PaymentMethod.CARD} className="text-xs">{t('bookings.paymentMethods.card')}</SelectItem>
+                    <SelectItem value={PaymentMethod.CHEQUE} className="text-xs">{t('bookings.paymentMethods.cheque')}</SelectItem>
+                    <SelectItem value={PaymentMethod.OTHER} className="text-xs">{t('bookings.paymentMethods.otherPortal')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="payDate" className="text-xs font-semibold">
-                  Payment Date <span className="text-destructive">*</span>
+                  {t('bookings.paymentDate')} <span className="text-destructive">*</span>
                 </Label>
                 <div className="relative">
                   <Input
@@ -350,12 +367,12 @@ export function RecordBookingPaymentModal({
             {/* Transaction Reference */}
             <div className="space-y-1.5">
               <Label htmlFor="txnRef" className="text-xs font-semibold">
-                Transaction Ref / UTR / Cheque # (Optional)
+                {t('bookings.txnRefLabel')}
               </Label>
               <Input
                 id="txnRef"
                 type="text"
-                placeholder="e.g. UPI/1234567890 or IMPS-987654"
+                placeholder={t('bookings.txnRefPlaceholder')}
                 value={transactionRef}
                 onChange={(e) => setTransactionRef(e.target.value)}
                 className="text-xs h-9 font-mono"
@@ -365,12 +382,12 @@ export function RecordBookingPaymentModal({
             {/* Notes / Remarks */}
             <div className="space-y-1.5">
               <Label htmlFor="payNotes" className="text-xs font-semibold">
-                Payment Memo / Notes (Optional)
+                {t('bookings.paymentMemoLabel')}
               </Label>
               <Textarea
                 id="payNotes"
                 rows={2}
-                placeholder="e.g. First advance received at studio meeting"
+                placeholder={t('bookings.paymentMemoPlaceholder')}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 className="text-xs resize-none"
@@ -386,7 +403,7 @@ export function RecordBookingPaymentModal({
                 disabled={isSubmitting}
                 className="text-xs h-9"
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -397,12 +414,12 @@ export function RecordBookingPaymentModal({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Recording...</span>
+                    <span>{t('bookings.recording')}</span>
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Record Payment</span>
+                    <span>{t('bookings.recordPayment')}</span>
                   </>
                 )}
               </Button>

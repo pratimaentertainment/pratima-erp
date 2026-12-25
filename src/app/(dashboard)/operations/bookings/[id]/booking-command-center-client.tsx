@@ -117,6 +117,7 @@ import {
 } from '@/components/ui/dialog';
 import { BookingVoucherDocument, type BookingVoucherData } from '@/features/bookings/components/BookingVoucherDocument';
 import { JourneyTracker } from '@/components/portal/journey-tracker';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface AvailableCrewMember {
   id: string;
@@ -210,17 +211,18 @@ const CREW_ROLES = [
 ];
 
 const WORKFLOW_TASK_STATUSES = [
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'TODO', label: 'To Do' },
-  { value: 'IN_PROGRESS', label: 'In Progress' },
-  { value: 'REVIEW', label: 'Internal Review' },
-  { value: 'CLIENT_REVIEW', label: 'Client Review' },
-  { value: 'CHANGES_REQUESTED', label: 'Changes Requested' },
-  { value: 'APPROVED', label: 'Approved' },
-  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'PENDING', key: 'bookings.workTaskStatuses.pending' },
+  { value: 'TODO', key: 'bookings.workTaskStatuses.todo' },
+  { value: 'IN_PROGRESS', key: 'bookings.workTaskStatuses.inProgress' },
+  { value: 'REVIEW', key: 'bookings.workTaskStatuses.review' },
+  { value: 'CLIENT_REVIEW', key: 'bookings.workTaskStatuses.clientReview' },
+  { value: 'CHANGES_REQUESTED', key: 'bookings.workTaskStatuses.changesRequested' },
+  { value: 'APPROVED', key: 'bookings.workTaskStatuses.approved' },
+  { value: 'COMPLETED', key: 'bookings.workTaskStatuses.completed' },
 ];
 
 export function BookingCommandCenterClient({ initialData }: BookingCommandCenterClientProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const {
     booking,
@@ -404,13 +406,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       const res = await resetBookingCustomerPortalPinAction(booking.id);
       if (res.success && res.data) {
         setGeneratedPortalCreds(res.data);
-        toast.success('Fresh 6-digit Client Portal PIN generated & saved securely!');
+        toast.success(t('bookings.toastPinResetSuccess'));
         router.refresh();
       } else {
-        toast.error(res.error || 'Failed to reset portal PIN.');
+        toast.error(res.error || t('bookings.toastPinResetFailed'));
       }
     } catch (err: any) {
-      toast.error(err?.message || 'Error resetting portal PIN.');
+      toast.error(err?.message || t('bookings.toastPinResetFailed'));
     } finally {
       setIsResettingPin(false);
     }
@@ -441,15 +443,15 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       if (res.success) {
         toast.success(
           payload.generateMagicLink
-            ? 'Editor Magic Link ready!'
-            : 'Editing task updated!'
+            ? t('bookings.toastEditorLinkReady')
+            : t('bookings.toastTaskUpdated')
         );
         router.refresh();
       } else {
-        toast.error(res.error || 'Failed to update editing task.');
+        toast.error(res.error || t('bookings.toastTaskUpdateFailed'));
       }
     } catch (err: any) {
-      toast.error(err?.message || 'Error updating editing task.');
+      toast.error(err?.message || t('bookings.toastTaskUpdateFailed'));
     } finally {
       setUpdatingTaskId(null);
     }
@@ -460,13 +462,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     try {
       const res = await initializeBookingWorkflowTasksAction(booking.id);
       if (res.success) {
-        toast.success(res.message || 'Default editing tasks initialized!');
+        toast.success(res.message || t('bookings.toastTasksInitialized'));
         router.refresh();
       } else {
-        toast.error(res.error || 'Failed to initialize tasks.');
+        toast.error(res.error || t('bookings.toastTasksInitFailed'));
       }
     } catch (err: any) {
-      toast.error(err?.message || 'Error initializing tasks.');
+      toast.error(err?.message || t('bookings.toastTasksInitFailed'));
     } finally {
       setIsInitializingTasks(false);
     }
@@ -478,7 +480,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       setIsUpdatingMilestone(true);
       const res = await markSubEventShootCompletedAction(subEventId);
       if (res.success) {
-        toast.success('Shoot marked completed for function!');
+        toast.success(t('bookings.toastShootCompleted'));
         router.refresh();
       } else {
         toast.error(res.error || 'Failed to update shoot status.');
@@ -504,7 +506,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
         medium,
       });
       if (res.success) {
-        toast.success('Milestone updated & synced with Client Portal!');
+        toast.success(t('bookings.toastMilestoneSynced'));
         router.refresh();
       } else {
         toast.error(res.error || 'Failed to update milestone.');
@@ -524,8 +526,8 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     if (!effectiveUserId && !effectiveFreelancerId) {
       toast.error(
         crewMemberType === 'FREELANCE'
-          ? 'Please select a project freelancer.'
-          : 'Please select an in-house staff member.'
+          ? t('bookings.toastSelectMemberOrFreelancer')
+          : t('bookings.toastSelectInHouse')
       );
       return;
     }
@@ -544,7 +546,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       });
 
       if (res.success) {
-        toast.success('Crew member assigned successfully.');
+        toast.success(t('bookings.toastCrewAssigned'));
         setSelectedCrewId('');
         setSelectedFreelancerId('');
         setPayoutAmount('');
@@ -605,7 +607,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   const handleCreateProjectFreelancer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFreeName.trim() || !newFreePhone.trim() || !newFreeSpecialty.trim()) {
-      toast.error('Freelancer name, mobile number, and specialty are required.');
+      toast.error(t('bookings.toastNeedFreelancerDetails'));
       return;
     }
 
@@ -643,8 +645,8 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       const saved: AvailableFreelancerItem = res.data;
       toast.success(
         editingFreelancerId
-          ? `Project Freelancer "${saved.name}" updated!`
-          : `Project Freelancer "${saved.name}" added!`
+          ? t('bookings.toastFreelancerUpdated', { name: saved.name })
+          : t('bookings.toastFreelancerAdded', { name: saved.name })
       );
       setAddedFreelancers((prev) => [saved, ...prev.filter((f) => f.id !== saved.id)]);
       setCrewMemberType('FREELANCE');
@@ -668,7 +670,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     try {
       const res = await unassignCrewFromSubEventAction(assignmentId);
       if (res.success) {
-        toast.success(res.message || 'Crew member unassigned.');
+        toast.success(res.message || t('bookings.toastCrewUnassigned'));
         router.refresh();
       } else {
         toast.error(res.error || 'Failed to remove assignment.');
@@ -682,7 +684,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
   const handleVerifyRawBackup = async () => {
     if (!primaryStoragePath.trim()) {
-      toast.error('Please enter the Primary SSD / NAS or Cloud Drive path.');
+      toast.error(t('bookings.toastNeedPrimaryPath'));
       return;
     }
 
@@ -697,7 +699,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       });
 
       if (res.success) {
-        toast.success(res.message || 'Raw backup verified and crew payouts unlocked!');
+        toast.success(res.message || t('bookings.toastRawVerified'));
         router.refresh();
       } else {
         toast.error(res.error || 'Failed to verify raw backup.');
@@ -711,7 +713,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
   const handleCreateSelectionBoard = async () => {
     if (!booking.customerId) {
-      toast.error('Booking must be linked to a customer to create a proofing board.');
+      toast.error(t('bookings.toastNeedCustomerBoard'));
       return;
     }
     setIsCreatingBoard(true);
@@ -726,7 +728,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
       });
 
       if (res.success) {
-        toast.success('Client Photo Selection board created!');
+        toast.success(t('bookings.toastBoardCreated'));
         router.refresh();
       } else {
         toast.error(res.error || 'Failed to create photo selection board.');
@@ -741,7 +743,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   // Gear Allocation Handlers
   const handleAssignGear = async (subEventId: string) => {
     if (!selectedGearId) {
-      toast.error('Please select an equipment item.');
+      toast.error(t('bookings.toastSelectEquipment'));
       return;
     }
 
@@ -788,7 +790,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   // Vehicle Allocation Handlers
   const handleAssignVehicle = async (subEventId: string) => {
     if (!selectedVehicleId) {
-      toast.error('Please select a vehicle to dispatch.');
+      toast.error(t('bookings.toastSelectVehicle'));
       return;
     }
 
@@ -840,7 +842,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   const handleCreateSubEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSubEventName.trim()) {
-      toast.error('Function name is required (e.g., Haldi, Sangeet, Wedding).');
+      toast.error(t('bookings.toastFunctionNameRequired'));
       return;
     }
 
@@ -860,7 +862,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
         return;
       }
 
-      toast.success(`Created function "${newSubEventName}".`);
+      toast.success(t('bookings.toastFunctionCreated', { name: newSubEventName }));
       setNewSubEventName('');
       setShowAddSubEvent(false);
       router.refresh();
@@ -909,7 +911,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
           navigator.clipboard.writeText(callSheetMessage);
         }
         toast.success(
-          `Call Sheet saved to booking & copied! (${res.data.dispatchesCount || 0} crew pass(es) logged)`
+          t('bookings.toastCallSheetSaved', { count: res.data.dispatchesCount || 0 })
         );
         window.open(`https://wa.me/?text=${encodeURIComponent(callSheetMessage)}`, '_blank');
         router.refresh();
@@ -940,11 +942,11 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   const handleSaveVenueSchedule = async (e: React.FormEvent, subEventId: string) => {
     e.preventDefault();
     if (!editCallTime.trim() || !editPackUpTime.trim()) {
-      toast.error('Call Time and Pack-up Time are required.');
+      toast.error(t('bookings.toastCallTimeRequired'));
       return;
     }
     if (editGoogleMapsUrl.trim() && !sanitizeHttpsUrl(editGoogleMapsUrl)) {
-      toast.error('Google Maps Link must start with https://');
+      toast.error(t('bookings.toastMapsHttpsRequired'));
       return;
     }
 
@@ -966,7 +968,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
         return;
       }
 
-      toast.success(res.message || 'Function venue & schedule updated.');
+      toast.success(res.message || t('bookings.toastVenueUpdated'));
       setIsEditingVenueSchedule(false);
       router.refresh();
     } catch (err: any) {
@@ -987,7 +989,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     if (prevSubEvent.venueAddress || (alsoCopyReportingNote && prevSubEvent.crewReportingNote)) {
       setShowAddressNoteFields(true);
     }
-    toast.success(`Copied venue from "${prevSubEvent.name}"`);
+    toast.success(t('bookings.toastCopiedVenueFrom', { name: prevSubEvent.name }));
   };
 
   const getCallSheetStatusForSubEvent = (subEvent: any) => {
@@ -1066,10 +1068,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Bookings &amp; Projects</span>
+                <span>{t('bookings.backToBookings')}</span>
               </Link>
               <span>•</span>
-              <span className="font-semibold text-foreground/80">Project Workspace</span>
+              <span className="font-semibold text-foreground/80">{t('bookings.projectWorkspace')}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1124,7 +1126,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 px-3.5 rounded-lg shadow-2xs transition-colors gap-1.5"
             >
               <CreditCard className="w-3.5 h-3.5" />
-              <span>+ Record Payment</span>
+              <span>{t('bookings.recordPaymentPlus')}</span>
             </Button>
 
             <Button
@@ -1133,13 +1135,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               onClick={() => {
                 if (typeof navigator !== 'undefined' && navigator.clipboard) {
                   navigator.clipboard.writeText(voucherUrl);
-                  toast.success('Public voucher link copied to clipboard!');
+                  toast.success(t('bookings.toastVoucherLinkCopied'));
                 }
               }}
               className="text-xs h-9 gap-1.5"
             >
               <Copy className="w-3.5 h-3.5 text-muted-foreground" />
-              <span>Copy Link</span>
+              <span>{t('bookings.copyLink')}</span>
             </Button>
 
             <a
@@ -1149,7 +1151,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 px-3 rounded-lg shadow-2xs transition-colors"
             >
               <MessageCircle className="w-4 h-4 fill-white" />
-              <span>Share Voucher</span>
+              <span>{t('bookings.shareVoucher')}</span>
             </a>
 
             <Button
@@ -1159,7 +1161,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               className="text-xs h-9 gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Voucher</span>
+              <span>{t('bookings.printVoucher')}</span>
             </Button>
           </div>
         </div>
@@ -1171,7 +1173,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
           <Card className="shadow-2xs">
             <CardHeader className="pb-1.5 pt-4 px-4">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Total Budget
+                {t('bookings.totalBudget')}
               </span>
             </CardHeader>
             <CardContent className="px-4 pb-4">
@@ -1181,10 +1183,12 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               <p className="text-[11px] text-muted-foreground mt-0.5">
                 {isPaid ? (
                   <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> Fully Settled
+                    <CheckCircle2 className="w-3 h-3" /> {t('bookings.fullySettled')}
                   </span>
                 ) : (
-                  <span>Due: ₹{balanceDue.toLocaleString('en-IN')}</span>
+                  <span>
+                    {t('bookings.duePrefix', { amount: `₹${balanceDue.toLocaleString('en-IN')}` })}
+                  </span>
                 )}
               </p>
             </CardContent>
@@ -1193,45 +1197,45 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
           <Card className="shadow-2xs">
             <CardHeader className="pb-1.5 pt-4 px-4">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Functions / Days
+                {t('bookings.functionsDays')}
               </span>
             </CardHeader>
             <CardContent className="px-4 pb-4">
               <div className="text-xl font-bold font-heading text-foreground">
                 {subEvents.length}{' '}
-                <span className="text-xs font-normal text-muted-foreground">SubEvents</span>
+                <span className="text-xs font-normal text-muted-foreground">{t('bookings.subEventsUnit')}</span>
               </div>
-              <p className="text-[11px] text-muted-foreground mt-0.5">Wedding shoot timeline</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{t('bookings.shootTimeline')}</p>
             </CardContent>
           </Card>
 
           <Card className="shadow-2xs">
             <CardHeader className="pb-1.5 pt-4 px-4">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Crew Allocated
+                {t('bookings.crewAllocated')}
               </span>
             </CardHeader>
             <CardContent className="px-4 pb-4">
               <div className="text-xl font-bold font-heading text-primary">
                 {totalAssignedCrew}{' '}
-                <span className="text-xs font-normal text-muted-foreground">Staff Slots</span>
+                <span className="text-xs font-normal text-muted-foreground">{t('bookings.staffSlots')}</span>
               </div>
-              <p className="text-[11px] text-muted-foreground mt-0.5">Photographers &amp; cinematographers</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{t('bookings.crewSubtitle')}</p>
             </CardContent>
           </Card>
 
           <Card className="shadow-2xs">
             <CardHeader className="pb-1.5 pt-4 px-4">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Gear Reserved
+                {t('bookings.gearReserved')}
               </span>
             </CardHeader>
             <CardContent className="px-4 pb-4">
               <div className="text-xl font-bold font-heading text-emerald-600 dark:text-emerald-400">
                 {totalAllocatedGear}{' '}
-                <span className="text-xs font-normal text-muted-foreground">Items</span>
+                <span className="text-xs font-normal text-muted-foreground">{t('bookings.itemsUnit')}</span>
               </div>
-              <p className="text-[11px] text-muted-foreground mt-0.5">Cameras, lenses &amp; drones</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{t('bookings.gearSubtitle')}</p>
             </CardContent>
           </Card>
         </div>
@@ -1247,10 +1251,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   </div>
                   <div>
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
-                      Project Financial Reconciliation & Net Margin (Stage 5)
+                      {t('bookings.reconciliationTitle')}
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      Real-time profitability ledger deducting crew liabilities & direct project expenses from invoiced revenue.
+                      {t('bookings.reconciliationDesc')}
                     </CardDescription>
                   </div>
                 </div>
@@ -1266,7 +1270,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
                     }`}
                   >
-                    {financialSummary.marginPercent}% Net Margin
+                    {t('bookings.netMarginBadge', { pct: financialSummary.marginPercent })}
                   </Badge>
 
                   <Button
@@ -1275,59 +1279,61 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 gap-1.5 shadow-2xs"
                   >
                     <CreditCard className="w-3.5 h-3.5" />
-                    <span>Record Payment</span>
+                    <span>{t('bookings.recordPayment')}</span>
                   </Button>
                 </div>
               </div>
             </CardHeader>
             <CardContent className="pt-4 grid grid-cols-2 sm:grid-cols-5 gap-3">
               <div className="p-3 rounded-xl bg-background border space-y-1">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Billed Revenue</span>
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">{t('bookings.billedRevenue')}</span>
                 <span className="text-sm sm:text-base font-bold text-foreground">
                   ₹{financialSummary.billedRevenue.toLocaleString('en-IN')}
                 </span>
                 <span className="text-[10px] text-muted-foreground block">
-                  Collected: ₹{financialSummary.collectedRevenue.toLocaleString('en-IN')}
+                  {t('bookings.collectedPrefix', {
+                    amount: `₹${financialSummary.collectedRevenue.toLocaleString('en-IN')}`,
+                  })}
                 </span>
               </div>
 
               <div className="p-3 rounded-xl bg-background border space-y-1">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Pending Due</span>
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">{t('bookings.pendingDue')}</span>
                 <span className={`text-sm sm:text-base font-bold ${financialSummary.pendingDue > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
                   ₹{financialSummary.pendingDue.toLocaleString('en-IN')}
                 </span>
                 <span className="text-[10px] text-muted-foreground block">
-                  {financialSummary.pendingDue === 0 ? 'Fully Collected' : 'Payment Pending'}
+                  {financialSummary.pendingDue === 0 ? t('bookings.fullyCollected') : t('bookings.paymentPending')}
                 </span>
               </div>
 
               <div className="p-3 rounded-xl bg-background border space-y-1">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Crew Liabilities</span>
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">{t('bookings.crewLiabilities')}</span>
                 <span className="text-sm sm:text-base font-bold text-foreground">
                   ₹{financialSummary.crewLiability.toLocaleString('en-IN')}
                 </span>
                 <span className="text-[10px] text-muted-foreground block">
-                  Agreed shoot wages
+                  {t('bookings.agreedWages')}
                 </span>
               </div>
 
               <div className="p-3 rounded-xl bg-background border space-y-1">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Direct Expenses</span>
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">{t('bookings.directExpenses')}</span>
                 <span className="text-sm sm:text-base font-bold text-foreground">
                   ₹{financialSummary.directExpenses.toLocaleString('en-IN')}
                 </span>
                 <span className="text-[10px] text-muted-foreground block">
-                  {financialSummary.vouchers?.length || 0} Vouchers
+                  {t('bookings.vouchersCount', { count: financialSummary.vouchers?.length || 0 })}
                 </span>
               </div>
 
               <div className="col-span-2 sm:col-span-1 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 space-y-1">
-                <span className="text-[10px] uppercase font-bold text-emerald-800 dark:text-emerald-300 block">Net Shoot Profit</span>
+                <span className="text-[10px] uppercase font-bold text-emerald-800 dark:text-emerald-300 block">{t('bookings.netShootProfit')}</span>
                 <span className="text-sm sm:text-base font-bold text-emerald-700 dark:text-emerald-400">
                   ₹{financialSummary.netProfit.toLocaleString('en-IN')}
                 </span>
                 <span className="text-[10px] text-emerald-600/80 block">
-                  Pre-tax shoot margin
+                  {t('bookings.preTaxMargin')}
                 </span>
               </div>
             </CardContent>
@@ -1361,13 +1367,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
             booking.deliverableStatus === 'DELIVERED' || booking.status === 'COMPLETED';
 
           const steps = [
-            { id: 'overview', num: 1, label: 'Booked', done: booking.status !== 'CANCELLED' },
-            { id: 'crew', num: 2, label: 'Crew & Gear', done: isCrewStageDone },
-            { id: 'shoot-raw', num: 3, label: 'Raw Backup', done: isRawDone },
-            { id: 'selection', num: 4, label: 'Selection', done: isSelectionDone },
-            { id: 'post-prod', num: 5, label: 'Editing', done: isEditingDone },
-            { id: 'approval', num: 6, label: 'Approvals', done: isApprovalDone },
-            { id: 'handover', num: 7, label: 'Delivered', done: isDeliveredDone },
+            { id: 'overview', num: 1, label: t('bookings.stepBooked'), done: booking.status !== 'CANCELLED' },
+            { id: 'crew', num: 2, label: t('bookings.stepCrewGear'), done: isCrewStageDone },
+            { id: 'shoot-raw', num: 3, label: t('bookings.stepRawBackup'), done: isRawDone },
+            { id: 'selection', num: 4, label: t('bookings.stepSelection'), done: isSelectionDone },
+            { id: 'post-prod', num: 5, label: t('bookings.stepEditing'), done: isEditingDone },
+            { id: 'approval', num: 6, label: t('bookings.stepApprovals'), done: isApprovalDone },
+            { id: 'handover', num: 7, label: t('bookings.stepDelivered'), done: isDeliveredDone },
           ];
           const firstIncompleteIdx = steps.findIndex((st) => !st.done);
 
@@ -1378,7 +1384,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   const isCurrent = idx === firstIncompleteIdx;
                   return (
                     <button
-                      key={step.label}
+                      key={step.id}
                       type="button"
                       onClick={() => setActiveTab(step.id)}
                       className={`flex items-center gap-2 p-2 rounded-lg border text-left transition-colors ${
@@ -1404,12 +1410,12 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         <div className="text-[11px] font-bold truncate">{step.label}</div>
                         <div className="text-[9px] opacity-80 truncate">
                           {step.done
-                            ? 'Done'
+                            ? t('bookings.statusDone')
                             : step.id === 'selection' && hasSelectionPhotos
-                            ? 'Shared'
+                            ? t('bookings.statusShared')
                             : isCurrent
-                            ? 'Next Step'
-                            : 'Pending'}
+                            ? t('bookings.statusNextStep')
+                            : t('bookings.statusPending')}
                         </div>
                       </div>
                     </button>
@@ -1429,7 +1435,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-semibold flex items-center gap-1.5"
               >
                 <LayoutDashboard className="w-3.5 h-3.5 text-primary" />
-                <span>Overview &amp; Checklist</span>
+                <span>{t('bookings.tabOverview')}</span>
               </TabsTrigger>
 
               <TabsTrigger
@@ -1437,7 +1443,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>1. Crew & Freelancers</span>
+                <span>{t('bookings.tabCrew')}</span>
               </TabsTrigger>
 
               <TabsTrigger
@@ -1445,7 +1451,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
               >
                 <Camera className="w-3.5 h-3.5" />
-                <span>2. Camera & Gear</span>
+                <span>{t('bookings.tabGear')}</span>
               </TabsTrigger>
 
               <TabsTrigger
@@ -1453,7 +1459,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
               >
                 <HardDrive className="w-3.5 h-3.5" />
-                <span>3. Shoot & Raw Data</span>
+                <span>{t('bookings.tabShootRaw')}</span>
                 {booking.rawDataStatus === 'BACKED_UP' && (
                   <span className="text-[9px] bg-emerald-500/20 text-emerald-500 font-bold px-1 rounded">✓</span>
                 )}
@@ -1464,7 +1470,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
               >
                 <ImageIcon className="w-3.5 h-3.5" />
-                <span>4. Photo Selection</span>
+                <span>{t('bookings.tabSelection')}</span>
               </TabsTrigger>
 
               <TabsTrigger
@@ -1472,7 +1478,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
               >
                 <Wand2 className="w-3.5 h-3.5" />
-                <span>5. Post-Production</span>
+                <span>{t('bookings.tabPostProd')}</span>
               </TabsTrigger>
 
               <TabsTrigger
@@ -1480,7 +1486,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
               >
                 <CheckSquare className="w-3.5 h-3.5" />
-                <span>6. Client Approvals</span>
+                <span>{t('bookings.tabApprovals')}</span>
                 {(booking.albumClientApproved || booking.videoClientApproved) && (
                   <span className="text-[9px] bg-emerald-500/20 text-emerald-500 font-bold px-1 rounded">✓</span>
                 )}
@@ -1491,7 +1497,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5"
               >
                 <PackageCheck className="w-3.5 h-3.5" />
-                <span>7. Final Handover</span>
+                <span>{t('bookings.tabHandover')}</span>
                 {booking.deliverableStatus === 'DELIVERED' && (
                   <span className="text-[9px] bg-emerald-500/20 text-emerald-500 font-bold px-1 rounded">✓</span>
                 )}
@@ -1502,7 +1508,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="data-[state=active]:bg-background data-[state=active]:text-foreground text-xs py-2 px-3 rounded-lg font-medium flex items-center gap-1.5 ml-auto"
               >
                 <FileText className="w-3.5 h-3.5 text-muted-foreground" />
-                <span>Official Voucher</span>
+                <span>{t('bookings.tabOfficialVoucher')}</span>
               </TabsTrigger>
             </TabsList>
           </div>
@@ -1539,76 +1545,81 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   key: 'crew',
                   title:
                     subEvents.length === 0
-                      ? 'Add function dates & assign shoot crew'
+                      ? t('bookings.checklist.crewAddDates')
                       : missingCrew
-                      ? `Assign crew to ${missingCrewSubEvents.length} remaining function(s)`
-                      : `Crew assigned across all ${subEvents.length} function(s)`,
-                  subtitle: 'Photographers, cinematographers, and project freelancers',
+                      ? t('bookings.checklist.crewMissingCount', { count: missingCrewSubEvents.length })
+                      : t('bookings.checklist.crewAssignedAll', { count: subEvents.length }),
+                  subtitle: t('bookings.checklist.crewSub'),
                   done: !missingCrew,
-                  actionLabel: missingCrew ? 'Assign Crew' : 'Review',
+                  actionLabel: missingCrew ? t('bookings.checklist.assignCrewBtn') : t('bookings.checklist.reviewBtn'),
                   onAction: () => setActiveTab('crew'),
                 },
                 {
                   key: 'callsheet',
                   title: missingCallSheet
-                    ? 'Save & WhatsApp shoot Call Sheet to crew'
-                    : `${booking.callSheets.length} Call Sheet(s) saved & dispatched`,
-                  subtitle: 'Reporting time, venue pin, dress code & crew passes',
+                    ? t('bookings.checklist.callSheetMissing')
+                    : t('bookings.checklist.callSheetSavedCount', { count: booking.callSheets.length }),
+                  subtitle: t('bookings.checklist.callSheetSub'),
                   done: !missingCallSheet,
-                  actionLabel: missingCallSheet ? 'Send Call Sheet' : 'View',
+                  actionLabel: missingCallSheet ? t('bookings.checklist.sendCallSheetBtn') : t('bookings.checklist.viewBtn'),
                   onAction: () => setActiveTab('crew'),
                 },
                 {
                   key: 'raw',
                   title: rawNotBackedUp
-                    ? 'Verify raw media backup & unlock crew payouts'
-                    : 'Raw data verified & crew payouts unlocked',
-                  subtitle: 'Logs SSD/NAS dump & posts accrual vouchers to Finance',
+                    ? t('bookings.checklist.rawVerify')
+                    : t('bookings.checklist.rawVerified'),
+                  subtitle: t('bookings.checklist.rawSub'),
                   done: !rawNotBackedUp,
-                  actionLabel: rawNotBackedUp ? 'Verify Backup' : 'View',
+                  actionLabel: rawNotBackedUp ? t('bookings.checklist.verifyBackupBtn') : t('bookings.checklist.viewBtn'),
                   onAction: () => setActiveTab('shoot-raw'),
                 },
                 {
                   key: 'selection',
                   title: selectionNotReady
-                    ? 'Upload BYOS proofing photos & share selection board'
-                    : 'Photo selection board uploaded & shared with client',
-                  subtitle: 'Direct to studio Google Drive / S3 / R2 with PIN protection',
+                    ? t('bookings.checklist.selectionUpload')
+                    : t('bookings.checklist.selectionShared'),
+                  subtitle: t('bookings.checklist.selectionSub'),
                   done: !selectionNotReady,
-                  actionLabel: selectionNotReady ? 'Upload Photos' : 'Open',
+                  actionLabel: selectionNotReady ? t('bookings.checklist.uploadPhotosBtn') : t('bookings.checklist.openBtn'),
                   onAction: () => setActiveTab('selection'),
                 },
                 {
                   key: 'editing',
                   title:
                     workflowTasks.length === 0
-                      ? 'Initialize photo & video editing workflow tasks'
+                      ? t('bookings.checklist.editingInit')
                       : hasEditingAttention
-                      ? 'Assign editors / complete pending editing deliverables'
-                      : 'All photo & video editing tasks completed',
-                  subtitle: 'Track task status, editor assignments & Magic Links',
+                      ? t('bookings.checklist.editingPending')
+                      : t('bookings.checklist.editingDone'),
+                  subtitle: t('bookings.checklist.editingSub'),
                   done: !hasEditingAttention,
-                  actionLabel: hasEditingAttention ? 'Manage Editing' : 'View',
+                  actionLabel: hasEditingAttention ? t('bookings.checklist.manageEditingBtn') : t('bookings.checklist.viewBtn'),
                   onAction: () => setActiveTab('post-prod'),
                 },
                 {
                   key: 'payment',
                   title: hasBalanceDue
-                    ? `Collect remaining ₹${balanceDue.toLocaleString('en-IN')} balance`
-                    : 'Full booking payment settled',
-                  subtitle: `Paid ₹${advanceAmount.toLocaleString('en-IN')} of ₹${totalAmount.toLocaleString('en-IN')}`,
+                    ? t('bookings.checklist.paymentCollect', {
+                        amount: `₹${balanceDue.toLocaleString('en-IN')}`,
+                      })
+                    : t('bookings.checklist.paymentSettled'),
+                  subtitle: t('bookings.checklist.paymentSub', {
+                    paid: `₹${advanceAmount.toLocaleString('en-IN')}`,
+                    total: `₹${totalAmount.toLocaleString('en-IN')}`,
+                  }),
                   done: !hasBalanceDue,
-                  actionLabel: hasBalanceDue ? 'Record Payment' : 'View Ledger',
+                  actionLabel: hasBalanceDue ? t('bookings.recordPayment') : t('bookings.checklist.viewLedgerBtn'),
                   onAction: () => setIsPaymentModalOpen(true),
                 },
                 {
                   key: 'handover',
                   title: pendingHandover
-                    ? 'Complete final deliverable handover to client'
-                    : 'Final deliverables handed over & booking completed',
-                  subtitle: 'Marks Deliverables DELIVERED and Project COMPLETED',
+                    ? t('bookings.checklist.handoverPending')
+                    : t('bookings.checklist.handoverDone'),
+                  subtitle: t('bookings.checklist.handoverSub'),
                   done: !pendingHandover,
-                  actionLabel: pendingHandover ? 'Finalize Handover' : 'View',
+                  actionLabel: pendingHandover ? t('bookings.checklist.finalizeHandoverBtn') : t('bookings.checklist.viewBtn'),
                   onAction: () => setActiveTab('handover'),
                 },
               ];
@@ -1640,14 +1651,14 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <ListChecks className="w-4 h-4 text-primary" />
-                          <CardTitle className="text-sm font-bold">Smart &ldquo;Next Actions&rdquo; Checklist</CardTitle>
+                          <CardTitle className="text-sm font-bold">{t('bookings.smartChecklistTitle')}</CardTitle>
                         </div>
                         <Badge variant="outline" className="text-[11px] font-semibold">
-                          {completedCount} / {checklistItems.length} Done
+                          {t('bookings.checklistRatio', { done: completedCount, total: checklistItems.length })}
                         </Badge>
                       </div>
                       <CardDescription className="text-xs">
-                        Click any action below to jump straight to that step — zero guesswork across modules.
+                        {t('bookings.smartChecklistDesc')}
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="p-4 space-y-2.5">
@@ -1708,7 +1719,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <KeyRound className="w-4 h-4 text-primary" />
-                            <CardTitle className="text-sm font-bold">Customer &amp; Client Portal Access</CardTitle>
+                            <CardTitle className="text-sm font-bold">{t('bookings.portalAccessTitle')}</CardTitle>
                           </div>
                           <Badge
                             variant="outline"
@@ -1718,22 +1729,22 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                 : 'text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
                             }
                           >
-                            {customer.hasPortalPin || generatedPortalCreds ? 'PIN Active' : 'PIN Not Set'}
+                            {customer.hasPortalPin || generatedPortalCreds ? t('bookings.pinActive') : t('bookings.pinNotSet')}
                           </Badge>
                         </div>
                       </CardHeader>
                       <CardContent className="p-4 space-y-3">
                         <div className="grid grid-cols-2 gap-2 text-xs">
                           <div className="p-2.5 rounded-lg bg-muted/30 border">
-                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">Client</span>
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">{t('bookings.clientLabel')}</span>
                             <span className="font-semibold text-foreground truncate block">{customerName}</span>
                             <span className="text-[11px] text-muted-foreground block">
-                              {customer.phone || customer.whatsapp || 'No phone'}
+                              {customer.phone || customer.whatsapp || t('bookings.noPhone')}
                             </span>
                           </div>
                           <div className="p-2.5 rounded-lg bg-muted/30 border">
                             <span className="text-[10px] uppercase font-bold text-muted-foreground block">
-                              Portal Code
+                              {t('bookings.portalCode')}
                             </span>
                             <span className="font-mono font-bold text-foreground truncate block">
                               {generatedPortalCreds?.portalAccessCode ||
@@ -1748,7 +1759,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-2">
                             <div className="flex items-center justify-between">
                               <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
-                                New 6-Digit PIN (Shown Once):
+                                {t('bookings.newPinShownOnce')}
                               </span>
                               <span className="font-mono text-base font-black tracking-widest text-emerald-700 dark:text-emerald-200">
                                 {generatedPortalCreds.plainPin}
@@ -1763,13 +1774,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                     navigator.clipboard.writeText(
                                       `Portal: ${fullPortalUrl} | Mobile: ${effectivePhone} | PIN: ${generatedPortalCreds.plainPin}`
                                     );
-                                    toast.success('Portal login credentials copied!');
+                                    toast.success(t('bookings.toastPortalCredsCopied'));
                                   }
                                 }}
                                 className="h-7 text-[11px] gap-1"
                               >
                                 <Copy className="w-3 h-3" />
-                                <span>Copy Credentials</span>
+                                <span>{t('bookings.copyCredentials')}</span>
                               </Button>
 
                               <a
@@ -1783,7 +1794,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                 className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold"
                               >
                                 <MessageCircle className="w-3 h-3" />
-                                <span>Send via WhatsApp</span>
+                                <span>{t('bookings.sendViaWhatsapp')}</span>
                               </a>
                             </div>
                           </div>
@@ -1801,7 +1812,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             ) : (
                               <KeyRound className="w-3.5 h-3.5" />
                             )}
-                            <span>{isResettingPin ? 'Generating...' : 'Reset & Share Portal PIN'}</span>
+                            <span>{isResettingPin ? t('bookings.generatingPin') : t('bookings.resetSharePin')}</span>
                           </Button>
 
                           {customer.id && (
@@ -1822,13 +1833,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <Coins className="w-4 h-4 text-primary" />
-                            <CardTitle className="text-sm font-bold">Payment Installments Ledger</CardTitle>
+                            <CardTitle className="text-sm font-bold">{t('bookings.installmentsLedgerTitle')}</CardTitle>
                           </div>
                           <Link
                             href="/finance/invoices"
                             className="text-[11px] text-primary hover:underline flex items-center gap-1"
                           >
-                            <span>Invoices</span>
+                            <span>{t('bookings.invoicesLink')}</span>
                             <ExternalLink className="w-3 h-3" />
                           </Link>
                         </div>
@@ -1836,14 +1847,14 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       <CardContent className="p-4 space-y-3">
                         <div className="grid grid-cols-3 gap-2 text-center">
                           <div className="p-2 rounded-lg bg-muted/30 border">
-                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">Agreed</span>
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">{t('bookings.agreedCol')}</span>
                             <span className="text-xs font-bold text-foreground">
                               ₹{totalAmount.toLocaleString('en-IN')}
                             </span>
                           </div>
                           <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
                             <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300 block">
-                              Paid
+                              {t('bookings.paidCol')}
                             </span>
                             <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
                               ₹{advanceAmount.toLocaleString('en-IN')}
@@ -1856,7 +1867,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                 : 'bg-emerald-500/10 border-emerald-500/20'
                             }`}
                           >
-                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">Due</span>
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground block">{t('bookings.dueCol')}</span>
                             <span
                               className={`text-xs font-bold ${
                                 balanceDue > 0
@@ -1871,7 +1882,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
                         {payments.length === 0 ? (
                           <div className="p-3 rounded-lg border border-dashed text-center text-[11px] text-muted-foreground">
-                            No installment payments recorded yet.
+                            {t('bookings.noInstallmentsYet')}
                           </div>
                         ) : (
                           <div className="space-y-1.5 max-h-48 overflow-y-auto">
@@ -1892,7 +1903,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                   <div className="text-[10px] text-muted-foreground truncate">
                                     {p.receiptNumber ? `${p.receiptNumber} • ` : ''}
                                     {p.paymentDate ? formatDate(p.paymentDate, 'dd MMM yyyy') : ''}
-                                    {p.transactionRef ? ` • Ref: ${p.transactionRef}` : ''}
+                                    {p.transactionRef ? ` • ${t('bookings.refPrefix', { ref: p.transactionRef })}` : ''}
                                   </div>
                                 </div>
                                 <Badge
@@ -1912,7 +1923,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           className="w-full text-xs h-8 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                         >
                           <CreditCard className="w-3.5 h-3.5" />
-                          <span>Record Balance Payment</span>
+                          <span>{t('bookings.recordBalancePayment')}</span>
                         </Button>
 
                         {(() => {
@@ -1924,7 +1935,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                 className="flex items-center justify-center gap-1 text-[11px] font-medium text-primary hover:underline pt-1"
                               >
                                 <Settings className="w-3 h-3" />
-                                <span>Add Studio Bank &amp; UPI details for client reminders</span>
+                                <span>{t('bookings.addStudioBankCta')}</span>
                               </Link>
                             );
                           }
@@ -1961,7 +1972,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                 className="inline-flex items-center justify-center gap-1.5 w-full h-8 px-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-semibold transition-colors"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
-                                <span>Share Bank / UPI on WhatsApp</span>
+                                <span>{t('bookings.shareBankUpiWhatsapp')}</span>
                               </a>
                             );
                           }
@@ -1984,14 +1995,14 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           <div className="flex items-center gap-2 flex-wrap">
                             <MapPin className="w-4 h-4 text-primary" />
                             <CardTitle className="text-sm font-bold">
-                              Functions, Times &amp; Venues ({subEvents.length})
+                              {t('bookings.functionsVenuesTitle', { count: subEvents.length })}
                             </CardTitle>
                             {functionsMissingDetails.length > 0 && (
                               <Badge
                                 variant="outline"
                                 className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
                               >
-                                {functionsMissingDetails.length} function(s) need venue or call time
+                                {t('bookings.functionsMissingCount', { count: functionsMissingDetails.length })}
                               </Badge>
                             )}
                           </div>
@@ -2001,7 +2012,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             onClick={() => setActiveTab('crew')}
                             className="h-7 text-xs gap-1"
                           >
-                            <span>Manage in Crew Tab</span>
+                            <span>{t('bookings.manageInCrewTab')}</span>
                             <ArrowRight className="w-3 h-3" />
                           </Button>
                         </div>
@@ -2009,7 +2020,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       <CardContent className="p-4">
                         {subEvents.length === 0 ? (
                           <p className="text-xs text-muted-foreground">
-                            No sub-event functions added yet. Switch to Crew &amp; Freelancers to add functions.
+                            {t('bookings.noFunctionsCrewHint')}
                           </p>
                         ) : (
                           <div className="divide-y">
@@ -2040,7 +2051,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                           variant="outline"
                                           className="text-[10px] bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30"
                                         >
-                                          Muhurat: {formatTimeDisplay(se.eventStartTime)}
+                                          {t('bookings.muhuratLabel', { time: formatTimeDisplay(se.eventStartTime) })}
                                         </Badge>
                                       )}
                                       {csStatus.detailsChanged && (
@@ -2048,7 +2059,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                           variant="outline"
                                           className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
                                         >
-                                          Details Changed — Resend Call Sheet
+                                          {t('bookings.detailsChangedBadge')}
                                         </Badge>
                                       )}
                                     </div>
@@ -2061,7 +2072,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                           </span>
                                         ) : (
                                           <span className="italic text-amber-600 dark:text-amber-400">
-                                            Venue not set yet
+                                            {t('bookings.venueNotSetYet')}
                                           </span>
                                         )}
                                       </span>
@@ -2073,7 +2084,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                           className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary hover:underline"
                                         >
                                           <ExternalLink className="w-3 h-3" />
-                                          <span>{hasExplicitMapPin(se.googleMapsUrl) ? 'Open Map' : 'Search Venue'}</span>
+                                          <span>{hasExplicitMapPin(se.googleMapsUrl) ? t('bookings.openMap') : t('bookings.searchVenue')}</span>
                                         </a>
                                       )}
                                     </div>
@@ -2089,7 +2100,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                     }}
                                     className="h-7 text-[11px] shrink-0 self-start md:self-center"
                                   >
-                                    Edit Venue &amp; Time
+                                    {t('bookings.editVenueTime')}
                                   </Button>
                                 </div>
                               );
@@ -2111,16 +2122,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-primary" />
-                  Add SubEvent / Function (e.g. Sangeet, Haldi, Reception)
+                  {t('bookings.addSubEventTitle')}
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Schedule an additional function under this booking to assign dedicated crew rosters and camera gear.
+                  {t('bookings.addSubEventDesc')}
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleCreateSubEvent} className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                   <div className="space-y-1 sm:col-span-1">
-                    <label className="text-[11px] font-semibold text-muted-foreground">Function Name *</label>
+                    <label className="text-[11px] font-semibold text-muted-foreground">{t('bookings.functionNameStar')}</label>
                     <input
                       type="text"
                       placeholder="e.g. Sangeet"
@@ -2132,7 +2143,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   </div>
 
                   <div className="space-y-1 sm:col-span-1">
-                    <label className="text-[11px] font-semibold text-muted-foreground">Event Date *</label>
+                    <label className="text-[11px] font-semibold text-muted-foreground">{t('bookings.eventDateStar')}</label>
                     <input
                       type="date"
                       required
@@ -2143,7 +2154,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   </div>
 
                   <div className="space-y-1 sm:col-span-1">
-                    <label className="text-[11px] font-semibold text-muted-foreground">Call Times *</label>
+                    <label className="text-[11px] font-semibold text-muted-foreground">{t('bookings.callTimesStar')}</label>
                     <div className="flex items-center gap-1">
                       <input
                         type="time"
@@ -2162,7 +2173,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   </div>
 
                   <div className="space-y-1 sm:col-span-1">
-                    <label className="text-[11px] font-semibold text-muted-foreground">Venue Location</label>
+                    <label className="text-[11px] font-semibold text-muted-foreground">{t('quotations.venueLocationLabel')}</label>
                     <input
                       type="text"
                       placeholder="e.g. Grand Ballroom"
@@ -2184,7 +2195,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       ) : (
                         <Plus className="w-3.5 h-3.5" />
                       )}
-                      <span>Save Function</span>
+                      <span>{t('bookings.saveFunction')}</span>
                     </Button>
                     <Button
                       type="button"
@@ -2193,7 +2204,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       onClick={() => setShowAddSubEvent(false)}
                       className="text-xs h-9"
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </Button>
                   </div>
                 </form>
@@ -2206,7 +2217,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
             {/* Function Selector Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border bg-card">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-muted-foreground mr-1">Function:</span>
+                <span className="text-xs font-semibold text-muted-foreground mr-1">{t('bookings.functionLabel')}</span>
                 {subEvents.map((se: any) => (
                   <Button
                     key={se.id}
@@ -2220,7 +2231,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   >
                     {se.name} ({formatDate(se.eventDate, 'dd MMM')})
                     <span className="ml-1.5 text-[10px] opacity-80">
-                      {se.staffAssignments?.length || 0} Crew
+                      {t('bookings.crewUnit', { count: se.staffAssignments?.length || 0 })}
                     </span>
                   </Button>
                 ))}
@@ -2232,7 +2243,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 className="text-xs h-7 gap-1 border-dashed"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Function</span>
+                <span>{t('bookings.addFunction')}</span>
               </Button>
             </div>
 
@@ -2255,14 +2266,14 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-lg font-bold font-heading text-foreground">{activeSubEvent.name}</h2>
                         <Badge variant="outline" className="text-[10px] font-semibold">
-                          {activeSubEvent.staffAssignments?.length || 0} Crew Assigned
+                          {t('bookings.crewAssignedCount', { count: activeSubEvent.staffAssignments?.length || 0 })}
                         </Badge>
                         {activeSubEvent.eventStartTime && (
                           <Badge
                             variant="outline"
                             className="text-[10px] font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30"
                           >
-                            Event / Muhurat: {formatTimeDisplay(activeSubEvent.eventStartTime)}
+                            {t('bookings.muhuratEventLabel', { time: formatTimeDisplay(activeSubEvent.eventStartTime) })}
                           </Badge>
                         )}
                       </div>
@@ -2273,8 +2284,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         </span>
                         <span className="flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                          Call {formatTimeDisplay(activeSubEvent.startTime) || activeSubEvent.startTime} – Pack-up{' '}
-                          {formatTimeDisplay(activeSubEvent.endTime) || activeSubEvent.endTime}
+                          {t('bookings.callPackUpDisplay', {
+                            start: formatTimeDisplay(activeSubEvent.startTime) || activeSubEvent.startTime,
+                            end: formatTimeDisplay(activeSubEvent.endTime) || activeSubEvent.endTime,
+                          })}
                         </span>
                         {(activeSubEvent.locationVenue || activeSubEvent.venueAddress) && (
                           <span className="flex items-center gap-1.5">
@@ -2294,7 +2307,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             className="inline-flex items-center gap-1 text-primary font-semibold hover:underline"
                           >
                             <ExternalLink className="w-3 h-3" />
-                            <span>{hasExplicitMapPin(activeSubEvent.googleMapsUrl) ? 'Open Map' : 'Search Venue'}</span>
+                            <span>{hasExplicitMapPin(activeSubEvent.googleMapsUrl) ? t('bookings.openMap') : t('bookings.searchVenue')}</span>
                           </a>
                         )}
                       </div>
@@ -2302,7 +2315,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         <div className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-md px-2.5 py-1 inline-flex items-center gap-1.5 mt-1">
                           <FileText className="w-3 h-3 shrink-0" />
                           <span>
-                            <strong>Crew Note (Private):</strong> {activeSubEvent.crewReportingNote}
+                            <strong>{t('bookings.crewNotePrivateTag')}</strong> {activeSubEvent.crewReportingNote}
                           </span>
                         </div>
                       )}
@@ -2315,7 +2328,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           className="text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30 gap-1"
                         >
                           <AlertTriangle className="w-3 h-3" />
-                          <span>Details Changed — Resend Call Sheet</span>
+                          <span>{t('bookings.detailsChangedBadge')}</span>
                         </Badge>
                       )}
                       {csStatus.hasCallSheet && !csStatus.detailsChanged && (
@@ -2324,7 +2337,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           className="text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1"
                         >
                           <CheckCircle2 className="w-3 h-3" />
-                          <span>Call Sheet Saved</span>
+                          <span>{t('bookings.callSheetSaved')}</span>
                         </Badge>
                       )}
 
@@ -2340,7 +2353,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         className="text-xs h-8 gap-1.5"
                       >
                         <MapPin className="w-3.5 h-3.5 text-primary" />
-                        <span>{isEditingVenueSchedule ? 'Close Venue Editor' : 'Edit Venue & Time'}</span>
+                        <span>{isEditingVenueSchedule ? t('bookings.closeVenueEditor') : t('bookings.editVenueTime')}</span>
                       </Button>
 
                       <Button
@@ -2355,7 +2368,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         ) : (
                           <Send className="w-3.5 h-3.5" />
                         )}
-                        <span>{isDispatchingCallSheet ? 'Saving Call Sheet...' : 'WhatsApp Call Sheet'}</span>
+                        <span>{isDispatchingCallSheet ? t('bookings.savingCallSheet') : t('bookings.whatsappCallSheet')}</span>
                       </Button>
                     </div>
                   </div>
@@ -2369,10 +2382,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                            Edit Venue, Maps Pin &amp; Schedule — {activeSubEvent.name}
+                            {t('bookings.editVenueHeading', { name: activeSubEvent.name })}
                           </h3>
                           <p className="text-[11px] text-muted-foreground">
-                            Changes sync across Client Portal, Shoot Calendar, Customer Overview &amp; Crew Call Sheets.
+                            {t('bookings.editVenueSyncHint')}
                           </p>
                         </div>
 
@@ -2386,7 +2399,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                   onChange={(e) => setAlsoCopyReportingNote(e.target.checked)}
                                   className="rounded border-border"
                                 />
-                                <span>Include Crew Note</span>
+                                <span>{t('bookings.includeCrewNote')}</span>
                               </label>
                             )}
                             <Button
@@ -2397,7 +2410,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                               className="h-7 text-[11px] gap-1.5"
                             >
                               <Copy className="w-3 h-3" />
-                              <span>Same Venue as Previous Function</span>
+                              <span>{t('bookings.sameVenuePrev')}</span>
                             </Button>
                           </div>
                         )}
@@ -2406,7 +2419,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         <div className="space-y-1">
                           <label className="text-[11px] font-semibold text-muted-foreground">
-                            Call Time (Team Arrival) *
+                            {t('bookings.callTimeLabel')}
                           </label>
                           <Input
                             type="time"
@@ -2419,7 +2432,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
                         <div className="space-y-1">
                           <label className="text-[11px] font-semibold text-muted-foreground">
-                            Pack-up Time (Shoot End) *
+                            {t('bookings.packUpTimeLabel')}
                           </label>
                           <Input
                             type="time"
@@ -2432,11 +2445,11 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
                         <div className="space-y-1">
                           <label className="text-[11px] font-semibold text-muted-foreground">
-                            Venue Name
+                            {t('bookings.venueNameLabel')}
                           </label>
                           <Input
                             type="text"
-                            placeholder="e.g. Taj Lands End — Grand Ballroom"
+                            placeholder={t('bookings.venueNamePlaceholder')}
                             value={editVenueName}
                             onChange={(e) => setEditVenueName(e.target.value)}
                             className="h-9 text-xs"
@@ -2445,7 +2458,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
                         <div className="space-y-1">
                           <label className="text-[11px] font-semibold text-muted-foreground">
-                            Google Maps Link (https://)
+                            {t('bookings.googleMapsLinkLabel')}
                           </label>
                           <Input
                             type="url"
@@ -2466,7 +2479,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           onClick={() => setShowMuhuratField((v) => !v)}
                           className="h-7 text-[11px] px-2.5 text-primary"
                         >
-                          {showMuhuratField ? '− Hide Muhurat / Event Start Time' : '+ Event Start / Muhurat Time'}
+                          {showMuhuratField ? t('bookings.hideMuhuratBtn') : t('bookings.showMuhuratBtn')}
                         </Button>
                         <Button
                           type="button"
@@ -2476,8 +2489,8 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           className="h-7 text-[11px] px-2.5 text-primary"
                         >
                           {showAddressNoteFields
-                            ? '− Hide Address & Crew Reporting Note'
-                            : '+ Full Address & Crew Reporting Note'}
+                            ? t('bookings.hideAddressNoteBtn')
+                            : t('bookings.showAddressNoteBtn')}
                         </Button>
                       </div>
 
@@ -2485,7 +2498,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-muted/20 p-3 rounded-lg border">
                           <div className="space-y-1">
                             <label className="text-[11px] font-semibold text-muted-foreground">
-                              Event / Muhurat Time (Optional)
+                              {t('bookings.muhuratTimeOptional')}
                             </label>
                             <Input
                               type="time"
@@ -2495,7 +2508,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             />
                           </div>
                           <div className="sm:col-span-1 lg:col-span-3 flex items-center text-[11px] text-muted-foreground">
-                            Use when main ceremony/event starts after crew Call Time (shown clearly to clients on Client Portal).
+                            {t('bookings.muhuratHelper')}
                           </div>
                         </div>
                       )}
@@ -2504,11 +2517,11 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-muted/20 p-3 rounded-lg border">
                           <div className="space-y-1">
                             <label className="text-[11px] font-semibold text-muted-foreground">
-                              Full Venue Address (Shared with Client &amp; Crew)
+                              {t('bookings.fullAddressLabel')}
                             </label>
                             <textarea
                               rows={2}
-                              placeholder="Street, landmark, city, pincode..."
+                              placeholder={t('bookings.fullAddressPlaceholder')}
                               value={editVenueAddress}
                               onChange={(e) => setEditVenueAddress(e.target.value)}
                               className="w-full rounded-md border bg-background px-3 py-2 text-xs text-foreground resize-none focus:outline-none focus:ring-1 focus:ring-primary"
@@ -2516,11 +2529,11 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           </div>
                           <div className="space-y-1">
                             <label className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                              Crew Reporting Note (Private — visible on Crew Call Sheets only, hidden from Client Portal)
+                              {t('bookings.crewReportingNoteLabel')}
                             </label>
                             <textarea
                               rows={2}
-                              placeholder="e.g. Service Gate 2 entry, power point near stage left, coordinator Rahul 98xxx..."
+                              placeholder={t('bookings.crewReportingNotePlaceholder')}
                               value={editCrewReportingNote}
                               onChange={(e) => setEditCrewReportingNote(e.target.value)}
                               className="w-full rounded-md border border-amber-500/30 bg-background px-3 py-2 text-xs text-foreground resize-none focus:outline-none focus:ring-1 focus:ring-amber-500"
@@ -2538,7 +2551,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           disabled={isSavingVenueSchedule}
                           className="h-8 text-xs"
                         >
-                          Cancel
+                          {t('common.cancel')}
                         </Button>
                         <Button
                           type="submit"
@@ -2551,7 +2564,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           ) : (
                             <Check className="w-3.5 h-3.5" />
                           )}
-                          <span>Save Venue &amp; Schedule</span>
+                          <span>{t('bookings.saveVenueSchedule')}</span>
                         </Button>
                       </div>
                     </form>
@@ -2564,10 +2577,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Users className="w-4 h-4 text-primary" />
-                        <CardTitle className="text-sm font-bold">Crew Roster & Freelancer Assignments</CardTitle>
+                        <CardTitle className="text-sm font-bold">{t('bookings.crewRosterAssignments')}</CardTitle>
                       </div>
                       <Badge variant="secondary" className="text-[10px]">
-                        {activeSubEvent.staffAssignments?.length || 0} Active Crew
+                        {t('bookings.activeCrewCount', { count: activeSubEvent.staffAssignments?.length || 0 })}
                       </Badge>
                     </div>
                   </CardHeader>
@@ -2575,9 +2588,9 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     {(activeSubEvent.staffAssignments || []).length === 0 ? (
                       <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">
                         <Users className="w-8 h-8 mx-auto text-muted-foreground/60 mb-2" />
-                        <p className="text-xs font-semibold">No crew members assigned yet</p>
+                        <p className="text-xs font-semibold">{t('bookings.noCrewYet')}</p>
                         <p className="text-[11px] text-muted-foreground/80 mt-0.5">
-                          Assign in-house photographers, external freelancers, cinematographers, and drone pilots below.
+                          {t('bookings.noCrewDesc')}
                         </p>
                       </div>
                     ) : (
@@ -2608,21 +2621,21 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                     </Badge>
                                     {assignment.freelancerId ? (
                                       <Badge variant="secondary" className="text-[9px] px-1.5 py-0 bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                                        Freelancer
+                                        {t('bookings.freelancerBadge')}
                                       </Badge>
                                     ) : (
                                       <Badge variant="secondary" className="text-[9px] px-1.5 py-0">
-                                        In-House
+                                        {t('bookings.inHouseBadge')}
                                       </Badge>
                                     )}
                                     {assignment.payoutStatus === 'PAID' && (
                                       <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                                        Paid
+                                        {t('common.status.paid')}
                                       </Badge>
                                     )}
                                     {assignment.payoutStatus === 'ELIGIBLE_FOR_PAYMENT' && (
                                       <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30">
-                                        Payout Unlocked
+                                        {t('bookings.payoutUnlockedBadge')}
                                       </Badge>
                                     )}
                                   </div>
@@ -2635,7 +2648,9 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                     )}
                                     {assignment.payoutAmount && (
                                       <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                                        • Payout: ₹{Number(assignment.payoutAmount).toLocaleString('en-IN')}
+                                        {t('bookings.payoutInline', {
+                                          amount: `₹${Number(assignment.payoutAmount).toLocaleString('en-IN')}`,
+                                        })}
                                       </span>
                                     )}
                                   </div>
@@ -2650,14 +2665,14 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                     onClick={() => {
                                       if (typeof navigator !== 'undefined' && navigator.clipboard) {
                                         navigator.clipboard.writeText(magicLink);
-                                        toast.success('Crew magic link copied to clipboard!');
+                                        toast.success(t('bookings.toastMagicLinkCopied'));
                                       }
                                     }}
                                     className="h-7 px-2 text-[10px] text-primary gap-1"
-                                    title="Copy Direct Crew Schedule Link"
+                                    title={t('bookings.copyMagicLink')}
                                   >
                                     <Copy className="w-3 h-3" />
-                                    <span>Magic Link</span>
+                                    <span>{t('bookings.magicLinkBtn')}</span>
                                   </Button>
                                 )}
 
@@ -2682,7 +2697,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                            + Assign Crew Member
+                            {t('bookings.assignCrewHeading')}
                           </p>
                           <div className="inline-flex rounded-md border bg-background p-0.5">
                             <button
@@ -2694,7 +2709,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                   : 'text-muted-foreground hover:text-foreground'
                               }`}
                             >
-                              In-House Staff
+                              {t('bookings.inHouseStaff')}
                             </button>
                             <button
                               type="button"
@@ -2705,7 +2720,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                   : 'text-muted-foreground hover:text-foreground'
                               }`}
                             >
-                              Project Freelancer
+                              {t('bookings.projectFreelancer')}
                             </button>
                           </div>
                         </div>
@@ -2721,10 +2736,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                 size="sm"
                                 onClick={() => openEditFreelancerModal(selectedFl)}
                                 className="h-7 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
-                                title="Edit freelancer profile & Bank/UPI payout details"
+                                title={t('bookings.editBankUpi')}
                               >
                                 <Pencil className="w-3 h-3" />
-                                <span>Edit / Bank &amp; UPI</span>
+                                <span>{t('bookings.editBankUpi')}</span>
                               </Button>
                             );
                           })()}
@@ -2736,7 +2751,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             className="h-7 text-[11px] gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
                           >
                             <UserPlus className="w-3.5 h-3.5" />
-                            <span>+ Add Project Freelancer</span>
+                            <span>{t('bookings.addProjectFreelancer')}</span>
                           </Button>
                         </div>
                       </div>
@@ -2749,7 +2764,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                               onChange={(e) => setSelectedCrewId(e.target.value)}
                               className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
                             >
-                              <option value="">Select In-House Staff...</option>
+                              <option value="">{t('bookings.selectInHousePlaceholder')}</option>
                               {availableCrew.map((c) => (
                                 <option key={c.id} value={c.id}>
                                   {c.name} {c.designation ? `(${c.designation})` : ''}
@@ -2771,8 +2786,8 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             >
                               <option value="">
                                 {mergedFreelancers.length === 0
-                                  ? 'No freelancers yet — click + Add Project Freelancer'
-                                  : 'Select Project Freelancer...'}
+                                  ? t('bookings.noFreelancersPlaceholder')
+                                  : t('bookings.selectFreelancerPlaceholder')}
                               </option>
                               {mergedFreelancers.map((f) => (
                                 <option key={f.id} value={f.id}>
@@ -2802,7 +2817,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           <input
                             type="number"
                             min="0"
-                            placeholder={crewMemberType === 'FREELANCE' ? 'Agreed Rate (₹)' : 'Payout / Bonus (₹)'}
+                            placeholder={crewMemberType === 'FREELANCE' ? t('bookings.agreedRateInput') : t('bookings.payoutBonusInput')}
                             value={payoutAmount}
                             onChange={(e) => setPayoutAmount(e.target.value)}
                             className="w-full text-xs h-9 px-2 rounded-md border bg-background text-foreground"
@@ -2814,13 +2829,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         <Input
                           value={crewNotes}
                           onChange={(e) => setCrewNotes(e.target.value)}
-                          placeholder="Reporting note / instructions (optional)"
+                          placeholder={t('bookings.reportingNotePlaceholder')}
                           className="h-8 text-xs"
                         />
                         <Input
                           value={expectedGearList}
                           onChange={(e) => setExpectedGearList(e.target.value)}
-                          placeholder="BYOG gear checklist (e.g. Sony A7IV + 24-70mm)"
+                          placeholder={t('bookings.byogInputPlaceholder')}
                           className="h-8 text-xs"
                         />
                       </div>
@@ -2836,7 +2851,9 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       >
                         {isAssigningCrew ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                         <span>
-                          Confirm {crewMemberType === 'FREELANCE' ? 'Freelancer' : 'Staff'} Assignment to {activeSubEvent.name}
+                          {crewMemberType === 'FREELANCE'
+                            ? t('bookings.confirmFreelancerAssignment', { name: activeSubEvent.name })
+                            : t('bookings.confirmStaffAssignment', { name: activeSubEvent.name })}
                         </span>
                       </Button>
                     </div>
@@ -2852,7 +2869,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
             {/* Function Selector Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border bg-card">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-muted-foreground mr-1">Function:</span>
+                <span className="text-xs font-semibold text-muted-foreground mr-1">{t('bookings.functionLabel')}</span>
                 {subEvents.map((se: any) => (
                   <Button
                     key={se.id}
@@ -2863,7 +2880,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   >
                     {se.name} ({formatDate(se.eventDate, 'dd MMM')})
                     <span className="ml-1.5 text-[10px] opacity-80">
-                      {se.shootGearAllocations?.length || 0} Gear
+                      {t('bookings.gearUnit', { count: se.shootGearAllocations?.length || 0 })}
                     </span>
                   </Button>
                 ))}
@@ -2878,10 +2895,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        <CardTitle className="text-sm font-bold">Equipment & Camera Gear</CardTitle>
+                        <CardTitle className="text-sm font-bold">{t('bookings.equipmentGearTitle')}</CardTitle>
                       </div>
                       <Badge variant="secondary" className="text-[10px]">
-                        {activeSubEvent.shootGearAllocations?.length || 0} Reserved
+                        {t('bookings.reservedCount', { count: activeSubEvent.shootGearAllocations?.length || 0 })}
                       </Badge>
                     </div>
                   </CardHeader>
@@ -2889,7 +2906,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     {(activeSubEvent.shootGearAllocations || []).length === 0 ? (
                       <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">
                         <Camera className="w-8 h-8 mx-auto text-muted-foreground/60 mb-2" />
-                        <p className="text-xs font-semibold">No equipment reserved yet</p>
+                        <p className="text-xs font-semibold">{t('bookings.noGearReserved')}</p>
                       </div>
                     ) : (
                       <div className="space-y-2">
@@ -2925,7 +2942,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         onChange={(e) => setSelectedGearId(e.target.value)}
                         className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
                       >
-                        <option value="">Select Equipment Item...</option>
+                        <option value="">{t('bookings.selectEquipment')}</option>
                         {availableGear.map((g) => (
                           <option key={g.id} value={g.id}>
                             [{g.category}] {g.name} ({g.brand || 'No Brand'})
@@ -2939,7 +2956,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         className="w-full text-xs h-8 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
                       >
                         {isAllocatingGear ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5 mr-1" />}
-                        Reserve Gear for {activeSubEvent.name}
+                        {t('bookings.reserveGearFor', { name: activeSubEvent.name })}
                       </Button>
                     </div>
                   </CardContent>
@@ -2951,10 +2968,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Car className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                        <CardTitle className="text-sm font-bold">Vehicle Fleet & Transport</CardTitle>
+                        <CardTitle className="text-sm font-bold">{t('bookings.vehicleFleetTitle')}</CardTitle>
                       </div>
                       <Badge variant="secondary" className="text-[10px]">
-                        {activeSubEvent.vehicleBookings?.length || 0} Dispatched
+                        {t('bookings.dispatchedCount', { count: activeSubEvent.vehicleBookings?.length || 0 })}
                       </Badge>
                     </div>
                   </CardHeader>
@@ -2963,7 +2980,9 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       <div key={vb.id} className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 gap-3">
                         <div>
                           <p className="text-xs font-bold text-foreground">{vb.vehicle?.plateNumber} ({vb.vehicle?.makeModel})</p>
-                          <p className="text-[10px] text-muted-foreground">Driver: {vb.driverName || 'Studio Driver'}</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {t('bookings.driverPrefix', { name: vb.driverName || t('bookings.studioDriver') })}
+                          </p>
                         </div>
                         <Button
                           variant="ghost"
@@ -2982,7 +3001,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         onChange={(e) => setSelectedVehicleId(e.target.value)}
                         className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground"
                       >
-                        <option value="">Select Studio Vehicle...</option>
+                        <option value="">{t('bookings.selectStudioVehicle')}</option>
                         {availableVehicles.map((v) => (
                           <option key={v.id} value={v.id}>
                             {v.plateNumber} - {v.makeModel}
@@ -2996,7 +3015,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         className="w-full text-xs h-8 font-semibold bg-blue-600 hover:bg-blue-700 text-white"
                       >
                         {isAllocatingVehicle ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5 mr-1" />}
-                        Dispatch Vehicle to {activeSubEvent.name}
+                        {t('bookings.dispatchVehicleTo', { name: activeSubEvent.name })}
                       </Button>
                     </div>
                   </CardContent>
@@ -3014,14 +3033,17 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Camera className="w-4 h-4 text-primary" />
-                      <CardTitle className="text-sm font-bold">1. Shoot Wrap Verification</CardTitle>
+                      <CardTitle className="text-sm font-bold">{t('bookings.shootWrapTitle')}</CardTitle>
                     </div>
                     <Badge variant="outline" className="text-xs">
-                      {subEvents.filter((s: any) => s.shootStatus === 'COMPLETED').length} / {subEvents.length} Wrapped
+                      {t('bookings.wrappedCount', {
+                        done: subEvents.filter((s: any) => s.shootStatus === 'COMPLETED').length,
+                        total: subEvents.length,
+                      })}
                     </Badge>
                   </div>
                   <CardDescription className="text-xs">
-                    Mark each wedding shoot day/function wrapped on-site.
+                    {t('bookings.shootWrapDesc')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="pt-4 space-y-3">
@@ -3032,10 +3054,12 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           {se.name}
                           {se.shootStatus === 'COMPLETED' ? (
                             <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-[10px]">
-                              ✓ Wrapped {se.completedAt ? formatDate(se.completedAt, 'hh:mm a') : ''}
+                              {t('bookings.wrappedBadge', {
+                                time: se.completedAt ? formatDate(se.completedAt, 'hh:mm a') : '',
+                              })}
                             </Badge>
                           ) : (
-                            <Badge variant="secondary" className="text-[10px]">Scheduled</Badge>
+                            <Badge variant="secondary" className="text-[10px]">{t('bookings.scheduledBadge')}</Badge>
                           )}
                         </div>
                         <div className="text-[11px] text-muted-foreground mt-0.5">
@@ -3051,7 +3075,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           className="text-xs h-7 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
                         >
                           <Check className="w-3 h-3 mr-1" />
-                          Mark Completed
+                          {t('bookings.markCompleted')}
                         </Button>
                       )}
                     </div>
@@ -3065,7 +3089,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <HardDrive className="w-4 h-4 text-primary" />
-                      <CardTitle className="text-sm font-bold">2. Raw Media Verification & Payout Unlock</CardTitle>
+                      <CardTitle className="text-sm font-bold">{t('bookings.rawMediaTitle')}</CardTitle>
                     </div>
                     <Badge
                       variant="outline"
@@ -3076,19 +3100,19 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       }
                     >
                       {booking.rawDataStatus === 'VERIFIED'
-                        ? '✓ Verified & Payouts Unlocked'
+                        ? t('bookings.verifiedUnlockedBadge')
                         : booking.rawDataStatus === 'BACKED_UP'
-                        ? '✓ Backed Up'
+                        ? t('bookings.backedUpBadge')
                         : booking.rawDataStatus}
                     </Badge>
                   </div>
                   <CardDescription className="text-xs">
-                    Confirm SSD / NAS & cloud dump to advance the Client Portal and unlock assigned crew payouts for Finance.
+                    {t('bookings.rawMediaDesc')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="pt-4 space-y-3.5">
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Primary SSD / NAS Storage Path *</Label>
+                    <Label className="text-xs font-semibold">{t('bookings.primarySsdLabel')}</Label>
                     <Input
                       value={primaryStoragePath}
                       onChange={(e) => setPrimaryStoragePath(e.target.value)}
@@ -3099,7 +3123,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="sm:col-span-2 space-y-1.5">
-                      <Label className="text-xs font-semibold">Secondary / Cloud Backup Path</Label>
+                      <Label className="text-xs font-semibold">{t('bookings.secondaryCloudLabel')}</Label>
                       <Input
                         value={backupStoragePath}
                         onChange={(e) => setBackupStoragePath(e.target.value)}
@@ -3108,7 +3132,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Total Size (GB)</Label>
+                      <Label className="text-xs font-semibold">{t('bookings.totalSizeGbLabel')}</Label>
                       <Input
                         type="number"
                         min="0"
@@ -3122,7 +3146,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Card & Offload Notes (Optional)</Label>
+                    <Label className="text-xs font-semibold">{t('bookings.cardNotesLabel')}</Label>
                     <Input
                       value={rawDataNotesInput}
                       onChange={(e) => setRawDataNotesInput(e.target.value)}
@@ -3133,7 +3157,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
                   {booking.rawDataBackedUpAt && (
                     <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300">
-                      Verified on: {formatDate(booking.rawDataBackedUpAt, 'dd MMM yyyy, hh:mm a')}
+                      {t('bookings.verifiedOnLabel', { date: formatDate(booking.rawDataBackedUpAt, 'dd MMM yyyy, hh:mm a') })}
                       {booking.rawDataNotes && <div className="text-[11px] mt-0.5 font-mono">{booking.rawDataNotes}</div>}
                     </div>
                   )}
@@ -3141,7 +3165,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   {booking.dataIngestionJobs && booking.dataIngestionJobs.length > 0 && (
                     <div className="space-y-1.5 pt-1">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        Recent Ingestion Records
+                        {t('bookings.recentIngestionRecords')}
                       </p>
                       <div className="space-y-1.5 max-h-36 overflow-y-auto">
                         {booking.dataIngestionJobs.map((job: any) => (
@@ -3151,11 +3175,11 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           >
                             <div className="min-w-0">
                               <div className="font-mono truncate text-foreground">
-                                {job.primaryStoragePath || 'Recorded Raw Dump'}
+                                {job.primaryStoragePath || t('bookings.recordedRawDump')}
                               </div>
                               <div className="text-[10px] text-muted-foreground">
                                 {job.totalSizeGb ? `${job.totalSizeGb} GB • ` : ''}
-                                {job.receivedBy?.name ? `Verified by ${job.receivedBy.name}` : 'Ingestion Desk'}
+                                {job.receivedBy?.name ? t('bookings.verifiedByLabel', { name: job.receivedBy.name }) : t('bookings.ingestionDesk')}
                               </div>
                             </div>
                             <Badge
@@ -3187,8 +3211,8 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     )}
                     <span>
                       {isVerifyingRawBackup
-                        ? 'Verifying Backup & Unlocking Payouts...'
-                        : 'Verify Backup & Unlock Crew Payouts'}
+                        ? t('bookings.verifyingUnlockBtn')
+                        : t('bookings.verifyUnlockBtn')}
                     </span>
                   </Button>
                 </CardContent>
@@ -3203,7 +3227,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ImageIcon className="w-4 h-4 text-primary" />
-                    <CardTitle className="text-sm font-bold">Client Photo Selection & BYOS Upload (Stage 4.4)</CardTitle>
+                    <CardTitle className="text-sm font-bold">{t('bookings.selectionByosTitle')}</CardTitle>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {byosConfig.isConfigured ? (
@@ -3212,7 +3236,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         className="text-[11px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1"
                       >
                         <Cloud className="w-3 h-3" />
-                        <span>BYOS: {byosConfig.provider?.replace(/_/g, ' ')}</span>
+                        <span>{t('bookings.byosPrefix', { provider: byosConfig.provider?.replace(/_/g, ' ') || '' })}</span>
                       </Badge>
                     ) : (
                       <Link
@@ -3220,7 +3244,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
                       >
                         <Settings className="w-3 h-3" />
-                        <span>Connect BYOS Storage</span>
+                        <span>{t('bookings.connectByosStorage')}</span>
                       </Link>
                     )}
 
@@ -3229,12 +3253,12 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground px-2 py-1 rounded-md border"
                     >
                       <ExternalLink className="w-3 h-3" />
-                      <span>Advanced Board (Lightroom)</span>
+                      <span>{t('bookings.advancedBoard')}</span>
                     </Link>
                   </div>
                 </div>
                 <CardDescription className="text-xs">
-                  Upload event folders directly to your studio&apos;s connected Google Drive, AWS S3, or Cloudflare R2 and share the proofing gallery PIN link with the client.
+                  {t('bookings.selectionByosDesc')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
@@ -3242,16 +3266,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-0.5">
                       <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                        Studio Cloud Storage (BYOS) Not Connected Yet
+                        {t('bookings.byosNotConnectedTitle')}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        FRAMIQ stores zero photos on platform servers. Connect your Google Drive, AWS S3, or Cloudflare R2 to upload client proofing folders directly here.
+                        {t('bookings.byosNotConnectedDesc')}
                       </p>
                     </div>
                     <Link href="/settings/storage">
                       <Button size="sm" variant="outline" className="text-xs h-8 gap-1.5 border-amber-500/40 shrink-0">
                         <Settings className="w-3.5 h-3.5" />
-                        <span>Configure Storage</span>
+                        <span>{t('bookings.configureStorage')}</span>
                       </Button>
                     </Link>
                   </div>
@@ -3276,9 +3300,15 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           <div>
                             <h4 className="text-xs font-bold text-foreground">{sel.title}</h4>
                             <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
-                              <span>{photoCount} photo{photoCount === 1 ? '' : 's'} uploaded</span>
+                              <span>
+                                {photoCount === 1
+                                  ? t('bookings.photoUploadedSingle')
+                                  : t('bookings.photosUploadedCount', { count: photoCount })}
+                              </span>
                               {sel.pinCode && (
-                                <span className="font-mono font-semibold text-foreground">• PIN: {sel.pinCode}</span>
+                                <span className="font-mono font-semibold text-foreground">
+                                  {t('bookings.pinPrefix', { pin: sel.pinCode })}
+                                </span>
                               )}
                               {sel.instructions && <span>• {sel.instructions}</span>}
                             </div>
@@ -3295,7 +3325,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                               triggerButton={
                                 <Button size="sm" className="text-xs h-8 gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white">
                                   <FolderUp className="w-3.5 h-3.5" />
-                                  <span>Upload Event Folder (BYOS)</span>
+                                  <span>{t('bookings.uploadFolderByos')}</span>
                                 </Button>
                               }
                             />
@@ -3307,13 +3337,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             onClick={() => {
                               if (typeof navigator !== 'undefined' && navigator.clipboard) {
                                 navigator.clipboard.writeText(shareLink);
-                                toast.success('Client proofing link copied!');
+                                toast.success(t('bookings.toastProofingLinkCopied'));
                               }
                             }}
                             className="text-xs h-8 gap-1.5"
                           >
                             <Copy className="w-3.5 h-3.5" />
-                            <span>Copy Client Link</span>
+                            <span>{t('bookings.copyClientLink')}</span>
                           </Button>
 
                           <a
@@ -3327,7 +3357,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-medium transition-colors"
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
-                            <span>Share on WhatsApp</span>
+                            <span>{t('bookings.shareOnWhatsapp')}</span>
                           </a>
 
                           <Button
@@ -3337,7 +3367,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             className="text-xs h-8 gap-1.5"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
-                            <span>Open Gallery</span>
+                            <span>{t('bookings.openGallery')}</span>
                           </Button>
 
                           <Button
@@ -3348,7 +3378,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             className="text-xs h-8 gap-1.5"
                           >
                             <Send className="w-3.5 h-3.5" />
-                            <span>Mark Shared</span>
+                            <span>{t('bookings.markShared')}</span>
                           </Button>
 
                           <Button
@@ -3359,7 +3389,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             className="text-xs h-8 gap-1.5 border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            <span>Mark Selection Completed</span>
+                            <span>{t('bookings.markSelectionCompleted')}</span>
                           </Button>
                         </div>
                       </div>
@@ -3367,7 +3397,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   })
                 ) : (
                   <div className="p-6 text-center text-xs text-muted-foreground border border-dashed rounded-xl space-y-3">
-                    <p>No selection boards found for this booking yet.</p>
+                    <p>{t('bookings.noSelectionBoards')}</p>
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       <Button
                         size="sm"
@@ -3380,7 +3410,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         ) : (
                           <Plus className="w-3.5 h-3.5" />
                         )}
-                        <span>Create Photo Selection Board</span>
+                        <span>{t('bookings.createSelectionBoard')}</span>
                       </Button>
                       <Button
                         size="sm"
@@ -3388,7 +3418,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         onClick={() => router.push('/operations/selections')}
                         className="text-xs h-8"
                       >
-                        Open Selection Desk
+                        {t('bookings.openSelectionDesk')}
                       </Button>
                     </div>
                   </div>
@@ -3406,7 +3436,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Wand2 className="w-4 h-4 text-primary" />
-                      <CardTitle className="text-sm font-bold">Photo Retouching &amp; Album Design</CardTitle>
+                      <CardTitle className="text-sm font-bold">{t('bookings.photoRetouchingTitle')}</CardTitle>
                     </div>
                     <Badge variant="outline" className="text-xs">
                       {booking.photoPostProdStatus || 'NOT_STARTED'}
@@ -3415,7 +3445,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 </CardHeader>
                 <CardContent className="pt-4 space-y-3">
                   <p className="text-xs text-muted-foreground">
-                    Master color grading, skin tone retouching, and album spread design.
+                    {t('bookings.photoRetouchingDesc')}
                   </p>
                   <div className="flex items-center gap-2 pt-2">
                     <Button
@@ -3425,7 +3455,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       className="text-xs h-8 font-semibold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
                     >
                       <Play className="w-3 h-3" />
-                      Start Retouching
+                      {t('bookings.startRetouching')}
                     </Button>
                     <Button
                       size="sm"
@@ -3435,7 +3465,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       className="text-xs h-8 font-semibold gap-1"
                     >
                       <Check className="w-3 h-3" />
-                      Mark Ready for Review
+                      {t('bookings.markReadyReview')}
                     </Button>
                   </div>
                 </CardContent>
@@ -3447,7 +3477,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Film className="w-4 h-4 text-primary" />
-                      <CardTitle className="text-sm font-bold">Cinematic Video &amp; Teaser Editing</CardTitle>
+                      <CardTitle className="text-sm font-bold">{t('bookings.videoEditingTitle')}</CardTitle>
                     </div>
                     <Badge variant="outline" className="text-xs">
                       {booking.videoPostProdStatus || 'NOT_STARTED'}
@@ -3456,7 +3486,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 </CardHeader>
                 <CardContent className="pt-4 space-y-3">
                   <p className="text-xs text-muted-foreground">
-                    Cinematic cuts, teaser reels, multi-camera audio sync, and color mastering.
+                    {t('bookings.videoEditingDesc')}
                   </p>
                   <div className="flex items-center gap-2 pt-2">
                     <Button
@@ -3466,7 +3496,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       className="text-xs h-8 font-semibold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
                     >
                       <Play className="w-3 h-3" />
-                      Start Video Editing
+                      {t('bookings.startVideoEditing')}
                     </Button>
                     <Button
                       size="sm"
@@ -3476,7 +3506,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       className="text-xs h-8 font-semibold gap-1"
                     >
                       <Check className="w-3 h-3" />
-                      Mark Ready for Review
+                      {t('bookings.markReadyReview')}
                     </Button>
                   </div>
                 </CardContent>
@@ -3494,15 +3524,15 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold text-foreground truncate">
-                          Album Project: {albumProject.title}
+                          {t('bookings.albumProjectLabel', { title: albumProject.title })}
                         </span>
                         <Badge variant="outline" className="text-[10px]">
                           {albumProject.status}
                         </Badge>
                       </div>
                       <p className="text-[11px] text-muted-foreground">
-                        {albumProject._count?.pages ?? albumProject.totalSheets ?? 0} spread(s)/page(s)
-                        {albumProject.editor?.name ? ` • Designer: ${albumProject.editor.name}` : ''}
+                        {t('bookings.spreadsPages', { count: albumProject._count?.pages ?? albumProject.totalSheets ?? 0 })}
+                        {albumProject.editor?.name ? ` ${t('bookings.designerPrefix', { name: albumProject.editor.name })}` : ''}
                       </p>
                     </div>
                   </div>
@@ -3511,13 +3541,13 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       <Link href={`/portal/${customer.portalAccessCode}/album/${albumProject.id}`}>
                         <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5">
                           <ExternalLink className="w-3.5 h-3.5" />
-                          <span>Open Album Proof</span>
+                          <span>{t('bookings.openAlbumProof')}</span>
                         </Button>
                       </Link>
                     )}
                     <Link href="/operations/post-production">
                       <Button size="sm" variant="ghost" className="h-8 text-xs gap-1">
-                        <span>Post-Prod Studio</span>
+                        <span>{t('bookings.postProdStudio')}</span>
                       </Button>
                     </Link>
                   </div>
@@ -3532,14 +3562,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="flex items-center gap-2">
                     <ListChecks className="w-4 h-4 text-primary" />
                     <CardTitle className="text-sm font-bold">
-                      Editing Workflow Tasks &amp; Editor Magic Links
+                      {t('bookings.editingTasksTitle')}
                     </CardTitle>
                     <Badge variant="secondary" className="text-[10px]">
-                      {workflowTasks.length} Task{workflowTasks.length === 1 ? '' : 's'}
+                      {workflowTasks.length === 1
+                        ? t('bookings.taskSingular', { count: workflowTasks.length })
+                        : t('bookings.taskPlural', { count: workflowTasks.length })}
                     </Badge>
                     {booking.postProductionJob?.status && (
                       <Badge variant="outline" className="text-[10px]">
-                        Pipeline: {booking.postProductionJob.status}
+                        {t('bookings.pipelinePrefix', { status: booking.postProductionJob.status })}
                       </Badge>
                     )}
                   </div>
@@ -3549,11 +3581,11 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-md border"
                   >
                     <ExternalLink className="w-3 h-3" />
-                    <span>Kanban Board (All Projects)</span>
+                    <span>{t('bookings.kanbanBoardAll')}</span>
                   </Link>
                 </div>
                 <CardDescription className="text-xs">
-                  Assign in-house or external editors, update task progress, and share zero-login `/portal/editor/[token]` Magic Links.
+                  {t('bookings.editingTasksDesc')}
                 </CardDescription>
               </CardHeader>
 
@@ -3561,7 +3593,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 {workflowTasks.length === 0 ? (
                   <div className="p-6 text-center border border-dashed rounded-xl space-y-3">
                     <p className="text-xs text-muted-foreground">
-                      No editing tasks initialized for this booking yet.
+                      {t('bookings.noEditingTasks')}
                     </p>
                     <Button
                       size="sm"
@@ -3574,7 +3606,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       ) : (
                         <Sparkles className="w-3.5 h-3.5" />
                       )}
-                      <span>{isInitializingTasks ? 'Initializing...' : 'Initialize Default Tasks'}</span>
+                      <span>{isInitializingTasks ? t('bookings.initializing') : t('bookings.initDefaultTasks')}</span>
                     </Button>
                   </div>
                 ) : (
@@ -3629,7 +3661,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             >
                               {WORKFLOW_TASK_STATUSES.map((st) => (
                                 <option key={st.value} value={st.value}>
-                                  {st.label}
+                                  {t(st.key)}
                                 </option>
                               ))}
                             </select>
@@ -3645,7 +3677,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                               aria-label="Assign Editor"
                               className="h-8 text-[11px] px-2 rounded-md border bg-background text-foreground max-w-[165px]"
                             >
-                              <option value="">Unassigned Editor</option>
+                              <option value="">{t('bookings.unassignedEditor')}</option>
                               {availableEditors.map((ed) => (
                                 <option key={ed.id} value={ed.id}>
                                   {ed.name} {ed.designation ? `(${ed.designation})` : ''}
@@ -3679,14 +3711,14 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                   onClick={() => {
                                     if (typeof navigator !== 'undefined' && navigator.clipboard) {
                                       navigator.clipboard.writeText(editorMagicUrl);
-                                      toast.success('Editor Magic Link copied to clipboard!');
+                                      toast.success(t('bookings.toastEditorLinkCopied'));
                                     }
                                   }}
                                   className="h-8 text-[11px] px-2.5 gap-1"
                                   title="Copy /portal/editor/[token] link"
                                 >
                                   <Copy className="w-3 h-3" />
-                                  <span>Magic Link</span>
+                                  <span>{t('bookings.magicLinkBtn')}</span>
                                 </Button>
 
                                 <a
@@ -3698,10 +3730,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-[11px] font-medium"
-                                  title="Share Editor Magic Link on WhatsApp"
+                                  title={t('bookings.sendViaWhatsapp')}
                                 >
                                   <MessageCircle className="w-3 h-3" />
-                                  <span>WhatsApp</span>
+                                  <span>{t('common.whatsapp')}</span>
                                 </a>
                               </>
                             ) : (
@@ -3716,7 +3748,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                 className="h-8 text-[11px] px-2.5 gap-1"
                               >
                                 <Link2 className="w-3 h-3" />
-                                <span>Magic Link</span>
+                                <span>{t('bookings.magicLinkBtn')}</span>
                               </Button>
                             )}
                           </div>
@@ -3737,16 +3769,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <CheckSquare className="w-4 h-4 text-primary" />
-                      <CardTitle className="text-sm font-bold">1. 3D Album Layout Approval</CardTitle>
+                      <CardTitle className="text-sm font-bold">{t('bookings.albumApprovalTitle')}</CardTitle>
                     </div>
                     <Badge variant="outline" className={booking.albumClientApproved ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs' : 'text-xs'}>
-                      {booking.albumClientApproved ? '✓ Approved' : 'Pending Client Review'}
+                      {booking.albumClientApproved ? t('bookings.approvedBadge') : t('bookings.pendingClientReview')}
                     </Badge>
                   </div>
                 </CardHeader>
                 <CardContent className="pt-4 space-y-3">
                   <p className="text-xs text-muted-foreground">
-                    Client proofing of the flipbook photobook spreads and binding options.
+                    {t('bookings.albumApprovalDesc')}
                   </p>
                   <Button
                     size="sm"
@@ -3755,7 +3787,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     className="w-full text-xs h-9 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    Approve Album Layout for Master Printing
+                    {t('bookings.approveAlbumBtn')}
                   </Button>
                 </CardContent>
               </Card>
@@ -3765,16 +3797,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Film className="w-4 h-4 text-primary" />
-                      <CardTitle className="text-sm font-bold">2. Cinematic Film Cut Approval</CardTitle>
+                      <CardTitle className="text-sm font-bold">{t('bookings.videoApprovalTitle')}</CardTitle>
                     </div>
                     <Badge variant="outline" className={booking.videoClientApproved ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs' : 'text-xs'}>
-                      {booking.videoClientApproved ? '✓ Approved' : 'Pending Client Review'}
+                      {booking.videoClientApproved ? t('bookings.approvedBadge') : t('bookings.pendingClientReview')}
                     </Badge>
                   </div>
                 </CardHeader>
                 <CardContent className="pt-4 space-y-3">
                   <p className="text-xs text-muted-foreground">
-                    Client feedback and final cut sign-off for cinematic wedding film & reels.
+                    {t('bookings.videoApprovalDesc')}
                   </p>
                   <Button
                     size="sm"
@@ -3783,7 +3815,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     className="w-full text-xs h-9 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    Approve Final Video Cut
+                    {t('bookings.approveVideoBtn')}
                   </Button>
                 </CardContent>
               </Card>
@@ -3797,17 +3829,17 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <PackageCheck className="w-4 h-4 text-primary" />
-                    <CardTitle className="text-sm font-bold">Final Deliverables & Official Handover (Stage 4.7)</CardTitle>
+                    <CardTitle className="text-sm font-bold">{t('bookings.finalHandoverTitle')}</CardTitle>
                   </div>
                   <Badge variant="outline" className={booking.deliverableStatus === 'DELIVERED' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs' : 'text-xs'}>
-                    {booking.deliverableStatus === 'DELIVERED' ? '✓ Delivered' : 'Pending Delivery'}
+                    {booking.deliverableStatus === 'DELIVERED' ? t('bookings.deliveredBadge') : t('bookings.pendingDeliveryBadge')}
                   </Badge>
                 </div>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label className="text-xs font-semibold">Delivery Medium</Label>
+                    <Label className="text-xs font-semibold">{t('bookings.deliveryMediumLabel')}</Label>
                     <Input
                       value={handoverMedium}
                       onChange={(e) => setHandoverMedium(e.target.value)}
@@ -3816,7 +3848,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs font-semibold">Delivery / Courier Notes</Label>
+                    <Label className="text-xs font-semibold">{t('bookings.deliveryNotesLabel')}</Label>
                     <Input
                       value={handoverNotes}
                       onChange={(e) => setHandoverNotes(e.target.value)}
@@ -3828,7 +3860,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
                 {booking.deliveredAt && (
                   <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300">
-                    Handed over on: {formatDate(booking.deliveredAt, 'dd MMM yyyy, hh:mm a')}
+                    {t('bookings.handedOverOnLabel', { date: formatDate(booking.deliveredAt, 'dd MMM yyyy, hh:mm a') })}
                     {booking.deliverableNotes && <div className="text-[11px] mt-0.5 font-mono">{booking.deliverableNotes}</div>}
                   </div>
                 )}
@@ -3838,7 +3870,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       <span>
-                        Unpaid balance of <strong>₹{balanceDue.toLocaleString('en-IN')}</strong> remaining before final handover.
+                        {t('bookings.unpaidBalanceBanner', { amount: `₹${balanceDue.toLocaleString('en-IN')}` })}
                       </span>
                     </div>
                     <Button
@@ -3847,7 +3879,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                       onClick={() => setIsPaymentModalOpen(true)}
                       className="h-7 text-[11px] border-amber-500/40 shrink-0"
                     >
-                      Collect Balance First
+                      {t('bookings.collectBalanceFirst')}
                     </Button>
                   </div>
                 )}
@@ -3869,7 +3901,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   className="text-xs h-9 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                 >
                   <PackageCheck className="w-3.5 h-3.5" />
-                  Mark Final Deliverable Handed Over (Marks Booking COMPLETED)
+                  {t('bookings.markDeliveredCompleteBtn')}
                 </Button>
               </CardContent>
             </Card>
@@ -3877,7 +3909,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
             {/* Journey Tracker Component */}
             <div className="bg-card border rounded-2xl p-6 shadow-2xs">
               <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-4">
-                Live Production & Post-Sale Journey Timeline
+                {t('bookings.liveJourneyTimeline')}
               </h3>
               <JourneyTracker
                 status={booking.journeyStatus || 'BOOKED'}
@@ -3893,7 +3925,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
             {/* Journey Tracker Component */}
             <div className="bg-card border rounded-2xl p-6 shadow-2xs print:hidden">
               <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-4">
-                Production & Post-Sale Journey Status
+                {t('bookings.prodJourneyStatus')}
               </h3>
               <JourneyTracker
                 status={booking.journeyStatus || 'BOOKED'}
@@ -3929,16 +3961,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-amber-600" />
-              <span>{editingFreelancerId ? 'Edit Project Freelancer' : 'Add Project Freelancer'}</span>
+              <span>{editingFreelancerId ? t('bookings.editFreelancerTitle') : t('bookings.addFreelancerTitle')}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              External freelancers do not create ERP login accounts. They receive shoot details via WhatsApp Magic Link.
+              {t('bookings.freelancerModalDesc')}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCreateProjectFreelancer} className="space-y-3 pt-1 max-h-[75vh] overflow-y-auto pr-1">
             <div className="space-y-1">
-              <Label className="text-xs font-semibold">Full Name *</Label>
+              <Label className="text-xs font-semibold">{t('bookings.fullNameStar')}</Label>
               <Input
                 value={newFreeName}
                 onChange={(e) => setNewFreeName(e.target.value)}
@@ -3950,7 +3982,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Mobile Number *</Label>
+                <Label className="text-xs font-semibold">{t('bookings.mobileNumberStar')}</Label>
                 <Input
                   value={newFreePhone}
                   onChange={(e) => setNewFreePhone(e.target.value)}
@@ -3960,11 +3992,11 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">WhatsApp Number</Label>
+                <Label className="text-xs font-semibold">{t('bookings.whatsappNumber')}</Label>
                 <Input
                   value={newFreeWhatsapp}
                   onChange={(e) => setNewFreeWhatsapp(e.target.value)}
-                  placeholder="Same as mobile if blank"
+                  placeholder={t('bookings.sameAsMobilePlaceholder')}
                   className="h-9 text-xs"
                 />
               </div>
@@ -3972,7 +4004,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Specialty *</Label>
+                <Label className="text-xs font-semibold">{t('bookings.specialtyStar')}</Label>
                 <Input
                   value={newFreeSpecialty}
                   onChange={(e) => setNewFreeSpecialty(e.target.value)}
@@ -3982,7 +4014,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Default Day Rate (₹)</Label>
+                <Label className="text-xs font-semibold">{t('bookings.defaultDayRate')}</Label>
                 <Input
                   type="number"
                   min="0"
@@ -4004,10 +4036,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 >
                   <span className="flex items-center gap-1.5">
                     <Landmark className="w-3.5 h-3.5 text-primary" />
-                    Bank / UPI Details (Optional — for Payouts)
+                    {t('bookings.bankUpiOptionalPayouts')}
                   </span>
                   <span className="text-[11px] text-primary font-medium">
-                    {showFreelancerBankFields ? 'Hide' : 'Add / Edit'}
+                    {showFreelancerBankFields ? t('bookings.hideLabel') : t('bookings.addEditLabel')}
                   </span>
                 </button>
 
@@ -4015,7 +4047,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                   <div className="space-y-2.5 pt-1 border-t border-border/60">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-medium">UPI ID</Label>
+                        <Label className="text-[11px] font-medium">{t('bookings.upiIdLabel')}</Label>
                         <Input
                           value={newFreeUpi}
                           onChange={(e) => setNewFreeUpi(e.target.value)}
@@ -4024,7 +4056,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-medium">PAN Number (TDS)</Label>
+                        <Label className="text-[11px] font-medium">{t('bookings.panNumberLabel')}</Label>
                         <Input
                           value={newFreePan}
                           onChange={(e) => setNewFreePan(e.target.value.toUpperCase())}
@@ -4036,16 +4068,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-medium">Account Holder Name</Label>
+                        <Label className="text-[11px] font-medium">{t('bookings.accountHolderLabel')}</Label>
                         <Input
                           value={newFreeAccHolder}
                           onChange={(e) => setNewFreeAccHolder(e.target.value)}
-                          placeholder="Name as per bank"
+                          placeholder={t('bookings.accountHolderLabel')}
                           className="h-8 text-xs"
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-medium">Bank Name</Label>
+                        <Label className="text-[11px] font-medium">{t('bookings.bankNameLabel')}</Label>
                         <Input
                           value={newFreeBankName}
                           onChange={(e) => setNewFreeBankName(e.target.value)}
@@ -4056,16 +4088,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-medium">Bank Account Number</Label>
+                        <Label className="text-[11px] font-medium">{t('bookings.accountNumberLabel')}</Label>
                         <Input
                           value={newFreeAccNum}
                           onChange={(e) => setNewFreeAccNum(e.target.value)}
-                          placeholder="9-18 digit account no."
+                          placeholder={t('bookings.accountNumberLabel')}
                           className="h-8 text-xs font-mono"
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-medium">IFSC Code</Label>
+                        <Label className="text-[11px] font-medium">{t('bookings.ifscCodeLabel')}</Label>
                         <Input
                           value={newFreeIfsc}
                           onChange={(e) => setNewFreeIfsc(e.target.value.toUpperCase())}
@@ -4082,7 +4114,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               <div className="rounded-lg border border-dashed bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground flex items-center gap-2">
                 <Landmark className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
                 <span>
-                  Bank / UPI details are hidden and restricted to Studio Owner, Admin, and Finance roles.
+                  {t('bookings.bankHiddenRbacNotice')}
                 </span>
               </div>
             )}
@@ -4095,7 +4127,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 onClick={() => setShowAddFreelancerModal(false)}
                 className="text-xs h-8"
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -4110,10 +4142,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 )}
                 <span>
                   {isCreatingFreelancer
-                    ? 'Saving...'
+                    ? t('common.saving')
                     : editingFreelancerId
-                    ? 'Update Freelancer'
-                    : 'Save & Select Freelancer'}
+                    ? t('bookings.updateFreelancer')
+                    : t('bookings.saveSelectFreelancer')}
                 </span>
               </Button>
             </div>
@@ -4127,11 +4159,10 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2 text-amber-600 dark:text-amber-400">
               <AlertTriangle className="w-4 h-4" />
-              <span>Unpaid Balance Remaining</span>
+              <span>{t('bookings.unpaidBalanceModalTitle')}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              This booking still has an unpaid balance of{' '}
-              <strong>₹{balanceDue.toLocaleString('en-IN')}</strong>. Would you like to record the payment first, or finalize delivery on credit (marks Booking COMPLETED)?
+              {t('bookings.unpaidBalanceModalDesc', { amount: `₹${balanceDue.toLocaleString('en-IN')}` })}
             </DialogDescription>
           </DialogHeader>
 
@@ -4143,7 +4174,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               onClick={() => setShowDeliveryBalanceConfirm(false)}
               className="text-xs h-8"
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -4156,7 +4187,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               className="text-xs h-8 gap-1.5"
             >
               <CreditCard className="w-3.5 h-3.5" />
-              <span>Record Payment</span>
+              <span>{t('bookings.recordPayment')}</span>
             </Button>
             <Button
               type="button"
@@ -4173,7 +4204,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               className="text-xs h-8 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
             >
               <PackageCheck className="w-3.5 h-3.5" />
-              <span>Deliver on Credit &amp; Complete</span>
+              <span>{t('bookings.deliverOnCreditComplete')}</span>
             </Button>
           </div>
         </DialogContent>

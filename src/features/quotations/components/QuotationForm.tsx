@@ -60,6 +60,7 @@ import {
 import { PackagePicker } from './PackagePicker';
 import { SaveAsPackageDialog } from './SaveAsPackageDialog';
 import { calculateDocumentPricing } from '@/lib/finance/pricing-calculator';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface QuotationFormProps {
   lead?: {
@@ -117,6 +118,7 @@ export function QuotationForm({
   revisionNumber,
   mode = 'create',
 }: QuotationFormProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [selectedLeadId, setSelectedLeadId] = React.useState<string>(
@@ -292,7 +294,7 @@ export function QuotationForm({
         { name: 'Reception', date: evDate, venue: '' },
       ]);
     }
-    toast.success('Wedding slots (Bride/Groom & Ceremony/Reception) added');
+    toast.success(t('quotations.toastWeddingSlotsAdded'));
   };
 
   // Dynamic Array Handlers
@@ -436,7 +438,7 @@ export function QuotationForm({
         }
       }
     }
-    toast.error('Please review highlighted fields before generating the quotation.');
+    toast.error(t('quotations.toastReviewFields'));
   };
 
   const onSubmit = async (values: QuotationFormValues) => {
@@ -536,7 +538,7 @@ export function QuotationForm({
 
         const res = await updateRevisionDraftAction(updatePayload as unknown as Parameters<typeof updateRevisionDraftAction>[0]);
         if (res.success) {
-          toast.success(`Draft saved successfully!`);
+          toast.success(t('quotations.toastDraftSaved'));
           if (onSuccess) {
             onSuccess(res.data);
           } else if (quotationId || res.data?.id) {
@@ -545,7 +547,7 @@ export function QuotationForm({
             router.push('/sales/quotations');
           }
         } else {
-          toast.error(res.error || 'Failed to update quotation draft.');
+          toast.error(res.error || t('quotations.toastDraftFailed'));
         }
         return;
       }
@@ -580,7 +582,7 @@ export function QuotationForm({
 
         const res = await createRevisionAction(revisionPayload as unknown as Parameters<typeof createRevisionAction>[0]);
         if (res.success) {
-          toast.success(`Revision created successfully!`);
+          toast.success(t('quotations.toastRevisionSaved'));
           if (onSuccess) {
             onSuccess(res.data);
           } else if (quotationId || res.data?.id) {
@@ -589,7 +591,7 @@ export function QuotationForm({
             router.push('/sales/quotations');
           }
         } else {
-          toast.error(res.error || 'Failed to create revision.');
+          toast.error(res.error || t('quotations.toastRevisionFailed'));
         }
         return;
       }
@@ -597,7 +599,7 @@ export function QuotationForm({
       // 3. Create new quotation
       const resolvedLeadId = lead?.id || selectedLeadId || values.leadId;
       if (!resolvedLeadId || resolvedLeadId === 'temp-lead-id') {
-        toast.error('Please select an active Lead / Client Prospect before creating this quotation.');
+        toast.error(t('quotations.toastSelectLead'));
         return;
       }
 
@@ -630,7 +632,7 @@ export function QuotationForm({
 
       const res = await createQuotationAction(payload as unknown as Parameters<typeof createQuotationAction>[0]);
       if (res.success) {
-        toast.success('Quotation generated successfully!');
+        toast.success(t('quotations.toastGenerated'));
         if (onSuccess) {
           onSuccess(res.data);
         } else if (res.data?.id) {
@@ -639,18 +641,18 @@ export function QuotationForm({
           router.push('/sales/quotations');
         }
       } else {
-        toast.error(res.error || 'Failed to generate quotation.');
+        toast.error(res.error || t('quotations.toastGenerateFailed'));
       }
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'An unexpected error occurred during submission.');
+      toast.error((err as Error).message || t('quotations.toastSubmitError'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const submitButtonLabel = isSubmitting
-    ? (mode === 'edit' ? 'Saving Draft...' : mode === 'revise' ? 'Creating Revision...' : 'Generating...')
-    : (mode === 'edit' ? 'Update Revision Draft' : mode === 'revise' ? `Save as Revision R${(revisionNumber || 1) + 1}` : 'Generate Quotation');
+    ? (mode === 'edit' ? t('quotations.savingDraft') : mode === 'revise' ? t('quotations.creatingRevisionBtn') : t('quotations.generating'))
+    : (mode === 'edit' ? t('quotations.updateRevisionDraft') : mode === 'revise' ? t('quotations.saveAsRevision', { num: (revisionNumber || 1) + 1 }) : t('quotations.generateQuotation'));
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-8">
@@ -669,10 +671,10 @@ export function QuotationForm({
             </Button>
             <h1 className="text-2xl font-bold tracking-tight">
               {mode === 'revise'
-                ? `Create Revision (R${(revisionNumber || 1) + 1})`
+                ? t('quotations.createRevisionTitle', { num: (revisionNumber || 1) + 1 })
                 : mode === 'edit'
-                ? `Edit Quotation (Rev #${revisionNumber || 1})`
-                : 'Advanced Quotation Builder'}
+                ? t('quotations.editQuotationTitle', { num: revisionNumber || 1 })
+                : t('quotations.builderTitle')}
             </h1>
             {lead?.leadCode && (
               <Badge variant="secondary" className="font-mono text-xs">
@@ -681,16 +683,16 @@ export function QuotationForm({
             )}
             {mode === 'edit' && (
               <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-300 text-xs font-semibold">
-                Draft Revision
+                {t('quotations.draftRevisionBadge')}
               </Badge>
             )}
           </div>
           <p className="text-xs text-muted-foreground pl-10">
             {mode === 'revise'
-              ? 'Modify services, deliverables, and rates to create a new revision based on client feedback.'
+              ? t('quotations.reviseSubtitle')
               : mode === 'edit'
-              ? 'Adjust line items, packages, itinerary, and terms for this draft proposal.'
-              : 'Configure subjects, itinerary functions, catalog packages, and deliverables with upselling base limits.'}
+              ? t('quotations.editSubtitle')
+              : t('quotations.createSubtitle')}
           </p>
         </div>
 
@@ -702,7 +704,7 @@ export function QuotationForm({
             onClick={() => router.back()}
             disabled={isSubmitting}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
@@ -739,16 +741,16 @@ export function QuotationForm({
                     </div>
                     <div>
                       <CardTitle className="text-sm font-bold text-foreground">
-                        Select Lead / Prospect (Stage 3A)
+                        {t('quotations.selectLeadTitle')}
                       </CardTitle>
                       <CardDescription className="text-xs">
-                        Bind this quotation to an active qualified lead from your studio pipeline.
+                        {t('quotations.selectLeadDesc')}
                       </CardDescription>
                     </div>
                   </div>
                   {selectedLeadId && (
                     <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs">
-                      Lead Linked
+                      {t('quotations.leadLinked')}
                     </Badge>
                   )}
                 </div>
@@ -756,19 +758,19 @@ export function QuotationForm({
               <CardContent className="space-y-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="leadSelect" className="text-xs font-semibold">
-                    Client Lead / Inquirer <span className="text-destructive">*</span>
+                    {t('quotations.clientLeadLabel')} <span className="text-destructive">*</span>
                   </Label>
                   <Select
                     value={selectedLeadId}
                     onValueChange={handleLeadChange}
                   >
                     <SelectTrigger id="leadSelect" className="h-10 text-xs font-medium bg-background">
-                      <SelectValue placeholder="-- Choose an Active Lead from Pipeline --" />
+                      <SelectValue placeholder={t('quotations.chooseLeadPlaceholder')} />
                     </SelectTrigger>
                     <SelectContent className="max-h-64">
                       {leads.length === 0 ? (
                         <div className="p-3 text-xs text-muted-foreground text-center">
-                          No active leads found. Please create or convert a lead first.
+                          {t('quotations.noActiveLeads')}
                         </div>
                       ) : (
                         leads.map((l) => (
@@ -777,7 +779,7 @@ export function QuotationForm({
                               {l.leadCode}
                             </span>
                             <span className="font-medium mr-2">{l.customerName}</span>
-                            <span className="text-muted-foreground">({l.customerPhone || 'No Phone'})</span>
+                            <span className="text-muted-foreground">({l.customerPhone || t('bookings.noPhone')})</span>
                           </SelectItem>
                         ))
                       )}
@@ -788,15 +790,15 @@ export function QuotationForm({
                 {selectedLeadId && (
                   <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border text-xs grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div>
-                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Client Name</span>
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">{t('quotations.clientName')}</span>
                       <span className="font-medium text-foreground">{form.watch('customerName') || 'N/A'}</span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Phone Number</span>
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">{t('quotations.phoneNumber')}</span>
                       <span className="font-medium text-foreground">{form.watch('customerPhone') || 'N/A'}</span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Email</span>
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">{t('quotations.emailAddress')}</span>
                       <span className="font-medium text-foreground">{form.watch('customerEmail') || 'N/A'}</span>
                     </div>
                   </div>
@@ -810,14 +812,14 @@ export function QuotationForm({
                   {lead.leadCode}
                 </Badge>
                 <span className="text-xs font-semibold text-foreground">
-                  Quotation for {lead.customerName}
+                  {t('quotations.quotationFor', { name: lead.customerName || '' })}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   ({lead.customerPhone})
                 </span>
               </div>
               <Badge variant="secondary" className="text-[10px]">
-                Direct Lead Handoff
+                {t('quotations.directLeadHandoff')}
               </Badge>
             </div>
           )}
@@ -827,15 +829,15 @@ export function QuotationForm({
             <CardHeader className="pb-4">
               <CardTitle className="text-base flex items-center gap-2">
                 <FileText className="w-4 h-4 text-primary" />
-                Quotation Metadata & Pricing Strategy
+                {t('quotations.metadataTitle')}
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-2 sm:col-span-3">
-                <Label htmlFor="title">Quotation Subject / Title *</Label>
+                <Label htmlFor="title">{t('quotations.subjectTitleLabel')}</Label>
                 <Input
                   id="title"
-                  placeholder="e.g. Wedding Photography & Cinematic Film Proposal"
+                  placeholder={t('quotations.subjectTitlePlaceholder')}
                   {...form.register('title')}
                 />
                 {form.formState.errors.title && (
@@ -849,7 +851,7 @@ export function QuotationForm({
               <div className="space-y-2">
                 <Label htmlFor="pricingMode" className="flex items-center gap-1.5 font-medium">
                   <Tag className="w-3.5 h-3.5 text-primary" />
-                  Pricing Mode
+                  {t('quotations.pricingModeLabel')}
                 </Label>
                 <Select
                   value={watchedPricingMode}
@@ -868,7 +870,7 @@ export function QuotationForm({
                         form.setValue(`items.${idx}.discountValue`, null);
                       });
                       if (hadNonZero) {
-                        toast.info('Switched to Lump-Sum mode: individual line-item rates cleared.');
+                        toast.info(t('quotations.toastSwitchedLumpSum'));
                       }
                     }
                   }}
@@ -878,10 +880,10 @@ export function QuotationForm({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ITEMIZED">
-                      Item-Wise (Show all rates)
+                      {t('quotations.modeItemWise')}
                     </SelectItem>
                     <SelectItem value="LUMP_SUM">
-                      Lump-Sum (One total package price)
+                      {t('quotations.modeLumpSum')}
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -890,7 +892,7 @@ export function QuotationForm({
               <div className="space-y-2">
                 <Label htmlFor="eventDate" className="flex items-center gap-1.5">
                   <CalendarIcon className="w-3.5 h-3.5 text-muted-foreground" />
-                  Primary Event Date
+                  {t('quotations.primaryEventDate')}
                 </Label>
                 <Input id="eventDate" type="date" {...form.register('eventDate')} className="h-9 text-xs" />
               </div>
@@ -898,7 +900,7 @@ export function QuotationForm({
               <div className="space-y-2">
                 <Label htmlFor="validUntil" className="flex items-center gap-1.5">
                   <CalendarIcon className="w-3.5 h-3.5 text-muted-foreground" />
-                  Valid Until
+                  {t('quotations.validUntil')}
                 </Label>
                 <Input id="validUntil" type="date" {...form.register('validUntil')} className="h-9 text-xs" />
               </div>
@@ -908,8 +910,8 @@ export function QuotationForm({
                 <Info className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
                 <span>
                   {isLumpSum
-                    ? 'List all deliverables included in the package — leave row prices blank. Enter only the final agreed Package Amount on the right.'
-                    : 'Enter each service/deliverable with its own rate. Total calculates automatically from all rows.'}
+                    ? t('quotations.guideLumpSum')
+                    : t('quotations.guideItemWise')}
                 </span>
               </div>
             </CardContent>
@@ -926,17 +928,19 @@ export function QuotationForm({
               <AccordionTrigger className="hover:no-underline py-4">
                 <div className="flex items-center gap-2 text-base font-semibold">
                   <Users className="w-4 h-4 text-primary" />
-                  <span>Event Subjects & VIPs</span>
+                  <span>{t('quotations.subjectsTitle')}</span>
                   <Badge variant="outline" className="ml-2 text-xs font-normal">
-                    {subjectFields.length} {subjectFields.length === 1 ? 'Person' : 'People'}
+                    {subjectFields.length === 1
+                      ? t('quotations.personSingular', { count: subjectFields.length })
+                      : t('quotations.personPlural', { count: subjectFields.length })}
                   </Badge>
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pt-2 pb-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground">
-                    Record key clients, hosts, or VIPs (optional — add wedding roles only if relevant).
-                    {activeEventType ? ` Detected event type: ${activeEventType}.` : ''}
+                    {t('quotations.subjectsHint')}
+                    {activeEventType ? ` ${t('quotations.detectedEventType', { type: activeEventType })}` : ''}
                   </p>
                   {subjectFields.length === 0 && (
                     <Button
@@ -947,14 +951,14 @@ export function QuotationForm({
                       className="h-7 text-[11px] border-dashed"
                     >
                       <Sparkles className="w-3 h-3 mr-1 text-primary" />
-                      + Add Wedding Slots (Bride/Groom &amp; Ceremony/Reception)
+                      {t('quotations.addWeddingSlots')}
                     </Button>
                   )}
                 </div>
 
                 {subjectFields.length === 0 && (
                   <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-xs text-muted-foreground">
-                    No subjects added yet (optional — add Client, Host, Brand Contact, Birthday Person, or Wedding Couple below).
+                    {t('quotations.subjectsEmpty')}
                   </div>
                 )}
 
@@ -967,7 +971,7 @@ export function QuotationForm({
                       <div className="flex items-center justify-between gap-2 border-b pb-2">
                         <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
                           <Heart className="w-3.5 h-3.5 text-rose-500" />
-                          Subject #{index + 1}
+                          {t('quotations.subjectNum', { num: index + 1 })}
                         </span>
                         <Button
                           type="button"
@@ -982,38 +986,38 @@ export function QuotationForm({
 
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                         <div>
-                          <Label className="text-xs">Role</Label>
+                          <Label className="text-xs">{t('quotations.roleLabel')}</Label>
                           <Select
                             value={form.watch(`subjects.${index}.role`) || 'Client'}
                             onValueChange={(val) => form.setValue(`subjects.${index}.role`, val || 'Client')}
                           >
                             <SelectTrigger className="h-8 text-xs mt-1">
-                              <SelectValue placeholder="Role" />
+                              <SelectValue placeholder={t('quotations.roleLabel')} />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="Bride">Bride</SelectItem>
-                              <SelectItem value="Groom">Groom</SelectItem>
-                              <SelectItem value="Client">Client</SelectItem>
-                              <SelectItem value="Father of Bride">Father of Bride</SelectItem>
-                              <SelectItem value="Mother of Bride">Mother of Bride</SelectItem>
-                              <SelectItem value="Father of Groom">Father of Groom</SelectItem>
-                              <SelectItem value="Mother of Groom">Mother of Groom</SelectItem>
-                              <SelectItem value="Other">Other VIP</SelectItem>
+                              <SelectItem value="Bride">{t('quotations.roles.bride')}</SelectItem>
+                              <SelectItem value="Groom">{t('quotations.roles.groom')}</SelectItem>
+                              <SelectItem value="Client">{t('quotations.roles.client')}</SelectItem>
+                              <SelectItem value="Father of Bride">{t('quotations.roles.fatherBride')}</SelectItem>
+                              <SelectItem value="Mother of Bride">{t('quotations.roles.motherBride')}</SelectItem>
+                              <SelectItem value="Father of Groom">{t('quotations.roles.fatherGroom')}</SelectItem>
+                              <SelectItem value="Mother of Groom">{t('quotations.roles.motherGroom')}</SelectItem>
+                              <SelectItem value="Other">{t('quotations.roles.otherVip')}</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
 
                         <div>
-                          <Label className="text-xs">Full Name</Label>
+                          <Label className="text-xs">{t('quotations.fullName')}</Label>
                           <Input
-                            placeholder="e.g. Ananya Sharma"
+                            placeholder={t('quotations.fullNamePlaceholder')}
                             {...form.register(`subjects.${index}.name` as const)}
                             className="h-8 text-xs mt-1"
                           />
                         </div>
 
                         <div>
-                          <Label className="text-xs">Phone Number</Label>
+                          <Label className="text-xs">{t('quotations.phoneNumber')}</Label>
                           <Input
                             placeholder="+91 98765 43210"
                             {...form.register(`subjects.${index}.phone` as const)}
@@ -1022,7 +1026,7 @@ export function QuotationForm({
                         </div>
 
                         <div>
-                          <Label className="text-xs">Email Address</Label>
+                          <Label className="text-xs">{t('quotations.emailAddress')}</Label>
                           <Input
                             placeholder="ananya@example.com"
                             {...form.register(`subjects.${index}.email` as const)}
@@ -1035,7 +1039,7 @@ export function QuotationForm({
                         <div>
                           <Label className="text-xs flex items-center gap-1 text-muted-foreground">
                             <CalendarIcon className="w-3 h-3" />
-                            Birth Date (For Birthday Greetings)
+                            {t('quotations.birthDateLabel')}
                           </Label>
                           <Input
                             type="date"
@@ -1047,7 +1051,7 @@ export function QuotationForm({
                         <div>
                           <Label className="text-xs flex items-center gap-1 text-muted-foreground">
                             <Heart className="w-3 h-3" />
-                            Anniversary Date
+                            {t('quotations.anniversaryDate')}
                           </Label>
                           <Input
                             type="date"
@@ -1079,7 +1083,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    + Add Subject
+                    {t('quotations.addSubject')}
                   </Button>
                   <Button
                     type="button"
@@ -1098,7 +1102,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    Add Bride
+                    {t('quotations.addBride')}
                   </Button>
                   <Button
                     type="button"
@@ -1117,7 +1121,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    Add Groom
+                    {t('quotations.addGroom')}
                   </Button>
                 </div>
               </AccordionContent>
@@ -1128,16 +1132,18 @@ export function QuotationForm({
               <AccordionTrigger className="hover:no-underline py-4">
                 <div className="flex items-center gap-2 text-base font-semibold">
                   <Clock className="w-4 h-4 text-primary" />
-                  <span>Event Functions & Itinerary</span>
+                  <span>{t('quotations.functionsTitle')}</span>
                   <Badge variant="outline" className="ml-2 text-xs font-normal">
-                    {functionFields.length} {functionFields.length === 1 ? 'Function' : 'Functions'}
+                    {functionFields.length === 1
+                      ? t('quotations.functionSingular', { count: functionFields.length })
+                      : t('quotations.functionPlural', { count: functionFields.length })}
                   </Badge>
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pt-2 pb-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground">
-                    Organize coverage by shoot session, day, or event function to map line items cleanly (optional).
+                    {t('quotations.functionsHint')}
                   </p>
                   {functionFields.length === 0 && (
                     <Button
@@ -1148,14 +1154,14 @@ export function QuotationForm({
                       className="h-7 text-[11px] border-dashed"
                     >
                       <Sparkles className="w-3 h-3 mr-1 text-primary" />
-                      + Add Wedding Slots (Bride/Groom &amp; Ceremony/Reception)
+                      {t('quotations.addWeddingSlots')}
                     </Button>
                   )}
                 </div>
 
                 {functionFields.length === 0 && (
                   <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-xs text-muted-foreground">
-                    No functions or sessions added yet (optional — useful for multi-day shoots, corporate sessions, or wedding ceremonies).
+                    {t('quotations.functionsEmpty')}
                   </div>
                 )}
 
@@ -1168,7 +1174,7 @@ export function QuotationForm({
                       <div className="flex items-center justify-between gap-2 border-b pb-2">
                         <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
                           <CalendarIcon className="w-3.5 h-3.5 text-primary" />
-                          Function #{index + 1}
+                          {t('quotations.functionNum', { num: index + 1 })}
                         </span>
                         <Button
                           type="button"
@@ -1183,9 +1189,9 @@ export function QuotationForm({
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <Label className="text-xs">Function / Session Name</Label>
+                          <Label className="text-xs">{t('quotations.functionNameLabel')}</Label>
                           <Input
-                            placeholder="e.g. Main Shoot, Day 1 Session, Birthday Party, or Ceremony"
+                            placeholder={t('quotations.functionNamePlaceholder')}
                             {...form.register(`functions.${index}.name` as const)}
                             className="h-8 text-xs mt-1 font-medium"
                           />
@@ -1194,7 +1200,7 @@ export function QuotationForm({
                         <div>
                           <Label className="text-xs flex items-center gap-1 text-muted-foreground">
                             <CalendarIcon className="w-3 h-3" />
-                            Date
+                            {t('quotations.dateLabel')}
                           </Label>
                           <Input
                             type="date"
@@ -1206,10 +1212,10 @@ export function QuotationForm({
                         <div>
                           <Label className="text-xs flex items-center gap-1 text-muted-foreground">
                             <MapPin className="w-3 h-3" />
-                            Venue / Location
+                            {t('quotations.venueLocationLabel')}
                           </Label>
                           <Input
-                            placeholder="e.g. Grand Ballroom, The Leela Palace"
+                            placeholder={t('quotations.venueLocationPlaceholder')}
                             {...form.register(`functions.${index}.venue` as const)}
                             className="h-8 text-xs mt-1"
                           />
@@ -1235,7 +1241,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    + Add Function
+                    {t('quotations.addFunction')}
                   </Button>
                   <Button
                     type="button"
@@ -1251,7 +1257,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    + Haldi
+                    {t('quotations.presetHaldi')}
                   </Button>
                   <Button
                     type="button"
@@ -1267,7 +1273,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    + Sangeet
+                    {t('quotations.presetSangeet')}
                   </Button>
                   <Button
                     type="button"
@@ -1283,7 +1289,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    + Wedding
+                    {t('quotations.presetWedding')}
                   </Button>
                   <Button
                     type="button"
@@ -1299,7 +1305,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    + Reception
+                    {t('quotations.presetReception')}
                   </Button>
                   <Button
                     type="button"
@@ -1315,7 +1321,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    Custom Function
+                    {t('quotations.customFunction')}
                   </Button>
                 </div>
               </AccordionContent>
@@ -1326,13 +1332,15 @@ export function QuotationForm({
               <AccordionTrigger className="hover:no-underline py-4">
                 <div className="flex items-center gap-2 text-base font-semibold">
                   <Sparkles className="w-4 h-4 text-primary" />
-                  <span>Line Items & Packages</span>
+                  <span>{t('quotations.itemsTitle')}</span>
                   <Badge variant="outline" className="ml-2 text-xs font-normal">
-                    {itemFields.length} {itemFields.length === 1 ? 'Item' : 'Items'}
+                    {itemFields.length === 1
+                      ? t('quotations.itemSingular', { count: itemFields.length })
+                      : t('quotations.itemPlural', { count: itemFields.length })}
                   </Badge>
                   {isLumpSum && (
                     <Badge variant="secondary" className="ml-1 text-xs bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                      Lump Sum Mode
+                      {t('quotations.lumpSumBadge')}
                     </Badge>
                   )}
                 </div>
@@ -1341,14 +1349,14 @@ export function QuotationForm({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <p className="text-xs text-muted-foreground">
                     {isLumpSum
-                      ? 'List all included services/deliverables. Leave row prices blank — enter only the agreed package total below or in the summary.'
-                      : 'Enter each service, days/units, and its unit rate (enter 0 only if complimentary).'}
+                      ? t('quotations.itemsLumpSumHint')
+                      : t('quotations.itemsItemWiseHint')}
                   </p>
                   <PackagePicker
                     append={appendItem}
                     tenantId={lead?.tenantId}
                     isLumpSum={isLumpSum}
-                    buttonLabel="Pick Package"
+                    buttonLabel={t('quotations.pickPackage')}
                     variant="outline"
                     size="sm"
                   />
@@ -1357,18 +1365,12 @@ export function QuotationForm({
                 <details className="rounded-lg border bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
                   <summary className="cursor-pointer font-medium text-foreground inline-flex items-center gap-1.5 select-none">
                     <HelpCircle className="w-3.5 h-3.5 text-primary" />
-                    How to fill line items (3 quick steps)
+                    {t('quotations.howToFillTitle')}
                   </summary>
                   <ol className="mt-2 space-y-1 pl-5 list-decimal text-[11px] leading-relaxed">
-                    <li>
-                      <strong className="text-foreground">Step 1:</strong> Choose <strong className="text-foreground">Item-Wise</strong> (separate rate per service) or <strong className="text-foreground">Lump-Sum</strong> (one total package price).
-                    </li>
-                    <li>
-                      <strong className="text-foreground">Step 2:</strong> Fill each row manually or click <strong className="text-foreground">Pick Package</strong> to load a saved template.
-                    </li>
-                    <li>
-                      <strong className="text-foreground">Step 3:</strong> Review Discount, GST (if applicable), and Advance/Total before saving — grey placeholders are only guides and are never saved.
-                    </li>
+                    <li>{t('quotations.howToFillStep1')}</li>
+                    <li>{t('quotations.howToFillStep2')}</li>
+                    <li>{t('quotations.howToFillStep3')}</li>
                   </ol>
                 </details>
 
@@ -1376,16 +1378,16 @@ export function QuotationForm({
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-muted/50 text-xs">
-                        <TableHead className={isLumpSum ? "w-[42%]" : "w-[30%]"}>Service / Item</TableHead>
-                        <TableHead className={isLumpSum ? "w-[28%]" : "w-[18%]"}>Mapped Function</TableHead>
-                        <TableHead className={isLumpSum ? "w-[10%] text-center" : "w-[8%] text-center"}>Qty</TableHead>
+                        <TableHead className={isLumpSum ? "w-[42%]" : "w-[30%]"}>{t('quotations.colServiceItem')}</TableHead>
+                        <TableHead className={isLumpSum ? "w-[28%]" : "w-[18%]"}>{t('quotations.colMappedFunction')}</TableHead>
+                        <TableHead className={isLumpSum ? "w-[10%] text-center" : "w-[8%] text-center"}>{t('quotations.colQty')}</TableHead>
                         {isLumpSum ? (
-                          <TableHead className="w-[16%]">Pricing</TableHead>
+                          <TableHead className="w-[16%]">{t('quotations.colPricing')}</TableHead>
                         ) : (
                           <>
-                            <TableHead className="w-[15%]">Rate (₹)</TableHead>
-                            <TableHead className="w-[15%]">Discount</TableHead>
-                            <TableHead className="w-[14%] text-right">Amount (₹)</TableHead>
+                            <TableHead className="w-[15%]">{t('quotations.colRateRupee')}</TableHead>
+                            <TableHead className="w-[15%]">{t('quotations.colDiscount')}</TableHead>
+                            <TableHead className="w-[14%] text-right">{t('quotations.colAmountRupee')}</TableHead>
                           </>
                         )}
                         <TableHead className="w-[36px]"></TableHead>
@@ -1400,7 +1402,7 @@ export function QuotationForm({
                             {/* Item Name & Description */}
                             <TableCell className="space-y-1.5">
                               <Input
-                                placeholder="e.g. Candid Photography, Traditional Video, 12x36 Album"
+                                placeholder={t('quotations.itemNamePlaceholder')}
                                 {...form.register(`items.${index}.itemName` as const)}
                                 className="h-9 text-sm"
                               />
@@ -1410,7 +1412,7 @@ export function QuotationForm({
                                 </p>
                               )}
                               <Textarea
-                                placeholder="e.g. Full day coverage, 2 crew members, all soft copies, 2–3 min highlight reel"
+                                placeholder={t('quotations.itemDescPlaceholder')}
                                 {...form.register(`items.${index}.description` as const)}
                                 className="text-xs min-h-[44px] resize-y"
                               />
@@ -1428,10 +1430,10 @@ export function QuotationForm({
                                 }}
                               >
                                 <SelectTrigger className="h-9 text-xs">
-                                  <SelectValue placeholder="Map to event..." />
+                                  <SelectValue placeholder={t('quotations.mapToEventPlaceholder')} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="none">-- All / General --</SelectItem>
+                                  <SelectItem value="none">{t('quotations.allGeneral')}</SelectItem>
                                   {watchedFunctions
                                     .filter((fn) => fn.name && fn.name.trim().length > 0)
                                     .map((fn, fIdx) => (
@@ -1453,7 +1455,7 @@ export function QuotationForm({
                                 className="h-9 text-sm text-center"
                               />
                               <p className="text-[10px] text-muted-foreground text-center">
-                                Days / units
+                                {t('quotations.daysUnits')}
                               </p>
                             </TableCell>
 
@@ -1464,7 +1466,7 @@ export function QuotationForm({
                                   variant="secondary"
                                   className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 text-xs font-medium"
                                 >
-                                  Included in Package
+                                  {t('quotations.includedInPackage')}
                                 </Badge>
                               </TableCell>
                             ) : (
@@ -1483,7 +1485,7 @@ export function QuotationForm({
                                           type="number"
                                           min="0"
                                           step="100"
-                                          placeholder="e.g. 15000"
+                                          placeholder={t('quotations.ratePlaceholder')}
                                           value={priceField.value ?? ''}
                                           onChange={(e) =>
                                             priceField.onChange(
@@ -1496,7 +1498,7 @@ export function QuotationForm({
                                     />
                                   </div>
                                   <p className="text-[10px] text-muted-foreground">
-                                    0 for complimentary
+                                    {t('quotations.complimentaryHint')}
                                   </p>
                                   {form.formState.errors.items?.[index]?.unitPrice && (
                                     <p className="text-[11px] text-destructive font-medium">
@@ -1518,9 +1520,9 @@ export function QuotationForm({
                                         <SelectValue />
                                       </SelectTrigger>
                                       <SelectContent>
-                                        <SelectItem value="NONE">None</SelectItem>
-                                        <SelectItem value="PERCENTAGE">%</SelectItem>
-                                        <SelectItem value="FIXED">Flat ₹</SelectItem>
+                                        <SelectItem value="NONE">{t('quotations.discountNone')}</SelectItem>
+                                        <SelectItem value="PERCENTAGE">{t('quotations.discountPct')}</SelectItem>
+                                        <SelectItem value="FIXED">{t('quotations.discountFlat')}</SelectItem>
                                       </SelectContent>
                                     </Select>
 
@@ -1594,10 +1596,10 @@ export function QuotationForm({
                     <div className="space-y-0.5">
                       <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                         <PackageCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        Lump Sum Package Grand Total (₹)
+                        {t('quotations.lumpSumTotalTitle')}
                       </span>
                       <p className="text-[11px] text-muted-foreground">
-                        Individual item rates are hidden from the client proposal. Enter the all-inclusive package price below.
+                        {t('quotations.lumpSumTotalDesc')}
                       </p>
                     </div>
                     <div className="w-full sm:w-52">
@@ -1627,7 +1629,7 @@ export function QuotationForm({
                         />
                       </div>
                       <p className="text-[10px] text-muted-foreground mt-1">
-                        Total agreed package price before discount/GST
+                        {t('quotations.lumpSumPriceHint')}
                       </p>
                       {form.formState.errors.lumpSumAmount && (
                         <p className="text-[11px] text-destructive font-medium mt-1">
@@ -1648,7 +1650,7 @@ export function QuotationForm({
                     className="w-full sm:w-auto border-dashed flex items-center gap-2"
                   >
                     <Plus className="w-4 h-4" />
-                    Add Custom Line Item
+                    {t('quotations.addCustomLineItem')}
                   </Button>
 
                   <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
@@ -1658,7 +1660,7 @@ export function QuotationForm({
                       isLumpSum={isLumpSum}
                       variant="outline"
                       size="sm"
-                      buttonLabel="Pick Package"
+                      buttonLabel={t('quotations.pickPackage')}
                     />
 
                     <SaveAsPackageDialog
@@ -1676,15 +1678,17 @@ export function QuotationForm({
               <AccordionTrigger className="hover:no-underline py-4">
                 <div className="flex items-center gap-2 text-base font-semibold">
                   <BookOpen className="w-4 h-4 text-primary" />
-                  <span>Deliverables & Upselling Limits</span>
+                  <span>{t('quotations.deliverablesTitle')}</span>
                   <Badge variant="outline" className="ml-2 text-xs font-normal">
-                    {deliverableFields.length} {deliverableFields.length === 1 ? 'Deliverable' : 'Deliverables'}
+                    {deliverableFields.length === 1
+                      ? t('quotations.deliverableSingular', { count: deliverableFields.length })
+                      : t('quotations.deliverablePlural', { count: deliverableFields.length })}
                   </Badge>
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pt-2 pb-5 space-y-4">
                 <p className="text-xs text-muted-foreground">
-                  Specify physical and digital deliverables (photobooks, teaser films, raw drives) with base page limits for upsell calculation.
+                  {t('quotations.deliverablesHint')}
                 </p>
 
                 <div className="space-y-3">
@@ -1703,7 +1707,7 @@ export function QuotationForm({
                             ) : (
                               <Video className="w-3.5 h-3.5 text-primary" />
                             )}
-                            Deliverable #{index + 1}
+                            {t('quotations.deliverableNum', { num: index + 1 })}
                           </span>
                           <Button
                             type="button"
@@ -1718,16 +1722,16 @@ export function QuotationForm({
 
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                           <div className="sm:col-span-2">
-                            <Label className="text-xs">Deliverable Name / Title</Label>
+                            <Label className="text-xs">{t('quotations.deliverableNameLabel')}</Label>
                             <Input
-                              placeholder="e.g. 40-Page Flush Mount Leather Album"
+                              placeholder={t('quotations.deliverableNamePlaceholder')}
                               {...form.register(`deliverables.${index}.name` as const)}
                               className="h-8 text-xs mt-1 font-medium"
                             />
                           </div>
 
                           <div>
-                            <Label className="text-xs">Type</Label>
+                            <Label className="text-xs">{t('quotations.typeLabel')}</Label>
                             <Select
                               value={currentType}
                               onValueChange={(val) =>
@@ -1738,17 +1742,17 @@ export function QuotationForm({
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="ALBUM">Photobook / Album</SelectItem>
-                                <SelectItem value="VIDEO">Cinematic Video</SelectItem>
-                                <SelectItem value="PHOTO_PRINT">Framed Prints</SelectItem>
-                                <SelectItem value="RAW_STORAGE">Raw Hard Drive / USB</SelectItem>
-                                <SelectItem value="OTHER">Other Deliverable</SelectItem>
+                                <SelectItem value="ALBUM">{t('quotations.deliverableTypes.album')}</SelectItem>
+                                <SelectItem value="VIDEO">{t('quotations.deliverableTypes.video')}</SelectItem>
+                                <SelectItem value="PHOTO_PRINT">{t('quotations.deliverableTypes.photoPrint')}</SelectItem>
+                                <SelectItem value="RAW_STORAGE">{t('quotations.deliverableTypes.rawStorage')}</SelectItem>
+                                <SelectItem value="OTHER">{t('quotations.deliverableTypes.other')}</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
 
                           <div>
-                            <Label className="text-xs">Quantity</Label>
+                            <Label className="text-xs">{t('quotations.quantityLabel')}</Label>
                             <Input
                               type="number"
                               min="1"
@@ -1762,17 +1766,17 @@ export function QuotationForm({
                           <div className="p-2.5 rounded bg-primary/5 border border-primary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="space-y-0.5">
                               <span className="text-xs font-semibold text-primary">
-                                Upselling Base Page Limit
+                                {t('quotations.upsellingLimitTitle')}
                               </span>
                               <p className="text-[11px] text-muted-foreground">
-                                Pages included in package base price. Any customer selections exceeding this limit will trigger extra page invoicing.
+                                {t('quotations.upsellingLimitDesc')}
                               </p>
                             </div>
                             <div className="w-full sm:w-36">
                               <Input
                                 type="number"
                                 min="10"
-                                placeholder="e.g. 40 pages"
+                                placeholder={t('quotations.pagesPlaceholder')}
                                 {...form.register(`deliverables.${index}.basePageLimit` as const)}
                                 className="h-8 text-xs font-mono bg-background text-center"
                               />
@@ -1801,7 +1805,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    + Photobook / Album
+                    {t('quotations.addAlbum')}
                   </Button>
                   <Button
                     type="button"
@@ -1818,7 +1822,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    + Video Film
+                    {t('quotations.addVideo')}
                   </Button>
                   <Button
                     type="button"
@@ -1835,7 +1839,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    + RAW Storage
+                    {t('quotations.addRawStorage')}
                   </Button>
                   <Button
                     type="button"
@@ -1852,7 +1856,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    Custom Deliverable
+                    {t('quotations.customDeliverable')}
                   </Button>
                 </div>
               </AccordionContent>
@@ -1864,17 +1868,17 @@ export function QuotationForm({
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
                 <FileText className="w-4 h-4 text-primary" />
-                Special Notes & Customer Instructions
+                {t('quotations.specialNotesTitle')}
               </CardTitle>
               <CardDescription>
-                Customer-specific preferences, shoot guidelines, or internal studio instructions.
+                {t('quotations.specialNotesCardDesc')}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <Textarea
                 id="notes"
                 rows={3}
-                placeholder="e.g. Client requested candid morning preparation shots. Special focus on elderly grandparents; drone shots subject to venue clearance..."
+                placeholder={t('quotations.specialNotesPlaceholder')}
                 {...form.register('notes')}
                 className="text-xs"
               />
@@ -1886,17 +1890,17 @@ export function QuotationForm({
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-primary" />
-                Terms & Conditions / Studio Policies
+                {t('quotations.termsCardTitle')}
               </CardTitle>
               <CardDescription>
-                Studio policies and commercial terms. Leave blank to automatically apply standard studio terms from settings.
+                {t('quotations.termsCardDesc')}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <Textarea
                 id="termsAndConditions"
                 rows={3}
-                placeholder="Leave blank to use default studio terms & policies from settings..."
+                placeholder={t('quotations.termsPlaceholder')}
                 {...form.register('termsAndConditions')}
                 className="text-xs"
               />
@@ -1912,33 +1916,33 @@ export function QuotationForm({
                     <Award className="w-4 h-4 text-amber-500 shrink-0" />
                     <div>
                       <div className="text-sm font-semibold text-foreground flex items-center gap-2">
-                        <span>Commitment &amp; Craft Tenets</span>
+                        <span>{t('quotations.tenetsTitle')}</span>
                         <Badge
                           variant={watchedShowTenets ? 'default' : 'secondary'}
                           className="text-[10px] font-medium h-5"
                         >
-                          {watchedShowTenets ? `${tenetFields.length} Shown` : 'Hidden'}
+                          {watchedShowTenets ? t('quotations.tenetsShown', { count: tenetFields.length }) : t('quotations.tenetsHidden')}
                         </Badge>
                       </div>
                       <p className="text-[11px] font-normal text-muted-foreground">
-                        Customize studio promises on this quotation or toggle visibility
+                        {t('quotations.tenetsDesc')}
                       </p>
                     </div>
                   </div>
                 </AccordionTrigger>
                 <div className="flex items-center gap-2 shrink-0 pl-2 border-l border-border/60">
-                  <span className="text-[11px] text-muted-foreground hidden sm:inline">Show</span>
+                  <span className="text-[11px] text-muted-foreground hidden sm:inline">{t('quotations.showLabel')}</span>
                   <Switch
                     checked={Boolean(watchedShowTenets)}
                     onCheckedChange={(checked) => form.setValue('showCommitmentTenets', checked, { shouldDirty: true })}
-                    aria-label="Show commitment tenets on proposal"
+                    aria-label={t('quotations.tenetsTitle')}
                   />
                 </div>
               </div>
               <AccordionContent className="pt-2 pb-5 space-y-3">
                 {!watchedShowTenets && (
                   <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
-                    Hidden for this quotation — Commitment &amp; Craft Tenets will not appear on the client proposal.
+                    {t('quotations.tenetsHiddenBanner')}
                   </p>
                 )}
 
@@ -1949,18 +1953,18 @@ export function QuotationForm({
                       className="p-3 rounded-xl border border-border/70 bg-muted/20 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start"
                     >
                       <div className="sm:col-span-4 space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Title *</Label>
+                        <Label className="text-[11px] text-muted-foreground">{t('quotations.tenetTitleLabel')}</Label>
                         <Input
                           {...form.register(`commitmentTenets.${index}.title` as const)}
-                          placeholder="e.g. Cinematic Master Craft"
+                          placeholder={t('quotations.tenetTitlePlaceholder')}
                           className="h-8 text-xs bg-background"
                         />
                       </div>
                       <div className="sm:col-span-7 space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Description</Label>
+                        <Label className="text-[11px] text-muted-foreground">{t('quotations.tenetDescLabel')}</Label>
                         <Input
                           {...form.register(`commitmentTenets.${index}.description` as const)}
-                          placeholder="e.g. Filmed on Sony FX3 & A7IV..."
+                          placeholder={t('quotations.tenetDescPlaceholder')}
                           className="h-8 text-xs bg-background"
                         />
                       </div>
@@ -1971,7 +1975,7 @@ export function QuotationForm({
                           size="sm"
                           onClick={() => removeTenet(index)}
                           className="h-8 px-2 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
-                          title="Remove tenet"
+                          title={t('quotations.removeTenet')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </Button>
@@ -1990,7 +1994,7 @@ export function QuotationForm({
                     className="h-8 text-xs border-dashed"
                   >
                     <Plus className="w-3.5 h-3.5 mr-1" />
-                    Add Tenet
+                    {t('quotations.addTenet')}
                   </Button>
                   <Button
                     type="button"
@@ -2002,12 +2006,12 @@ export function QuotationForm({
                         : DEFAULT_COMMITMENT_TENETS
                       ).map((t) => ({ ...t }));
                       replaceTenets(fallback);
-                      toast.success('Reset tenets to studio defaults');
+                      toast.success(t('quotations.toastTenetsReset'));
                     }}
                     className="h-8 text-xs text-muted-foreground"
                   >
                     <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                    Reset to Studio Defaults
+                    {t('quotations.resetTenets')}
                   </Button>
                 </div>
               </AccordionContent>
@@ -2021,7 +2025,7 @@ export function QuotationForm({
             <CardHeader className="pb-4 border-b">
               <CardTitle className="text-base flex items-center gap-2">
                 <Calculator className="w-4 h-4 text-primary" />
-                Financial Summary
+                {t('quotations.financialSummary')}
               </CardTitle>
             </CardHeader>
 
@@ -2030,16 +2034,16 @@ export function QuotationForm({
                 /* Lump Sum Mode Financial Summary */
                 <div className="space-y-4">
                   <div className="flex items-center justify-between pb-2 border-b">
-                    <span className="text-xs font-medium text-muted-foreground">Pricing Mode</span>
+                    <span className="text-xs font-medium text-muted-foreground">{t('quotations.pricingModeSummary')}</span>
                     <Badge variant="outline" className="text-xs bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200">
-                      Lump Sum Package
+                      {t('quotations.lumpSumPackage')}
                     </Badge>
                   </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="sidebarLumpSum" className="text-xs font-semibold text-foreground flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5 text-primary" />
-                      Package Price (₹)
+                      {t('quotations.packagePriceLabel')}
                     </Label>
                     <div className="relative flex items-center">
                       <span className="absolute left-3 text-xs font-semibold text-muted-foreground select-none pointer-events-none">
@@ -2068,7 +2072,7 @@ export function QuotationForm({
                       />
                     </div>
                     <p className="text-[10px] text-muted-foreground">
-                      Total agreed package price before discount/GST
+                      {t('quotations.lumpSumPriceHint')}
                     </p>
                     {form.formState.errors.lumpSumAmount && (
                       <p className="text-[11px] text-destructive font-medium">
@@ -2082,7 +2086,7 @@ export function QuotationForm({
                     <div className="flex justify-between text-xs">
                       <Label className="text-muted-foreground flex items-center gap-1">
                         <Tag className="w-3 h-3 text-muted-foreground" />
-                        Overall Discount
+                        {t('quotations.overallDiscount')}
                       </Label>
                       {calculation.quoteDiscountAmount > 0 && (
                         <span className="font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
@@ -2101,9 +2105,9 @@ export function QuotationForm({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="NONE">None</SelectItem>
-                          <SelectItem value="PERCENTAGE">% Pct</SelectItem>
-                          <SelectItem value="FIXED">Flat ₹</SelectItem>
+                          <SelectItem value="NONE">{t('quotations.discountNone')}</SelectItem>
+                          <SelectItem value="PERCENTAGE">{t('quotations.discountPct')}</SelectItem>
+                          <SelectItem value="FIXED">{t('quotations.discountFlat')}</SelectItem>
                         </SelectContent>
                       </Select>
                       <Controller
@@ -2133,7 +2137,7 @@ export function QuotationForm({
                     <div className="flex justify-between text-xs">
                       <Label className="text-muted-foreground flex items-center gap-1">
                         <Percent className="w-3 h-3 text-muted-foreground" />
-                        Applicable GST / Tax Rate (%)
+                        {t('quotations.gstTaxRate')}
                       </Label>
                       <span className="font-mono font-semibold">{formatMoney(calculation.taxAmount)}</span>
                     </div>
@@ -2147,22 +2151,22 @@ export function QuotationForm({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="0">0% (Non-GST / Exempt)</SelectItem>
-                        <SelectItem value="5">5% GST</SelectItem>
-                        <SelectItem value="12">12% GST</SelectItem>
-                        <SelectItem value="18">18% GST (Standard)</SelectItem>
-                        <SelectItem value="28">28% GST</SelectItem>
+                        <SelectItem value="0">{t('quotations.taxOption0')}</SelectItem>
+                        <SelectItem value="5">{t('quotations.taxOption5')}</SelectItem>
+                        <SelectItem value="12">{t('quotations.taxOption12')}</SelectItem>
+                        <SelectItem value="18">{t('quotations.taxOption18')}</SelectItem>
+                        <SelectItem value="28">{t('quotations.taxOption28')}</SelectItem>
                       </SelectContent>
                     </Select>
                     <p className="text-[10px] text-muted-foreground">
-                      Leave 0 for non-GST bill
+                      {t('quotations.nonGstHint')}
                     </p>
                   </div>
 
                   {/* Advance Deposit */}
                   <div className="space-y-1.5 pt-2 border-t">
                     <Label htmlFor="advLumpSum" className="text-xs text-muted-foreground">
-                      Advance Deposit Required (₹)
+                      {t('quotations.advanceDepositLabel')}
                     </Label>
                     <Controller
                       control={form.control}
@@ -2173,7 +2177,7 @@ export function QuotationForm({
                           type="number"
                           min="0"
                           step="100"
-                          placeholder="50% of total if left blank"
+                          placeholder={t('quotations.advancePlaceholder')}
                           value={field.value ?? ''}
                           onChange={(e) =>
                             field.onChange(
@@ -2185,7 +2189,7 @@ export function QuotationForm({
                       )}
                     />
                     <p className="text-[10px] text-muted-foreground">
-                      Exact booking deposit shown to client (0 allowed; clear for 50% default).
+                      {t('quotations.advanceHint')}
                     </p>
                   </div>
 
@@ -2193,22 +2197,22 @@ export function QuotationForm({
                   <div className="pt-4 border-t-2 border-primary/20 space-y-1.5">
                     {calculation.roundOff !== 0 && (
                       <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>Round Off</span>
+                        <span>{t('quotations.roundOffLabel')}</span>
                         <span className="font-mono">
                           {calculation.roundOff > 0 ? `+${formatMoney(calculation.roundOff)}` : formatMoney(calculation.roundOff)}
                         </span>
                       </div>
                     )}
                     <div className="flex justify-between items-baseline">
-                      <span className="text-sm font-bold text-foreground">Package Total</span>
+                      <span className="text-sm font-bold text-foreground">{t('quotations.packageTotal')}</span>
                       <span className="text-2xl font-black text-primary font-mono tracking-tight">
                         {formatMoney(calculation.grandTotal)}
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground text-right">
                       {watchedTaxRate > 0 || calculation.quoteDiscountAmount > 0
-                        ? `Base ${formatMoney(calculation.subTotal)}${calculation.quoteDiscountAmount > 0 ? ` - Disc ${formatMoney(calculation.quoteDiscountAmount)}` : ''}${calculation.taxAmount > 0 ? ` + GST ${formatMoney(calculation.taxAmount)}` : ''}`
-                        : 'All-inclusive fixed package price'}
+                        ? `${formatMoney(calculation.subTotal)}${calculation.quoteDiscountAmount > 0 ? ` - ${formatMoney(calculation.quoteDiscountAmount)}` : ''}${calculation.taxAmount > 0 ? ` + ${t('quotations.colTax')} ${formatMoney(calculation.taxAmount)}` : ''}`
+                        : t('quotations.inclusivePrice')}
                     </p>
                   </div>
                 </div>
@@ -2216,7 +2220,7 @@ export function QuotationForm({
                 /* Itemized Mode Financial Summary */
                 <div className="space-y-4">
                   <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Subtotal</span>
+                    <span className="text-muted-foreground">{t('quotations.subtotalLabel')}</span>
                     <span className="font-semibold font-mono">{formatMoney(calculation.subTotal)}</span>
                   </div>
 
@@ -2225,7 +2229,7 @@ export function QuotationForm({
                     <div className="flex justify-between text-xs">
                       <Label className="text-muted-foreground flex items-center gap-1">
                         <Tag className="w-3 h-3 text-muted-foreground" />
-                        Overall Discount
+                        {t('quotations.overallDiscount')}
                       </Label>
                       {calculation.quoteDiscountAmount > 0 && (
                         <span className="font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
@@ -2244,9 +2248,9 @@ export function QuotationForm({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="NONE">None</SelectItem>
-                          <SelectItem value="PERCENTAGE">% Pct</SelectItem>
-                          <SelectItem value="FIXED">Flat ₹</SelectItem>
+                          <SelectItem value="NONE">{t('quotations.discountNone')}</SelectItem>
+                          <SelectItem value="PERCENTAGE">{t('quotations.discountPct')}</SelectItem>
+                          <SelectItem value="FIXED">{t('quotations.discountFlat')}</SelectItem>
                         </SelectContent>
                       </Select>
                       <Controller
@@ -2276,7 +2280,7 @@ export function QuotationForm({
                     <div className="flex justify-between text-xs">
                       <Label className="text-muted-foreground flex items-center gap-1">
                         <Percent className="w-3 h-3 text-muted-foreground" />
-                        Applicable GST / Tax Rate (%)
+                        {t('quotations.gstTaxRate')}
                       </Label>
                       <span className="font-mono font-semibold">{formatMoney(calculation.taxAmount)}</span>
                     </div>
@@ -2290,22 +2294,22 @@ export function QuotationForm({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="0">0% (Non-GST / Exempt)</SelectItem>
-                        <SelectItem value="5">5% GST</SelectItem>
-                        <SelectItem value="12">12% GST</SelectItem>
-                        <SelectItem value="18">18% GST (Standard)</SelectItem>
-                        <SelectItem value="28">28% GST</SelectItem>
+                        <SelectItem value="0">{t('quotations.taxOption0')}</SelectItem>
+                        <SelectItem value="5">{t('quotations.taxOption5')}</SelectItem>
+                        <SelectItem value="12">{t('quotations.taxOption12')}</SelectItem>
+                        <SelectItem value="18">{t('quotations.taxOption18')}</SelectItem>
+                        <SelectItem value="28">{t('quotations.taxOption28')}</SelectItem>
                       </SelectContent>
                     </Select>
                     <p className="text-[10px] text-muted-foreground">
-                      Leave 0 for non-GST bill
+                      {t('quotations.nonGstHint')}
                     </p>
                   </div>
 
                   {/* Advance Deposit */}
                   <div className="space-y-1.5 pt-2 border-t">
                     <Label htmlFor="adv" className="text-xs text-muted-foreground">
-                      Advance Deposit Required (₹)
+                      {t('quotations.advanceDepositLabel')}
                     </Label>
                     <Controller
                       control={form.control}
@@ -2316,7 +2320,7 @@ export function QuotationForm({
                           type="number"
                           min="0"
                           step="100"
-                          placeholder="50% of total if left blank"
+                          placeholder={t('quotations.advancePlaceholder')}
                           value={field.value ?? ''}
                           onChange={(e) =>
                             field.onChange(
@@ -2328,7 +2332,7 @@ export function QuotationForm({
                       )}
                     />
                     <p className="text-[10px] text-muted-foreground">
-                      Exact booking deposit shown to client (0 allowed; clear for 50% default).
+                      {t('quotations.advanceHint')}
                     </p>
                   </div>
 
@@ -2336,21 +2340,21 @@ export function QuotationForm({
                   <div className="pt-4 border-t-2 border-primary/20 space-y-2">
                     {calculation.roundOff !== 0 && (
                       <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>Round Off</span>
+                        <span>{t('quotations.roundOffLabel')}</span>
                         <span className="font-mono">
                           {calculation.roundOff > 0 ? `+${formatMoney(calculation.roundOff)}` : formatMoney(calculation.roundOff)}
                         </span>
                       </div>
                     )}
                     <div className="flex justify-between items-baseline">
-                      <span className="text-sm font-bold text-foreground">Grand Total</span>
+                      <span className="text-sm font-bold text-foreground">{t('quotations.grandTotal')}</span>
                       <span className="text-2xl font-black text-primary font-mono tracking-tight">
                         {formatMoney(calculation.grandTotal)}
                       </span>
                     </div>
                     {calculation.totalSavings > 0 && (
                       <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium text-right">
-                        Total Savings: {formatMoney(calculation.totalSavings)}
+                        {t('quotations.totalSavingsLabel', { amount: formatMoney(calculation.totalSavings) })}
                       </p>
                     )}
                   </div>

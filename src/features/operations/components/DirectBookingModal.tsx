@@ -35,6 +35,7 @@ import { toast } from 'sonner';
 import { createDirectBookingAction, DirectBookingFormValues } from '@/actions/direct-booking.actions';
 import { getActivePackagesWithItemsAction } from '@/actions/package.actions';
 import { PaymentMethod } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface DirectBookingModalProps {
   isOpen: boolean;
@@ -43,14 +44,14 @@ export interface DirectBookingModalProps {
   initialDate?: string;
 }
 
-const CATEGORY_PRESETS = [
-  'Wedding',
-  'Pre-Wedding',
-  'Reception',
-  'Engagement',
-  'Haldi & Mehendi',
-  'Maternity',
-  'Corporate',
+const CATEGORY_PRESETS: Array<{ value: string; key: string }> = [
+  { value: 'Wedding', key: 'bookings.categories.wedding' },
+  { value: 'Pre-Wedding', key: 'bookings.categories.preWedding' },
+  { value: 'Reception', key: 'bookings.categories.reception' },
+  { value: 'Engagement', key: 'bookings.categories.engagement' },
+  { value: 'Haldi & Mehendi', key: 'bookings.categories.haldiMehendi' },
+  { value: 'Maternity', key: 'bookings.categories.maternity' },
+  { value: 'Corporate', key: 'bookings.categories.corporate' },
 ];
 
 interface SubEventRow {
@@ -67,6 +68,7 @@ export function DirectBookingModal({
   onSuccess,
   initialDate,
 }: DirectBookingModalProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [packages, setPackages] = React.useState<any[]>([]);
@@ -170,7 +172,7 @@ export function DirectBookingModal({
 
   const handleRemoveSubEvent = (index: number) => {
     if (subEvents.length <= 1) {
-      toast.error('At least one event function is required.');
+      toast.error(t('bookings.toastNeedOneFunction'));
       return;
     }
     setSubEvents((prev) => prev.filter((_, i) => i !== index));
@@ -187,22 +189,22 @@ export function DirectBookingModal({
     e.preventDefault();
 
     if (!clientName.trim() || clientName.trim().length < 2) {
-      toast.error('Client name must be at least 2 characters.');
+      toast.error(t('bookings.toastClientNameMin'));
       return;
     }
 
     if (!clientPhone.trim() || clientPhone.trim().length < 5) {
-      toast.error('Valid client phone or WhatsApp number is required.');
+      toast.error(t('bookings.toastValidPhone'));
       return;
     }
 
     if (!title.trim()) {
-      toast.error('Booking title is required.');
+      toast.error(t('bookings.toastTitleRequired'));
       return;
     }
 
     if (agreedTotalAmount < 0) {
-      toast.error('Agreed total amount cannot be negative.');
+      toast.error(t('bookings.toastNegativeTotal'));
       return;
     }
 
@@ -240,14 +242,17 @@ export function DirectBookingModal({
       if (res.success && res.data?.bookingId) {
         if (res.data.initialPortalPin) {
           toast.success(
-            `Booking ${res.data.bookingNumber} confirmed! Client Portal PIN: ${res.data.initialPortalPin}`,
+            t('bookings.toastDirectConfirmedPin', {
+              number: res.data.bookingNumber || '',
+              pin: res.data.initialPortalPin,
+            }),
             {
-              description: 'Save or share this initial PIN with the client via Customer 360 WhatsApp.',
+              description: t('bookings.toastDirectPinDesc'),
               duration: 9000,
             }
           );
         } else {
-          toast.success(`Booking ${res.data.bookingNumber} confirmed & project initialized!`);
+          toast.success(t('bookings.toastDirectConfirmed', { number: res.data.bookingNumber || '' }));
         }
         onOpenChange(false);
         if (onSuccess) {
@@ -255,11 +260,11 @@ export function DirectBookingModal({
         }
         router.push(`/operations/bookings/${res.data.bookingId}`);
       } else {
-        toast.error(res.error || 'Failed to create direct booking.');
+        toast.error(res.error || t('bookings.toastDirectFailed'));
       }
     } catch (err: any) {
       console.error('[DIRECT_BOOKING_ERROR]', err);
-      toast.error(err?.message || 'An unexpected error occurred.');
+      toast.error(err?.message || t('quotations.toastSubmitError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -276,13 +281,13 @@ export function DirectBookingModal({
               </div>
               <div>
                 <DialogTitle className="text-xl font-bold flex items-center gap-2">
-                  + Direct Booking (Stage 3B)
+                  {t('bookings.directModalTitle')}
                   <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-[10px]">
-                    Walk-In Confirmed
+                    {t('bookings.walkInConfirmed')}
                   </Badge>
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  Create a confirmed project immediately for walk-in clients paying an advance token.
+                  {t('bookings.directModalDesc')}
                 </DialogDescription>
               </div>
             </div>
@@ -294,17 +299,17 @@ export function DirectBookingModal({
           <div className="p-4 rounded-xl border bg-muted/30 space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
               <User className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              Step 1: Walk-In Client Information
+              {t('bookings.step1Client')}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">
-                  Client Full Name <span className="text-destructive">*</span>
+                  {t('bookings.clientFullName')} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   required
-                  placeholder="e.g. Ramesh & Priya Patel"
+                  placeholder={t('bookings.clientNamePlaceholder')}
                   value={clientName}
                   onChange={(e) => handleClientNameChange(e.target.value)}
                   className="h-9 text-xs"
@@ -313,7 +318,7 @@ export function DirectBookingModal({
 
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">
-                  Phone / WhatsApp <span className="text-destructive">*</span>
+                  {t('bookings.phoneWhatsapp')} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   required
@@ -325,7 +330,7 @@ export function DirectBookingModal({
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Email Address (Optional)</Label>
+                <Label className="text-xs font-semibold">{t('bookings.emailOptional')}</Label>
                 <Input
                   type="email"
                   placeholder="e.g. client@example.com"
@@ -336,9 +341,9 @@ export function DirectBookingModal({
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">City / Region</Label>
+                <Label className="text-xs font-semibold">{t('bookings.cityRegion')}</Label>
                 <Input
-                  placeholder="e.g. Mumbai, Maharashtra"
+                  placeholder={t('bookings.cityPlaceholder')}
                   value={clientCity}
                   onChange={(e) => setClientCity(e.target.value)}
                   className="h-9 text-xs"
@@ -351,22 +356,22 @@ export function DirectBookingModal({
           <div className="p-4 rounded-xl border bg-muted/30 space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
               <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              Step 2: Project Classification & Dates
+              {t('bookings.step2Classification')}
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-semibold">Event Category</Label>
+              <Label className="text-xs font-semibold">{t('bookings.eventCategory')}</Label>
               <div className="flex flex-wrap gap-1.5">
                 {CATEGORY_PRESETS.map((cat) => (
                   <Button
-                    key={cat}
+                    key={cat.value}
                     type="button"
                     size="sm"
-                    variant={category === cat ? 'default' : 'outline'}
-                    onClick={() => handleCategoryChange(cat)}
+                    variant={category === cat.value ? 'default' : 'outline'}
+                    onClick={() => handleCategoryChange(cat.value)}
                     className="text-xs h-7 px-3"
                   >
-                    {cat}
+                    {t(cat.key)}
                   </Button>
                 ))}
               </div>
@@ -374,18 +379,18 @@ export function DirectBookingModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2 space-y-1">
-                <Label className="text-xs font-semibold">Project Title</Label>
+                <Label className="text-xs font-semibold">{t('bookings.projectTitle')}</Label>
                 <Input
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Priya & Ramesh's Grand Wedding"
+                  placeholder={t('bookings.projectTitlePlaceholder')}
                   className="h-9 text-xs"
                 />
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Shoot Start Date</Label>
+                <Label className="text-xs font-semibold">{t('bookings.shootStartDate')}</Label>
                 <Input
                   type="date"
                   required
@@ -402,11 +407,11 @@ export function DirectBookingModal({
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs font-semibold">Venue / Main Location</Label>
+              <Label className="text-xs font-semibold">{t('bookings.venueMainLocation')}</Label>
               <Input
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Taj Lands End, Bandra, Mumbai"
+                placeholder={t('bookings.venueMainPlaceholder')}
                 className="h-9 text-xs"
               />
             </div>
@@ -417,7 +422,7 @@ export function DirectBookingModal({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 <Package className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                Step 3: Master Package & Agreed Pricing
+                {t('bookings.step3PackagePricing')}
               </div>
               {selectedPackageName && (
                 <Badge variant="secondary" className="text-xs font-mono">
@@ -428,7 +433,7 @@ export function DirectBookingModal({
 
             {/* Quick-Select Master Packages */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Quick-Select Master Studio Package</Label>
+              <Label className="text-xs font-semibold">{t('bookings.quickSelectPackage')}</Label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {packages.slice(0, 4).map((pkg) => (
                   <button
@@ -454,7 +459,7 @@ export function DirectBookingModal({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">
-                  Agreed Total Amount (₹) <span className="text-destructive">*</span>
+                  {t('bookings.agreedTotalAmount')} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   type="number"
@@ -467,7 +472,7 @@ export function DirectBookingModal({
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Advance Payment Received Now (₹)</Label>
+                <Label className="text-xs font-semibold">{t('bookings.advanceReceivedNow')}</Label>
                 <Input
                   type="number"
                   min="0"
@@ -478,7 +483,7 @@ export function DirectBookingModal({
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Payment Mode</Label>
+                <Label className="text-xs font-semibold">{t('bookings.paymentMode')}</Label>
                 <Select
                   value={paymentMode}
                   onValueChange={(val) => setPaymentMode(val as PaymentMethod)}
@@ -487,11 +492,11 @@ export function DirectBookingModal({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={PaymentMethod.UPI}>UPI / QR Code</SelectItem>
-                    <SelectItem value={PaymentMethod.CASH}>Cash</SelectItem>
-                    <SelectItem value={PaymentMethod.BANK_TRANSFER}>Bank Transfer (NEFT/RTGS)</SelectItem>
-                    <SelectItem value={PaymentMethod.CARD}>Debit / Credit Card</SelectItem>
-                    <SelectItem value={PaymentMethod.CHEQUE}>Cheque</SelectItem>
+                    <SelectItem value={PaymentMethod.UPI}>{t('bookings.paymentMethods.upiQr')}</SelectItem>
+                    <SelectItem value={PaymentMethod.CASH}>{t('bookings.paymentMethods.cash')}</SelectItem>
+                    <SelectItem value={PaymentMethod.BANK_TRANSFER}>{t('bookings.paymentMethods.bankTransferNeft')}</SelectItem>
+                    <SelectItem value={PaymentMethod.CARD}>{t('bookings.paymentMethods.card')}</SelectItem>
+                    <SelectItem value={PaymentMethod.CHEQUE}>{t('bookings.paymentMethods.cheque')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -499,11 +504,11 @@ export function DirectBookingModal({
 
             {advancePaymentAmount > 0 && (
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Payment Reference / Transaction ID (Optional)</Label>
+                <Label className="text-xs font-semibold">{t('bookings.paymentRefOptional')}</Label>
                 <Input
                   value={paymentReference}
                   onChange={(e) => setPaymentReference(e.target.value)}
-                  placeholder="e.g. UPI Ref: 329182390123 / Cash receipt slip"
+                  placeholder={t('bookings.paymentRefPlaceholder')}
                   className="h-9 text-xs"
                 />
               </div>
@@ -515,7 +520,7 @@ export function DirectBookingModal({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                Step 4: Sub-Events & Functions ({subEvents.length})
+                {t('bookings.step4SubEvents', { count: subEvents.length })}
               </div>
               <Button
                 type="button"
@@ -525,7 +530,7 @@ export function DirectBookingModal({
                 className="text-xs h-7 gap-1"
               >
                 <Plus className="w-3 h-3" />
-                Add Function
+                {t('bookings.addFunction')}
               </Button>
             </div>
 
@@ -537,7 +542,7 @@ export function DirectBookingModal({
                 >
                   <div className="sm:col-span-4">
                     <Input
-                      placeholder="Function Name (e.g. Haldi)"
+                      placeholder={t('bookings.functionNamePlaceholder')}
                       value={sub.name}
                       onChange={(e) => handleSubEventChange(index, 'name', e.target.value)}
                       className="h-8 text-xs font-medium"
@@ -555,7 +560,7 @@ export function DirectBookingModal({
 
                   <div className="sm:col-span-4">
                     <Input
-                      placeholder="Venue / Hall"
+                      placeholder={t('bookings.venueHallPlaceholder')}
                       value={sub.locationVenue}
                       onChange={(e) => handleSubEventChange(index, 'locationVenue', e.target.value)}
                       className="h-8 text-xs"
@@ -581,7 +586,10 @@ export function DirectBookingModal({
           {/* Bottom Actions */}
           <div className="flex items-center justify-between pt-2 border-t">
             <div className="text-xs text-muted-foreground">
-              Balance Due after advance: <span className="font-bold text-foreground">₹{Math.max(0, agreedTotalAmount - advancePaymentAmount).toLocaleString('en-IN')}</span>
+              {t('bookings.balanceDueAfterAdvance')}{' '}
+              <span className="font-bold text-foreground">
+                ₹{Math.max(0, agreedTotalAmount - advancePaymentAmount).toLocaleString('en-IN')}
+              </span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -592,7 +600,7 @@ export function DirectBookingModal({
                 onClick={() => onOpenChange(false)}
                 disabled={isSubmitting}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -603,12 +611,12 @@ export function DirectBookingModal({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Creating Project...
+                    {t('bookings.creatingProject')}
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    Confirm & Initialize Project
+                    {t('bookings.confirmInitProject')}
                   </>
                 )}
               </Button>

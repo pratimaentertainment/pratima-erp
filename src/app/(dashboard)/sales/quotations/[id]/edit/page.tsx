@@ -1,13 +1,11 @@
 import * as React from 'react';
 import { notFound } from 'next/navigation';
 import { QuotationForm } from '@/features/quotations/components/QuotationForm';
+import { QuotationLockedNotice } from '@/features/quotations/components/QuotationLockedNotice';
 import { getQuotationByIdAction } from '@/actions/quotation.actions';
 import { PackageService } from '@/services/package.service';
 import { buildContextAndAuthorize } from '@/lib/application/utils/context';
 import { resolveCommitmentTenets } from '@/constants/commitment-tenets.constants';
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { ShieldCheck, Lock } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -125,37 +123,14 @@ export default async function QuotationEditPage(props: {
 
   if (isLocked) {
     return (
-      <div className="container max-w-3xl py-10 px-4">
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:bg-amber-950/30 dark:border-amber-900 p-6 space-y-4">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300">
-              <Lock className="w-5 h-5" />
-            </div>
-            <div className="space-y-1">
-              <h1 className="text-lg font-bold text-foreground">Quotation Locked After Acceptance</h1>
-              <p className="text-sm text-muted-foreground">
-                Quotation <span className="font-mono font-semibold text-foreground">{quotation.quoteNumber || quotation.quotationNumber}</span> is already{' '}
-                <span className="font-semibold text-foreground">{quotation.status}</span>
-                {quotation.eventBooking ? ` and linked to Booking ${quotation.eventBooking.bookingNumber || ''}` : ''}
-                {quotation.invoice ? ` / Invoice ${quotation.invoice.invoiceNumber || ''}` : ''}. Accepted, booked, or invoiced quotations cannot be edited or revised to preserve financial integrity.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2 pt-2">
-            <Link href={`/sales/quotations/${quotation.id}`}>
-              <Button variant="default" size="sm">Back to Quotation</Button>
-            </Link>
-            {quotation.eventBooking?.id && (
-              <Link href={`/operations/bookings/${quotation.eventBooking.id}`}>
-                <Button variant="outline" size="sm">
-                  <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
-                  Open Booking
-                </Button>
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
+      <QuotationLockedNotice
+        quotationId={quotation.id}
+        quoteCode={quotation.quoteNumber || quotation.quotationNumber || ''}
+        status={String(quotation.status || '')}
+        bookingId={quotation.eventBooking?.id || null}
+        bookingNumber={quotation.eventBooking?.bookingNumber || null}
+        invoiceNumber={quotation.invoice?.invoiceNumber || null}
+      />
     );
   }
 

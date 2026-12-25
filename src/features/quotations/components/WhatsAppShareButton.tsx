@@ -4,6 +4,7 @@ import * as React from 'react';
 import { MessageSquareShare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatMoney } from '@/lib/currency';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface WhatsAppShareButtonProps {
   quotation: {
@@ -37,6 +38,7 @@ export function WhatsAppShareButton({
   size = 'default',
   className
 }: WhatsAppShareButtonProps) {
+  const { t } = useTranslation();
   const handleShare = () => {
     const rawPhone = phone || quotation.clientPhone || '';
     const cleanPhone = rawPhone.replace(/\D/g, '');
@@ -99,7 +101,7 @@ export function WhatsAppShareButton({
       className={className || "gap-2 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border-emerald-200"}
     >
       <MessageSquareShare className="h-4 w-4" />
-      <span>Share via WhatsApp</span>
+      <span>{t('quotations.shareViaWhatsapp')}</span>
     </Button>
   );
 }
