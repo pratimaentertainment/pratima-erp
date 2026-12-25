@@ -14,6 +14,7 @@ import {
 } from '@/utils/whatsapp.utils';
 import { formatMoney } from '@/lib/currency';
 import { formatDate, formatDateTime } from '@/lib/date';
+import { useTranslation } from '@/providers/i18n-context';
 import type {
   OwnerDashboardData,
   UpcomingShootItem,
@@ -81,6 +82,7 @@ export function DashboardClient({
   studioName,
   isExecutive = false,
 }: DashboardClientProps) {
+  const { t } = useTranslation();
   const followUps = followUpMetrics || {};
   const financials = metrics?.financials;
   const risks = metrics?.risks;
@@ -133,14 +135,16 @@ export function DashboardClient({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
-                Welcome back{userName ? `, ${userName}` : ''}
+                {userName
+                  ? t('dashboard.welcomeBackWithName', { name: userName })
+                  : t('dashboard.welcomeBack')}
               </h1>
               <Badge variant="outline" className="text-xs px-2.5 py-0.5 border-primary/40 text-primary">
-                Staff Workspace
+                {t('dashboard.staffWorkspace')}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground mt-1">
-              {studioName || 'Pratima Photography ERP'} &bull; Assigned Productions, Editing Queue & Duties
+              {t('dashboard.staffSubtitle', { studio: studioName || 'FRAMIQ Studio ERP' })}
             </p>
           </div>
 
@@ -150,21 +154,21 @@ export function DashboardClient({
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
             >
               <Calendar className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
-              Shoot Calendar
+              {t('nav.shootCalendar')}
             </Link>
             <Link
               href="/operations/post-production"
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
             >
               <Film className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
-              Post-Production
+              {t('nav.postProduction')}
             </Link>
             <Link
               href="/operations/follow-ups"
               className={buttonVariants({ variant: 'default', size: 'sm' })}
             >
               <CalendarCheck className="h-3.5 w-3.5 mr-1" />
-              My Follow-ups
+              {t('dashboard.myFollowUps')}
             </Link>
           </div>
         </div>
@@ -174,7 +178,7 @@ export function DashboardClient({
           <Card className="hover:border-primary/40 transition-colors">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                My Upcoming Shoots
+                {t('dashboard.myUpcomingShoots')}
               </CardTitle>
               <div className="p-2 bg-blue-500/10 rounded-lg text-blue-600 dark:text-blue-400">
                 <Camera className="h-4 w-4" />
@@ -184,14 +188,14 @@ export function DashboardClient({
               <div className="text-3xl font-bold text-foreground">
                 {staffData.stats.totalShoots}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">Scheduled assignments</p>
+              <p className="text-xs text-muted-foreground mt-1">{t('dashboard.scheduledAssignments')}</p>
             </CardContent>
           </Card>
 
           <Card className="hover:border-primary/40 transition-colors">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                My Pending Delivery Tasks
+                {t('dashboard.myPendingDeliveryTasks')}
               </CardTitle>
               <div className="p-2 bg-amber-500/10 rounded-lg text-amber-600 dark:text-amber-400">
                 <Film className="h-4 w-4" />
@@ -201,14 +205,14 @@ export function DashboardClient({
               <div className="text-3xl font-bold text-amber-600 dark:text-amber-400">
                 {staffData.stats.pendingTasks}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">Culling, editing & proofing</p>
+              <p className="text-xs text-muted-foreground mt-1">{t('dashboard.cullingEditingProofing')}</p>
             </CardContent>
           </Card>
 
           <Card className="hover:border-primary/40 transition-colors">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Actionable Follow-ups
+                {t('dashboard.actionableFollowUps')}
               </CardTitle>
               <div className="p-2 bg-emerald-500/10 rounded-lg text-emerald-600 dark:text-emerald-400">
                 <CalendarCheck className="h-4 w-4" />
@@ -218,7 +222,7 @@ export function DashboardClient({
               <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-400">
                 {staffData.stats.pendingFollowUps}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">Client calls pending action</p>
+              <p className="text-xs text-muted-foreground mt-1">{t('dashboard.clientCallsPending')}</p>
             </CardContent>
           </Card>
         </div>
@@ -228,13 +232,13 @@ export function DashboardClient({
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
               <Camera className="h-5 w-5 text-primary" />
-              My Assigned Shoots & Productions
+              {t('dashboard.myAssignedShootsTitle')}
             </h2>
             <Link
               href="/operations/calendar"
               className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-1"
             >
-              Full Calendar <ArrowUpRight className="h-3.5 w-3.5" />
+              {t('dashboard.fullCalendar')} <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
@@ -245,10 +249,10 @@ export function DashboardClient({
                   <CheckCircle2 className="h-6 w-6 text-emerald-500" />
                 </div>
                 <h3 className="text-sm font-semibold text-foreground">
-                  No upcoming shoots assigned to you
+                  {t('dashboard.noUpcomingShootsStaffTitle')}
                 </h3>
                 <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-                  You are all caught up! When you are booked on weddings, commercial shoots, or events, they will appear here.
+                  {t('dashboard.noUpcomingShootsStaffDesc')}
                 </p>
               </CardContent>
             </Card>
@@ -328,13 +332,13 @@ export function DashboardClient({
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
               <Film className="h-5 w-5 text-primary" />
-              My Post-Production Delivery Tasks
+              {t('dashboard.myPostProdTasksTitle')}
             </h2>
             <Link
               href="/operations/post-production"
               className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-1"
             >
-              Open Post-Production Workbench <ArrowUpRight className="h-3.5 w-3.5" />
+              {t('dashboard.openPostProdWorkbench')} <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
@@ -343,10 +347,10 @@ export function DashboardClient({
               <CardContent className="flex flex-col items-center justify-center py-8 text-center">
                 <CheckCircle2 className="h-6 w-6 text-emerald-500 mb-2" />
                 <h3 className="text-sm font-semibold text-foreground">
-                  No pending editing tasks
+                  {t('dashboard.noPendingEditingTasks')}
                 </h3>
                 <p className="text-xs text-muted-foreground mt-1">
-                  All assigned albums, video reels, and photo batches are up to date.
+                  {t('dashboard.allAlbumsUpToDate')}
                 </p>
               </CardContent>
             </Card>
@@ -380,13 +384,15 @@ export function DashboardClient({
                       </p>
                       <div className="flex items-center justify-between text-[11px] border-t pt-2">
                         <span className={isOverdue ? 'text-rose-600 font-semibold' : 'text-muted-foreground'}>
-                          Due: {task.dueDate ? formatDate(task.dueDate) : 'No deadline'}
+                          {t('dashboard.dueLabel', {
+                            date: task.dueDate ? formatDate(task.dueDate) : t('dashboard.noDeadline'),
+                          })}
                         </span>
                         <Link
                           href="/operations/post-production"
                           className="text-primary hover:underline font-medium"
                         >
-                          Work on Task &rarr;
+                          {t('dashboard.workOnTask')}
                         </Link>
                       </div>
                     </CardContent>
@@ -402,13 +408,13 @@ export function DashboardClient({
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
               <CalendarCheck className="h-5 w-5 text-primary" />
-              My Follow-Up Calls & Action Items
+              {t('dashboard.myFollowUpCallsTitle')}
             </h2>
             <Link
               href="/operations/follow-ups"
               className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-1"
             >
-              Manage Follow-ups <ArrowUpRight className="h-3.5 w-3.5" />
+              {t('dashboard.manageFollowUps')} <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
@@ -417,7 +423,7 @@ export function DashboardClient({
               <CardContent className="flex flex-col items-center justify-center py-6 text-center">
                 <CheckCircle2 className="h-5 w-5 text-emerald-500 mb-1.5" />
                 <h3 className="text-xs font-semibold text-foreground">
-                  No pending follow-ups assigned
+                  {t('dashboard.noPendingFollowUps')}
                 </h3>
               </CardContent>
             </Card>
@@ -431,7 +437,7 @@ export function DashboardClient({
                         {item.leadName}
                       </span>
                       <span className="text-[11px] text-muted-foreground">
-                        {item.eventType || 'Client Inquiry'}
+                        {item.eventType || t('dashboard.clientInquiry')}
                       </span>
                     </div>
                     <Badge variant="outline" className="text-[10px]">
@@ -440,7 +446,7 @@ export function DashboardClient({
                   </div>
                   <div className="flex items-center justify-between border-t pt-2 text-[11px]">
                     <span className="text-muted-foreground">
-                      Scheduled: {formatDate(item.followUpDate)}
+                      {t('dashboard.scheduledLabel', { date: formatDate(item.followUpDate) })}
                     </span>
                     {item.leadPhone !== 'N/A' && (
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -448,7 +454,7 @@ export function DashboardClient({
                           href={`tel:${item.leadPhone}`}
                           className="text-primary hover:underline font-medium flex items-center gap-1"
                         >
-                          <Phone className="h-3 w-3" /> Call
+                          <Phone className="h-3 w-3" /> {t('dashboard.callAction')}
                         </a>
                         <WhatsAppButton
                           phone={item.leadPhone}
@@ -481,14 +487,16 @@ export function DashboardClient({
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
-              Welcome back{userName ? `, ${userName}` : ''}
+              {userName
+                ? t('dashboard.welcomeBackWithName', { name: userName })
+                : t('dashboard.welcomeBack')}
             </h1>
             <Badge variant="secondary" className="text-xs px-2 py-0.5">
-              Live Studio
+              {t('dashboard.liveStudio')}
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            {studioName || 'Pratima Photography ERP'} &bull; Executive Studio Command Center (360-Degree View)
+            {t('dashboard.executiveSubtitle', { studio: studioName || 'FRAMIQ Studio ERP' })}
           </p>
         </div>
 
@@ -499,28 +507,28 @@ export function DashboardClient({
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
             <Plus className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
-            New Inquiry
+            {t('dashboard.newInquiry')}
           </Link>
           <Link
             href="/leads"
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
             <Users className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
-            Create Lead
+            {t('dashboard.createLead')}
           </Link>
           <Link
             href="/sales/quotations/create"
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
             <FileText className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
-            New Quotation
+            {t('dashboard.newQuotation')}
           </Link>
           <Link
             href="/operations/bookings"
             className={buttonVariants({ variant: 'default', size: 'sm' })}
           >
             <Camera className="h-3.5 w-3.5 mr-1" />
-            Schedule Shoot
+            {t('dashboard.scheduleShoot')}
           </Link>
         </div>
       </div>
@@ -532,11 +540,13 @@ export function DashboardClient({
           className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <span>Open Inquiries</span>
+            <span>{t('dashboard.openInquiries')}</span>
             <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
           </div>
           <div className="text-2xl font-bold text-foreground mt-1">{sales.openInquiries}</div>
-          <p className="text-[11px] text-muted-foreground mt-0.5">{sales.totalInquiries} total received</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            {t('dashboard.totalReceived', { count: sales.totalInquiries })}
+          </p>
         </Link>
 
         <Link
@@ -544,12 +554,12 @@ export function DashboardClient({
           className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <span>Active Leads</span>
+            <span>{t('dashboard.activeLeads')}</span>
             <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
           </div>
           <div className="text-2xl font-bold text-foreground mt-1">{sales.activeLeads}</div>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            {sales.wonLeads} won &bull; {sales.totalLeads} total
+            {t('dashboard.leadsWonTotal', { won: sales.wonLeads, total: sales.totalLeads })}
           </p>
         </Link>
 
@@ -558,14 +568,14 @@ export function DashboardClient({
           className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <span>Quotations</span>
+            <span>{t('dashboard.quotations')}</span>
             <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
           </div>
           <div className="text-2xl font-bold text-foreground mt-1">{sales.activeQuotations}</div>
           <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
             {sales.activeQuotationsValue > 0
-              ? `${formatMoney(sales.activeQuotationsValue)} active`
-              : `${sales.acceptedQuotations} accepted`}
+              ? t('dashboard.activeQuotesValue', { amount: formatMoney(sales.activeQuotationsValue) })
+              : t('dashboard.acceptedQuotesCount', { count: sales.acceptedQuotations })}
           </p>
         </Link>
 
@@ -574,11 +584,11 @@ export function DashboardClient({
           className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <span>Customers</span>
+            <span>{t('dashboard.customers')}</span>
             <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
           </div>
           <div className="text-2xl font-bold text-foreground mt-1">{sales.confirmedCustomers}</div>
-          <p className="text-[11px] text-muted-foreground mt-0.5">Confirmed studio clients</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">{t('dashboard.confirmedClients')}</p>
         </Link>
 
         <Link
@@ -586,12 +596,12 @@ export function DashboardClient({
           className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <span>Active Bookings</span>
+            <span>{t('dashboard.activeBookings')}</span>
             <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
           </div>
           <div className="text-2xl font-bold text-foreground mt-1">{sales.activeBookings}</div>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            {operations.activeAndUpcomingCount} shoots in pipeline
+            {t('dashboard.shootsInPipeline', { count: operations.activeAndUpcomingCount })}
           </p>
         </Link>
 
@@ -600,14 +610,14 @@ export function DashboardClient({
           className="group p-3.5 rounded-xl border bg-card hover:border-primary/50 hover:shadow-xs transition-all"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <span>Collected (Mo)</span>
+            <span>{t('dashboard.collectedMo')}</span>
             <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
           </div>
           <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
             {formatMoney(financials?.collectedThisMonth || 0)}
           </div>
           <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-            {formatMoney(financials?.collectedPayments || 0)} total collected
+            {t('dashboard.totalCollected', { amount: formatMoney(financials?.collectedPayments || 0) })}
           </p>
         </Link>
       </section>
@@ -619,22 +629,22 @@ export function DashboardClient({
             <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
               <Landmark className="h-5 w-5 text-primary" />
               {financials.hasLedgerRevenue || financials.hasLedgerExpenses
-                ? 'Financial Health & Double-Entry Ledgers'
-                : 'Financial Health, Collections & Receivables'}
+                ? t('dashboard.financialHealthLedger')
+                : t('dashboard.financialHealthCollections')}
             </h2>
             <div className="flex items-center gap-3">
               <Link
                 href="/finance/invoices"
                 className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-1"
               >
-                Invoicing Workbench <ArrowUpRight className="h-3.5 w-3.5" />
+                {t('dashboard.invoicingWorkbench')} <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
               <span className="text-muted-foreground/40">&bull;</span>
               <Link
                 href="/finance/ledgers"
                 className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-1"
               >
-                Chart of Accounts <ArrowUpRight className="h-3.5 w-3.5" />
+                {t('dashboard.chartOfAccounts')} <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>
@@ -645,7 +655,9 @@ export function DashboardClient({
             <Card className="hover:shadow-md transition-shadow">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {financials.hasLedgerRevenue ? 'Total Operating Revenue' : 'Cash Collected (Payments)'}
+                  {financials.hasLedgerRevenue
+                    ? t('dashboard.totalOperatingRevenue')
+                    : t('dashboard.cashCollectedPayments')}
                 </CardTitle>
                 <div className="p-2 bg-emerald-500/10 rounded-lg text-emerald-600 dark:text-emerald-400">
                   <TrendingUp className="h-4 w-4" />
@@ -657,8 +669,12 @@ export function DashboardClient({
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
                   {financials.hasLedgerRevenue
-                    ? `Double-entry ledger • Collected: ${formatMoney(financials.collectedPayments)}`
-                    : `Based on Invoices & Payments • Invoiced: ${formatMoney(financials.totalInvoiced)}`}
+                    ? t('dashboard.doubleEntryLedgerCollected', {
+                        amount: formatMoney(financials.collectedPayments),
+                      })
+                    : t('dashboard.basedOnInvoicesInvoiced', {
+                        amount: formatMoney(financials.totalInvoiced),
+                      })}
                 </p>
               </CardContent>
             </Card>
@@ -667,7 +683,9 @@ export function DashboardClient({
             <Card className="hover:shadow-md transition-shadow">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {financials.hasLedgerExpenses ? 'Operating Expenses' : 'Paid Crew & Payroll Outlays'}
+                  {financials.hasLedgerExpenses
+                    ? t('dashboard.operatingExpenses')
+                    : t('dashboard.paidCrewPayrollOutlays')}
                 </CardTitle>
                 <div className="p-2 bg-rose-500/10 rounded-lg text-rose-600 dark:text-rose-400">
                   <TrendingDown className="h-4 w-4" />
@@ -679,8 +697,8 @@ export function DashboardClient({
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
                   {financials.hasLedgerExpenses
-                    ? 'Double-entry operational expenses'
-                    : 'Paid freelancer payouts & staff payroll'}
+                    ? t('dashboard.doubleEntryOpExpenses')
+                    : t('dashboard.paidFreelancerStaff')}
                 </p>
               </CardContent>
             </Card>
@@ -689,7 +707,7 @@ export function DashboardClient({
             <Card className="hover:shadow-md transition-shadow">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Net Operating Margin
+                  {t('dashboard.netOperatingMargin')}
                 </CardTitle>
                 <div
                   className={`p-2 rounded-lg ${
@@ -713,8 +731,8 @@ export function DashboardClient({
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
                   {financials.hasLedgerRevenue || financials.hasLedgerExpenses
-                    ? 'Ledger net operating margin'
-                    : 'Cash collected minus paid outlays'}
+                    ? t('dashboard.ledgerNetMargin')
+                    : t('dashboard.cashMinusOutlays')}
                 </p>
               </CardContent>
             </Card>
@@ -723,7 +741,7 @@ export function DashboardClient({
             <Card className="hover:shadow-md transition-shadow">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Pending Receivables (AR)
+                  {t('dashboard.pendingReceivables')}
                 </CardTitle>
                 <div className="p-2 bg-amber-500/10 rounded-lg text-amber-600 dark:text-amber-400">
                   <CreditCard className="h-4 w-4" />
@@ -734,7 +752,7 @@ export function DashboardClient({
                   {formatMoney(financials.pendingReceivables)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Total invoiced: {formatMoney(financials.totalInvoiced)}
+                  {t('dashboard.totalInvoiced', { amount: formatMoney(financials.totalInvoiced) })}
                 </p>
               </CardContent>
             </Card>
@@ -748,14 +766,14 @@ export function DashboardClient({
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-1.5">
                     <Clock className="h-4 w-4 text-primary" />
-                    Aged Accounts Receivable
+                    {t('dashboard.agedAccountsReceivable')}
                   </CardTitle>
                   <span className="text-xs font-semibold font-mono text-muted-foreground">
-                    {formatMoney(totalAgedAR)} Total
+                    {t('dashboard.totalLabel', { amount: formatMoney(totalAgedAR) })}
                   </span>
                 </div>
                 <CardDescription className="text-xs mt-0.5">
-                  Aging classification of uncollected client balances
+                  {t('dashboard.agingSubtitle')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
@@ -763,31 +781,31 @@ export function DashboardClient({
                 <div className="space-y-1.5">
                   {totalAgedAR === 0 ? (
                     <div className="h-3 w-full bg-muted/60 rounded-full flex items-center justify-center">
-                      <span className="sr-only">No pending receivables</span>
+                      <span className="sr-only">{t('dashboard.pendingReceivables')}</span>
                     </div>
                   ) : (
                     <div className="h-3 w-full bg-muted/60 rounded-full overflow-hidden flex shadow-inner">
                       <div
                         style={{ width: `${currentPct}%` }}
                         className="bg-emerald-500 h-full transition-all"
-                        title={`0-30d Current: ${formatMoney(aged.current)}`}
+                        title={`0-30d: ${formatMoney(aged.current)}`}
                       />
                       <div
                         style={{ width: `${days31to60Pct}%` }}
                         className="bg-amber-500 h-full transition-all"
-                        title={`31-60d Attention: ${formatMoney(aged.days31to60)}`}
+                        title={`31-60d: ${formatMoney(aged.days31to60)}`}
                       />
                       <div
                         style={{ width: `${over60Pct}%` }}
                         className="bg-rose-500 h-full transition-all"
-                        title={`60d+ Critical: ${formatMoney(aged.over60)}`}
+                        title={`60d+: ${formatMoney(aged.over60)}`}
                       />
                     </div>
                   )}
                   <div className="flex justify-between text-[10px] text-muted-foreground">
-                    <span>Current (0-30d)</span>
-                    <span>31-60 Days</span>
-                    <span>60+ Days (Critical)</span>
+                    <span>{t('dashboard.current0to30')}</span>
+                    <span>{t('dashboard.days31to60')}</span>
+                    <span>{t('dashboard.days60PlusCritical')}</span>
                   </div>
                 </div>
 
@@ -796,34 +814,46 @@ export function DashboardClient({
                   <div className="p-2.5 rounded-lg border bg-emerald-500/5 border-emerald-500/20">
                     <div className="flex items-center justify-center gap-1 mb-1">
                       <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                      <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">0-30 Days</span>
+                      <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                        {t('dashboard.days0to30Short')}
+                      </span>
                     </div>
                     <div className="text-sm font-bold text-foreground">
                       {formatMoney(aged.current)}
                     </div>
-                    <span className="text-[10px] text-muted-foreground">{currentPct}% of AR</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {t('dashboard.ofAr', { pct: currentPct })}
+                    </span>
                   </div>
 
                   <div className="p-2.5 rounded-lg border bg-amber-500/5 border-amber-500/20">
                     <div className="flex items-center justify-center gap-1 mb-1">
                       <span className="h-2 w-2 rounded-full bg-amber-500" />
-                      <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">31-60 Days</span>
+                      <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                        {t('dashboard.days31to60')}
+                      </span>
                     </div>
                     <div className="text-sm font-bold text-foreground">
                       {formatMoney(aged.days31to60)}
                     </div>
-                    <span className="text-[10px] text-muted-foreground">{days31to60Pct}% of AR</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {t('dashboard.ofAr', { pct: days31to60Pct })}
+                    </span>
                   </div>
 
                   <div className="p-2.5 rounded-lg border bg-rose-500/5 border-rose-500/20">
                     <div className="flex items-center justify-center gap-1 mb-1">
                       <span className="h-2 w-2 rounded-full bg-rose-500" />
-                      <span className="text-[11px] font-medium text-rose-700 dark:text-rose-400">60+ Days</span>
+                      <span className="text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                        {t('dashboard.days60PlusShort')}
+                      </span>
                     </div>
                     <div className="text-sm font-bold text-rose-600 dark:text-rose-400">
                       {formatMoney(aged.over60)}
                     </div>
-                    <span className="text-[10px] text-muted-foreground">{over60Pct}% of AR</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {t('dashboard.ofAr', { pct: over60Pct })}
+                    </span>
                   </div>
                 </div>
               </CardContent>
@@ -835,17 +865,17 @@ export function DashboardClient({
                 <div>
                   <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-1.5">
                     <AlertTriangle className="h-4 w-4 text-amber-500" />
-                    Top Overdue Client Invoices
+                    {t('dashboard.topOverdueInvoices')}
                   </CardTitle>
                   <CardDescription className="text-xs mt-0.5">
-                    Immediate collection attention required
+                    {t('dashboard.immediateAttention')}
                   </CardDescription>
                 </div>
                 <Link
                   href="/finance/invoices"
                   className={buttonVariants({ variant: 'outline', size: 'xs' })}
                 >
-                  All Invoices
+                  {t('dashboard.allInvoices')}
                 </Link>
               </CardHeader>
               <CardContent className="pt-3">
@@ -853,10 +883,10 @@ export function DashboardClient({
                   <div className="py-8 text-center">
                     <CheckCircle2 className="h-6 w-6 text-emerald-500 mx-auto mb-2" />
                     <p className="text-xs font-semibold text-foreground">
-                      Zero overdue client invoices!
+                      {t('dashboard.zeroOverdueTitle')}
                     </p>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      All issued tax invoices are fully paid or comfortably within payment terms.
+                      {t('dashboard.zeroOverdueDesc')}
                     </p>
                   </div>
                 ) : (
@@ -878,12 +908,12 @@ export function DashboardClient({
                               variant={inv.daysOverdue > 60 ? 'destructive' : 'secondary'}
                               className="text-[10px] px-1.5 py-0"
                             >
-                              {inv.daysOverdue}d overdue
+                              {t('dashboard.daysOverdue', { days: inv.daysOverdue })}
                             </Badge>
                           </div>
                           <p className="text-[11px] text-muted-foreground">
                             {inv.customerName}
-                            {inv.customerPhone !== 'N/A' && ` &bull; ${inv.customerPhone}`}
+                            {inv.customerPhone !== 'N/A' && ` • ${inv.customerPhone}`}
                           </p>
                         </div>
 
@@ -893,7 +923,9 @@ export function DashboardClient({
                               {formatMoney(inv.balanceDue)}
                             </div>
                             <span className="text-[10px] text-muted-foreground">
-                              Due {inv.dueDate ? formatDate(inv.dueDate) : 'On Issue'}
+                              {t('dashboard.dueDateLabel', {
+                                date: inv.dueDate ? formatDate(inv.dueDate) : t('dashboard.onIssue'),
+                              })}
                             </span>
                           </div>
 
@@ -906,7 +938,7 @@ export function DashboardClient({
                             })}
                             size="xs"
                             variant="outline"
-                            label="Remind"
+                            label={t('dashboard.remind')}
                             title={`Send WhatsApp payment reminder to ${inv.customerName}`}
                           />
                         </div>
@@ -924,16 +956,18 @@ export function DashboardClient({
               <div>
                 <div className="flex items-center gap-2">
                   <CardTitle className="text-sm font-bold tracking-tight">
-                    6-Month Revenue &amp; Operating Expense Analytics
+                    {t('dashboard.chartTitle')}
                   </CardTitle>
                   <Badge variant="outline" className="text-[10px]">
-                    {revenueTrendMode === 'ledger' ? 'Ledger Basis' : 'Payments & Payouts'}
+                    {revenueTrendMode === 'ledger'
+                      ? t('dashboard.ledgerBasis')
+                      : t('dashboard.paymentsAndPayoutsBasis')}
                   </Badge>
                 </div>
                 <CardDescription className="text-xs mt-0.5">
                   {revenueTrendMode === 'ledger'
-                    ? 'Direct ledger trend between recognized revenues and studio operational expenditures'
-                    : 'Monthly cash collections (Payments) vs. paid crew payouts & staff payroll'}
+                    ? t('dashboard.chartSubtitleLedger')
+                    : t('dashboard.chartSubtitleOperational')}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
@@ -942,7 +976,7 @@ export function DashboardClient({
                   className={buttonVariants({ variant: 'outline', size: 'xs' })}
                 >
                   <FileSpreadsheet className="h-3 w-3 mr-1" />
-                  CA Reports
+                  {t('dashboard.caReports')}
                 </Link>
               </div>
             </CardHeader>
@@ -958,10 +992,10 @@ export function DashboardClient({
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
             <ShieldAlert className="h-5 w-5 text-amber-500" />
-            Operational Command & Risk Radar (Needs Action)
+            {t('dashboard.operationalCommandTitle')}
           </h2>
           <span className="text-xs text-muted-foreground">
-            Automated production exception detection
+            {t('dashboard.automatedExceptionDetection')}
           </span>
         </div>
 
@@ -977,7 +1011,7 @@ export function DashboardClient({
           >
             <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between">
               <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Shoots Missing Crew (Next 30d)
+                {t('dashboard.shootsMissingCrew30d')}
               </CardTitle>
               <Users
                 className={`h-4 w-4 ${
@@ -994,12 +1028,12 @@ export function DashboardClient({
                   href="/operations/calendar"
                   className="text-xs text-primary hover:underline font-medium"
                 >
-                  Assign Crew &rarr;
+                  {t('dashboard.assignCrew')}
                 </Link>
               </div>
               {(risks?.shootsMissingCrewCount || 0) === 0 ? (
                 <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <CheckCircle className="h-3.5 w-3.5" /> All upcoming shoots are staffed
+                  <CheckCircle className="h-3.5 w-3.5" /> {t('dashboard.allUpcomingStaffed')}
                 </p>
               ) : (
                 <div className="space-y-1.5 pt-1">
@@ -1024,7 +1058,7 @@ export function DashboardClient({
           >
             <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between">
               <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Shoots Missing Gear (Next 30d)
+                {t('dashboard.shootsMissingGear30d')}
               </CardTitle>
               <Package
                 className={`h-4 w-4 ${
@@ -1041,12 +1075,12 @@ export function DashboardClient({
                   href="/operations/inventory"
                   className="text-xs text-primary hover:underline font-medium"
                 >
-                  Dispatch Gear &rarr;
+                  {t('dashboard.dispatchGear')}
                 </Link>
               </div>
               {(risks?.shootsMissingGearCount || 0) === 0 ? (
                 <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <CheckCircle className="h-3.5 w-3.5" /> Gear allocations fully scheduled
+                  <CheckCircle className="h-3.5 w-3.5" /> {t('dashboard.gearFullyScheduled')}
                 </p>
               ) : (
                 <div className="space-y-1.5 pt-1">
@@ -1071,7 +1105,7 @@ export function DashboardClient({
           >
             <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between">
               <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Overdue Deliverables
+                {t('dashboard.overdueDeliverables')}
               </CardTitle>
               <Film
                 className={`h-4 w-4 ${
@@ -1087,7 +1121,7 @@ export function DashboardClient({
                   </span>
                   {(risks?.openTasksCount || 0) > 0 && (
                     <span className="text-[11px] text-muted-foreground">
-                      ({risks?.openTasksCount} open)
+                      {t('dashboard.openCount', { count: risks?.openTasksCount ?? 0 })}
                     </span>
                   )}
                 </div>
@@ -1095,22 +1129,26 @@ export function DashboardClient({
                   href="/operations/post-production"
                   className="text-xs text-primary hover:underline font-medium"
                 >
-                  Review Queue &rarr;
+                  {t('dashboard.reviewQueue')}
                 </Link>
               </div>
               {(risks?.overdueTasksCount || 0) === 0 ? (
                 <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                   <CheckCircle className="h-3.5 w-3.5" />
                   {(risks?.openTasksCount || 0) > 0
-                    ? `${risks?.openTasksCount} active tasks on schedule`
-                    : 'All client edits on schedule'}
+                    ? t('dashboard.activeTasksOnSchedule', { count: risks?.openTasksCount ?? 0 })
+                    : t('dashboard.allEditsOnSchedule')}
                 </p>
               ) : (
                 <div className="space-y-1.5 pt-1">
-                  {risks?.overdueTasks.slice(0, 2).map((t) => (
-                    <div key={t.id} className="text-[11px] border-t border-purple-200/40 pt-1">
-                      <span className="font-semibold text-foreground line-clamp-1">{t.bookingTitle}</span>
-                      <span className="text-muted-foreground">Due {t.dueDate ? formatDate(t.dueDate) : 'N/A'}</span>
+                  {risks?.overdueTasks.slice(0, 2).map((taskItem) => (
+                    <div key={taskItem.id} className="text-[11px] border-t border-purple-200/40 pt-1">
+                      <span className="font-semibold text-foreground line-clamp-1">{taskItem.bookingTitle}</span>
+                      <span className="text-muted-foreground">
+                        {t('dashboard.dueLabel', {
+                          date: taskItem.dueDate ? formatDate(taskItem.dueDate) : 'N/A',
+                        })}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -1124,14 +1162,14 @@ export function DashboardClient({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Follow-Up Conversion Strip
+                {t('dashboard.followUpConversionStrip')}
               </span>
               {(followUps.hiddenClosedCount ?? 0) > 0 && (
                 <Link
                   href="/operations/follow-ups"
                   className="text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
                 >
-                  ({followUps.hiddenClosedCount} on closed leads hidden)
+                  {t('dashboard.closedLeadsHidden', { count: followUps.hiddenClosedCount ?? 0 })}
                 </Link>
               )}
             </div>
@@ -1139,13 +1177,13 @@ export function DashboardClient({
               href="/operations/follow-ups"
               className="text-xs text-primary hover:underline font-medium"
             >
-              Open Follow-Ups Workbench &rarr;
+              {t('dashboard.openFollowUpsWorkbench')}
             </Link>
           </div>
           <div className="grid gap-3 sm:grid-cols-5">
             <Card className="hover:border-blue-500/40 transition-colors p-3">
               <div className="flex items-center justify-between pb-1">
-                <span className="text-xs text-muted-foreground">Today&apos;s Calls</span>
+                <span className="text-xs text-muted-foreground">{t('dashboard.todaysCalls')}</span>
                 <Clock className="h-3.5 w-3.5 text-blue-500" />
               </div>
               <div className="text-xl font-bold">{followUps.todaysFollowUps || 0}</div>
@@ -1153,7 +1191,7 @@ export function DashboardClient({
 
             <Card className="hover:border-orange-500/40 transition-colors p-3">
               <div className="flex items-center justify-between pb-1">
-                <span className="text-xs text-muted-foreground">Overdue Calls</span>
+                <span className="text-xs text-muted-foreground">{t('dashboard.overdueCalls')}</span>
                 <AlertCircle className="h-3.5 w-3.5 text-orange-500" />
               </div>
               <div className="text-xl font-bold text-orange-600 dark:text-orange-400">
@@ -1163,7 +1201,7 @@ export function DashboardClient({
 
             <Card className="hover:border-amber-500/40 transition-colors p-3">
               <div className="flex items-center justify-between pb-1">
-                <span className="text-xs text-muted-foreground">Rescheduled</span>
+                <span className="text-xs text-muted-foreground">{t('dashboard.rescheduled')}</span>
                 <PhoneMissed className="h-3.5 w-3.5 text-amber-500" />
               </div>
               <div className="text-xl font-bold text-amber-600 dark:text-amber-400">
@@ -1173,7 +1211,7 @@ export function DashboardClient({
 
             <Card className="hover:border-purple-500/40 transition-colors p-3">
               <div className="flex items-center justify-between pb-1">
-                <span className="text-xs text-muted-foreground">Next 7 Days</span>
+                <span className="text-xs text-muted-foreground">{t('dashboard.next7Days')}</span>
                 <Calendar className="h-3.5 w-3.5 text-purple-500" />
               </div>
               <div className="text-xl font-bold">{followUps.upcomingFollowUps || 0}</div>
@@ -1181,7 +1219,7 @@ export function DashboardClient({
 
             <Card className="hover:border-green-500/40 transition-colors p-3">
               <div className="flex items-center justify-between pb-1">
-                <span className="text-xs text-muted-foreground">Done Today</span>
+                <span className="text-xs text-muted-foreground">{t('dashboard.doneToday')}</span>
                 <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
               </div>
               <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
@@ -1200,17 +1238,17 @@ export function DashboardClient({
             <div>
               <CardTitle className="text-base font-bold tracking-tight flex items-center gap-2">
                 <Target className="h-4 w-4 text-primary" />
-                Sales &amp; Booking Pipeline
+                {t('dashboard.salesBookingPipeline')}
               </CardTitle>
               <CardDescription className="text-xs mt-0.5">
-                Inquiries, active leads, quotations &amp; conversions
+                {t('dashboard.salesBookingPipelineDesc')}
               </CardDescription>
             </div>
             <Link
               href="/leads"
               className={buttonVariants({ variant: 'ghost', size: 'xs' })}
             >
-              View Leads <ArrowRight className="h-3 w-3 ml-1" />
+              {t('dashboard.viewLeads')} <ArrowRight className="h-3 w-3 ml-1" />
             </Link>
           </CardHeader>
           <CardContent className="pt-4 space-y-4">
@@ -1219,7 +1257,7 @@ export function DashboardClient({
                 href="/inquiries"
                 className="p-3 bg-muted/30 rounded-lg border hover:border-primary/40 transition-colors block"
               >
-                <span className="text-xs text-muted-foreground block">Open Inquiries</span>
+                <span className="text-xs text-muted-foreground block">{t('dashboard.openInquiries')}</span>
                 <span className="text-2xl font-bold text-foreground mt-1 block">
                   {sales.openInquiries}
                 </span>
@@ -1228,7 +1266,7 @@ export function DashboardClient({
                 href="/leads"
                 className="p-3 bg-muted/30 rounded-lg border hover:border-primary/40 transition-colors block"
               >
-                <span className="text-xs text-muted-foreground block">Active Leads</span>
+                <span className="text-xs text-muted-foreground block">{t('dashboard.activeLeads')}</span>
                 <span className="text-2xl font-bold text-foreground mt-1 block">
                   {sales.activeLeads}
                 </span>
@@ -1237,7 +1275,7 @@ export function DashboardClient({
                 href="/operations/bookings"
                 className="p-3 bg-muted/30 rounded-lg border hover:border-primary/40 transition-colors block"
               >
-                <span className="text-xs text-muted-foreground block">Won Leads</span>
+                <span className="text-xs text-muted-foreground block">{t('dashboard.wonLeads')}</span>
                 <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">
                   {sales.wonLeads}
                 </span>
@@ -1248,14 +1286,17 @@ export function DashboardClient({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-primary" />
                 <span className="text-xs font-medium">
-                  Win Rate: <strong className="text-primary">{conversionRate}%</strong>
+                  {t('dashboard.winRate')} <strong className="text-primary">{conversionRate}%</strong>
                 </span>
               </div>
               <Link
                 href="/sales/quotations"
                 className="text-xs text-muted-foreground hover:text-primary transition-colors"
               >
-                {sales.acceptedQuotations} Accepted &bull; {sales.activeQuotations} Open Quotes &rarr;
+                {t('dashboard.acceptedOpenQuotes', {
+                  accepted: sales.acceptedQuotations,
+                  open: sales.activeQuotations,
+                })}
               </Link>
             </div>
           </CardContent>
@@ -1267,29 +1308,33 @@ export function DashboardClient({
             <div>
               <CardTitle className="text-base font-bold tracking-tight flex items-center gap-2">
                 <Film className="h-4 w-4 text-primary" />
-                Post-Production Delivery Queue
+                {t('dashboard.postProdQueueTitle')}
               </CardTitle>
               <CardDescription className="text-xs mt-0.5">
-                Culling, editing, and album proofing workflows
+                {t('dashboard.postProdQueueDesc')}
               </CardDescription>
             </div>
             <Link
               href="/operations/post-production"
               className={buttonVariants({ variant: 'ghost', size: 'xs' })}
             >
-              Open Queue <ArrowRight className="h-3 w-3 ml-1" />
+              {t('dashboard.openQueue')} <ArrowRight className="h-3 w-3 ml-1" />
             </Link>
           </CardHeader>
           <CardContent className="pt-4 space-y-4">
             <div className="grid grid-cols-2 gap-3 text-center">
               <div className="p-3 bg-muted/30 rounded-lg border">
-                <span className="text-xs text-muted-foreground block">Pending Deliverables</span>
+                <span className="text-xs text-muted-foreground block">
+                  {t('dashboard.pendingDeliverables')}
+                </span>
                 <span className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 block">
                   {pendingEditsCount}
                 </span>
               </div>
               <div className="p-3 bg-muted/30 rounded-lg border">
-                <span className="text-xs text-muted-foreground block">Active &amp; Upcoming Shoots</span>
+                <span className="text-xs text-muted-foreground block">
+                  {t('dashboard.activeUpcomingShoots')}
+                </span>
                 <span className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1 block">
                   {operations.activeAndUpcomingCount}
                 </span>
@@ -1298,13 +1343,13 @@ export function DashboardClient({
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-xs text-muted-foreground">
-                All client photo selection &amp; delivery pipelines active
+                {t('dashboard.allSelectionsActive')}
               </span>
               <Link
                 href="/operations/post-production"
                 className={buttonVariants({ variant: 'outline', size: 'xs' })}
               >
-                Review Deliverables
+                {t('dashboard.reviewDeliverables')}
               </Link>
             </div>
           </CardContent>
@@ -1317,10 +1362,10 @@ export function DashboardClient({
           <div>
             <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
               <Camera className="h-5 w-5 text-primary" />
-              Upcoming &amp; Active Productions
+              {t('dashboard.upcomingActiveProductions')}
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Scheduled weddings &amp; ongoing client events, venues, and dispatched crew
+              {t('dashboard.upcomingActiveProductionsDesc')}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1328,14 +1373,14 @@ export function DashboardClient({
               href="/operations/bookings"
               className={buttonVariants({ variant: 'ghost', size: 'sm' })}
             >
-              Bookings &amp; Projects
+              {t('dashboard.bookingsAndProjects')}
             </Link>
             <Link
               href="/operations/calendar"
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
             >
               <Calendar className="h-3.5 w-3.5 mr-1" />
-              Full Calendar
+              {t('dashboard.fullCalendar')}
             </Link>
           </div>
         </div>
@@ -1347,17 +1392,17 @@ export function DashboardClient({
                 <Camera className="h-6 w-6" />
               </div>
               <h3 className="text-sm font-semibold text-foreground">
-                No active or upcoming shoots scheduled
+                {t('dashboard.noActiveShootsTitle')}
               </h3>
               <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-                Your production schedule is clear. Book new photography or cinematography events to assign crew and equipment.
+                {t('dashboard.noActiveShootsDesc')}
               </p>
               <Link
                 href="/operations/bookings"
                 className={buttonVariants({ variant: 'default', size: 'sm', className: 'mt-4' })}
               >
                 <Plus className="h-3.5 w-3.5 mr-1" />
-                Schedule a Shoot
+                {t('dashboard.scheduleAShoot')}
               </Link>
             </CardContent>
           </Card>
@@ -1378,7 +1423,7 @@ export function DashboardClient({
                     <div className="flex items-center gap-1 shrink-0">
                       {shoot.isPastStart && (
                         <Badge variant="secondary" className="text-[10px]">
-                          In Progress
+                          {t('dashboard.inProgress')}
                         </Badge>
                       )}
                       <Badge variant="outline" className="text-[10px]">
@@ -1406,7 +1451,7 @@ export function DashboardClient({
                   <div className="border-t pt-2 mt-2 flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-1.5 truncate">
                       <span className="font-medium text-foreground truncate">
-                        {shoot.customerName || 'Studio Client'}
+                        {shoot.customerName || t('dashboard.studioClient')}
                       </span>
                       {shoot.customerPhone && shoot.customerPhone !== 'N/A' && (
                         <WhatsAppButton
@@ -1425,7 +1470,9 @@ export function DashboardClient({
                       )}
                     </div>
                     <span className="text-muted-foreground shrink-0">
-                      {shoot.crewCount > 0 ? `${shoot.crewCount} Crew` : 'Unassigned'}
+                      {shoot.crewCount > 0
+                        ? t('dashboard.crewCountLabel', { count: shoot.crewCount })
+                        : t('dashboard.unassigned')}
                     </span>
                   </div>
                 </CardContent>
@@ -1443,20 +1490,20 @@ export function DashboardClient({
             <div>
               <CardTitle className="text-base font-bold tracking-tight flex items-center gap-2">
                 <Activity className="h-4 w-4 text-primary" />
-                Recent Studio Activity Log
+                {t('dashboard.recentActivityLog')}
               </CardTitle>
               <CardDescription className="text-xs mt-0.5">
-                Audit trail of changes across bookings, vouchers, and leads
+                {t('dashboard.recentActivityLogDesc')}
               </CardDescription>
             </div>
             <Badge variant="secondary" className="text-xs">
-              Live Feed
+              {t('dashboard.liveFeed')}
             </Badge>
           </CardHeader>
           <CardContent className="pt-4">
             {recentActivity.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground text-xs">
-                No recent activity recorded yet.
+                {t('dashboard.noRecentActivity')}
               </div>
             ) : (
               <div className="space-y-3">
@@ -1480,7 +1527,8 @@ export function DashboardClient({
                         </p>
                       )}
                       <p className="text-[11px] text-muted-foreground">
-                        by <span className="text-foreground">{activity.performedBy}</span>
+                        {t('dashboard.performedBy')}{' '}
+                        <span className="text-foreground">{activity.performedBy}</span>
                       </p>
                     </div>
                     <span className="text-[11px] text-muted-foreground shrink-0 whitespace-nowrap">
@@ -1497,10 +1545,10 @@ export function DashboardClient({
         <Card className="border">
           <CardHeader className="pb-2 border-b">
             <CardTitle className="text-base font-bold tracking-tight">
-              Studio Quick Actions
+              {t('dashboard.studioQuickActions')}
             </CardTitle>
             <CardDescription className="text-xs mt-0.5">
-              Direct access to essential enterprise modules
+              {t('dashboard.studioQuickActionsDesc')}
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-4 space-y-2">
@@ -1511,8 +1559,8 @@ export function DashboardClient({
               <div className="flex items-center gap-2.5">
                 <Calendar className="h-4 w-4 text-primary" />
                 <div>
-                  <div className="text-xs font-semibold text-foreground">Shoot Calendar</div>
-                  <div className="text-[10px] text-muted-foreground">Crew scheduling & timelines</div>
+                  <div className="text-xs font-semibold text-foreground">{t('nav.shootCalendar')}</div>
+                  <div className="text-[10px] text-muted-foreground">{t('dashboard.shootCalendarDesc')}</div>
                 </div>
               </div>
               <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
@@ -1525,8 +1573,8 @@ export function DashboardClient({
               <div className="flex items-center gap-2.5">
                 <Package className="h-4 w-4 text-primary" />
                 <div>
-                  <div className="text-xs font-semibold text-foreground">Warehouse & Gear</div>
-                  <div className="text-[10px] text-muted-foreground">Equipment dispatch & maintenance</div>
+                  <div className="text-xs font-semibold text-foreground">{t('dashboard.warehouseGear')}</div>
+                  <div className="text-[10px] text-muted-foreground">{t('dashboard.warehouseGearDesc')}</div>
                 </div>
               </div>
               <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
@@ -1539,8 +1587,8 @@ export function DashboardClient({
               <div className="flex items-center gap-2.5">
                 <Receipt className="h-4 w-4 text-primary" />
                 <div>
-                  <div className="text-xs font-semibold text-foreground">Invoicing Workbench</div>
-                  <div className="text-[10px] text-muted-foreground">GST invoices, credit notes & collections</div>
+                  <div className="text-xs font-semibold text-foreground">{t('dashboard.invoicingWorkbench')}</div>
+                  <div className="text-[10px] text-muted-foreground">{t('dashboard.invoicingWorkbenchDesc')}</div>
                 </div>
               </div>
               <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
@@ -1553,8 +1601,8 @@ export function DashboardClient({
               <div className="flex items-center gap-2.5">
                 <Layers className="h-4 w-4 text-primary" />
                 <div>
-                  <div className="text-xs font-semibold text-foreground">Vouchers & Daybook</div>
-                  <div className="text-[10px] text-muted-foreground">Double-entry accounting journal</div>
+                  <div className="text-xs font-semibold text-foreground">{t('nav.vouchersAndDaybook')}</div>
+                  <div className="text-[10px] text-muted-foreground">{t('dashboard.vouchersDaybookDesc')}</div>
                 </div>
               </div>
               <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
@@ -1567,8 +1615,8 @@ export function DashboardClient({
               <div className="flex items-center gap-2.5">
                 <FileSpreadsheet className="h-4 w-4 text-primary" />
                 <div>
-                  <div className="text-xs font-semibold text-foreground">CA Financial Reports</div>
-                  <div className="text-[10px] text-muted-foreground">Balance sheet & P&L statements</div>
+                  <div className="text-xs font-semibold text-foreground">{t('nav.caFinancialReports')}</div>
+                  <div className="text-[10px] text-muted-foreground">{t('dashboard.caReportsDesc')}</div>
                 </div>
               </div>
               <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
@@ -1581,8 +1629,8 @@ export function DashboardClient({
               <div className="flex items-center gap-2.5">
                 <Building2 className="h-4 w-4 text-primary" />
                 <div>
-                  <div className="text-xs font-semibold text-foreground">Customer Profiles</div>
-                  <div className="text-[10px] text-muted-foreground">Client directory & history</div>
+                  <div className="text-xs font-semibold text-foreground">{t('dashboard.customerProfiles')}</div>
+                  <div className="text-[10px] text-muted-foreground">{t('dashboard.customerProfilesDesc')}</div>
                 </div>
               </div>
               <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />

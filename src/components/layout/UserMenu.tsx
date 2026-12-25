@@ -6,10 +6,12 @@ import { User, LogOut, Settings, Shield, UserCheck } from 'lucide-react';
 import Link from 'next/link';
 import { signOut } from 'next-auth/react';
 import { useAppContext } from '@/providers/app-context';
+import { useTranslation } from '@/providers/i18n-context';
 import { Badge } from '@/components/ui/badge';
 
 export function UserMenu() {
   const { currentUser } = useAppContext();
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -89,7 +91,7 @@ export function UserMenu() {
               onClick={() => setIsOpen(false)}
             >
               <User size={14} className="mr-2.5 text-muted-foreground" />
-              <span>My Profile</span>
+              <span>{t('topbar.myProfile')}</span>
             </Link>
 
             <Link
@@ -98,7 +100,7 @@ export function UserMenu() {
               onClick={() => setIsOpen(false)}
             >
               <Settings size={14} className="mr-2.5 text-muted-foreground" />
-              <span>Studio Settings</span>
+              <span>{t('topbar.studioSettings')}</span>
             </Link>
           </div>
 
@@ -111,7 +113,7 @@ export function UserMenu() {
               className="flex items-center px-3.5 py-2 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors w-full text-left font-medium cursor-pointer"
             >
               <LogOut size={14} className="mr-2.5 text-rose-500" />
-              <span>{isLoggingOut ? 'Signing out...' : 'Sign Out'}</span>
+              <span>{isLoggingOut ? t('topbar.signingOut') : t('topbar.signOut')}</span>
             </button>
           </div>
         </div>

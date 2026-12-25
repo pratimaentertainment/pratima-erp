@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useOptionalAppContext } from '@/providers/app-context';
 import { PlanFeatureKey } from '@/lib/constants/plan-features';
+import { useTranslation } from '@/providers/i18n-context';
+import type { TranslationKey } from '@/lib/i18n/types';
 import {
   LayoutDashboard,
   Users,
@@ -43,7 +45,7 @@ interface AuthContext {
 }
 
 interface NavItem {
-  name: string;
+  labelKey: TranslationKey;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   requiredFeature?: PlanFeatureKey;
@@ -51,20 +53,20 @@ interface NavItem {
 }
 
 interface NavGroup {
-  title: string;
+  titleKey: TranslationKey;
   items: NavItem[];
   isAuthorized?: (context: AuthContext) => boolean;
 }
 
 const topDashboardItem: NavItem = {
-  name: 'Dashboard',
+  labelKey: 'nav.dashboard',
   href: '/dashboard',
   icon: LayoutDashboard,
 };
 
 const dailyNavGroups: NavGroup[] = [
   {
-    title: 'Clients & Sales',
+    titleKey: 'nav.clientsAndSales',
     isAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
       isOwnerOrAdmin ||
       allRoles.some((r) =>
@@ -81,7 +83,7 @@ const dailyNavGroups: NavGroup[] = [
       ),
     items: [
       {
-        name: 'Inquiries',
+        labelKey: 'nav.inquiries',
         href: '/inquiries',
         icon: Users,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -89,7 +91,7 @@ const dailyNavGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
       },
       {
-        name: 'Leads',
+        labelKey: 'nav.leads',
         href: '/leads',
         icon: Users,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -97,7 +99,7 @@ const dailyNavGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
       },
       {
-        name: 'Follow-ups',
+        labelKey: 'nav.followUps',
         href: '/operations/follow-ups',
         icon: Clock,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -105,7 +107,7 @@ const dailyNavGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
       },
       {
-        name: 'Quotations',
+        labelKey: 'nav.quotations',
         href: '/sales/quotations',
         icon: FileSpreadsheet,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -113,7 +115,7 @@ const dailyNavGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER', 'SALES'].includes(r)),
       },
       {
-        name: 'Customers',
+        labelKey: 'nav.customers',
         href: '/customers',
         icon: Building2,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -123,7 +125,7 @@ const dailyNavGroups: NavGroup[] = [
     ],
   },
   {
-    title: 'Projects & Work',
+    titleKey: 'nav.projectsAndWork',
     isAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
       isOwnerOrAdmin ||
       allRoles.some((r) =>
@@ -141,7 +143,7 @@ const dailyNavGroups: NavGroup[] = [
       ),
     items: [
       {
-        name: 'Bookings & Projects',
+        labelKey: 'nav.bookingsAndProjects',
         href: '/operations/bookings',
         icon: CalendarCheck,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -149,7 +151,7 @@ const dailyNavGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER', 'SALES_MANAGER'].includes(r)),
       },
       {
-        name: 'Shoot Calendar',
+        labelKey: 'nav.shootCalendar',
         href: '/operations/calendar',
         icon: Calendar,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -157,7 +159,7 @@ const dailyNavGroups: NavGroup[] = [
           allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
       },
       {
-        name: 'Photo Proofing',
+        labelKey: 'nav.photoProofing',
         href: '/operations/selections',
         icon: Sparkles,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -167,7 +169,7 @@ const dailyNavGroups: NavGroup[] = [
           ),
       },
       {
-        name: 'Post-Production',
+        labelKey: 'nav.postProduction',
         href: '/operations/post-production',
         icon: Film,
         isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -179,18 +181,18 @@ const dailyNavGroups: NavGroup[] = [
     ],
   },
   {
-    title: 'Finance',
+    titleKey: 'nav.finance',
     isAuthorized: ({ isFinanceAuthorized }) => isFinanceAuthorized,
     items: [
-      { name: 'Invoices & Payments', href: '/finance/invoices', icon: Receipt },
-      { name: 'Crew Payouts', href: '/finance/payouts', icon: Banknote },
+      { labelKey: 'nav.invoicesAndPayments', href: '/finance/invoices', icon: Receipt },
+      { labelKey: 'nav.crewPayouts', href: '/finance/payouts', icon: Banknote },
     ],
   },
 ];
 
 const moreToolsItems: NavItem[] = [
   {
-    name: 'Packages',
+    labelKey: 'nav.packages',
     href: '/packages',
     icon: Package,
     isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -198,7 +200,7 @@ const moreToolsItems: NavItem[] = [
       allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
   },
   {
-    name: 'AI Marketing Hub',
+    labelKey: 'nav.aiMarketingHub',
     href: '/dashboard/marketing',
     icon: Sparkles,
     isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -206,7 +208,7 @@ const moreToolsItems: NavItem[] = [
       allRoles.some((r) => ['BRANCH_MANAGER', 'SALES_MANAGER'].includes(r)),
   },
   {
-    name: 'Equipment & Gear',
+    labelKey: 'nav.equipmentAndGear',
     href: '/operations/inventory',
     icon: Boxes,
     isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -214,7 +216,7 @@ const moreToolsItems: NavItem[] = [
       allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
   },
   {
-    name: 'Vehicle Fleet',
+    labelKey: 'nav.vehicleFleet',
     href: '/operations/vehicles',
     icon: Car,
     isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -222,7 +224,7 @@ const moreToolsItems: NavItem[] = [
       allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
   },
   {
-    name: 'HR & Payroll',
+    labelKey: 'nav.hrAndPayroll',
     href: '/hr',
     icon: BadgeIndianRupee,
     isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -232,7 +234,7 @@ const moreToolsItems: NavItem[] = [
       ),
   },
   {
-    name: 'Crew & Gear Schedule',
+    labelKey: 'nav.crewAndGearSchedule',
     href: '/operations/dispatch',
     icon: Truck,
     isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -240,7 +242,7 @@ const moreToolsItems: NavItem[] = [
       allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
   },
   {
-    name: 'Raw Data Log',
+    labelKey: 'nav.rawDataLog',
     href: '/operations/data-ingestion',
     icon: HardDrive,
     isItemAuthorized: ({ isOwnerOrAdmin, allRoles }) =>
@@ -248,7 +250,7 @@ const moreToolsItems: NavItem[] = [
       allRoles.some((r) => ['BRANCH_MANAGER', 'PROJECT_MANAGER'].includes(r)),
   },
   {
-    name: 'Franchise Network',
+    labelKey: 'nav.franchiseNetwork',
     href: '/franchise',
     icon: Network,
     requiredFeature: 'FRANCHISE_NETWORK',
@@ -257,14 +259,15 @@ const moreToolsItems: NavItem[] = [
 ];
 
 const accountingItems: NavItem[] = [
-  { name: 'Vouchers & Daybook', href: '/finance/vouchers', icon: FileText },
-  { name: 'Chart of Accounts', href: '/finance/ledgers', icon: Landmark },
-  { name: 'CA Financial Reports', href: '/finance/reports', icon: FileSpreadsheet },
+  { labelKey: 'nav.vouchersAndDaybook', href: '/finance/vouchers', icon: FileText },
+  { labelKey: 'nav.chartOfAccounts', href: '/finance/ledgers', icon: Landmark },
+  { labelKey: 'nav.caFinancialReports', href: '/finance/reports', icon: FileSpreadsheet },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
   const appContext = useOptionalAppContext();
+  const { t } = useTranslation();
   const [openAccordions, setOpenAccordions] = React.useState<Record<string, boolean>>({});
 
   const isOwnerOrAdmin = Boolean(appContext?.isOwnerOrAdmin);
@@ -359,7 +362,7 @@ export function Sidebar() {
     const isLocked = isFeatureLocked(item.requiredFeature);
 
     return (
-      <li key={item.name}>
+      <li key={item.href}>
         <Link
           href={item.href}
           className={`flex items-center justify-between px-3 py-2 rounded-lg transition-colors ${
@@ -370,15 +373,15 @@ export function Sidebar() {
         >
           <div className="flex items-center gap-3 min-w-0">
             <item.icon className="h-4 w-4 opacity-80 shrink-0" />
-            <span className="text-sm truncate">{item.name}</span>
+            <span className="text-sm truncate">{t(item.labelKey)}</span>
           </div>
           {isLocked && (
             <span
-              title="Premium feature (Upgrade required)"
+              title={t('nav.proTooltip')}
               className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 shrink-0 ml-1"
             >
               <Lock className="h-2.5 w-2.5" />
-              <span>PRO</span>
+              <span>{t('common.proBadge')}</span>
             </span>
           )}
         </Link>
@@ -391,7 +394,9 @@ export function Sidebar() {
       <div className="h-14 flex items-center px-6 border-b border-sidebar-border shrink-0">
         <div className="flex flex-col">
           <h1 className="text-lg font-black tracking-tight text-sidebar-primary leading-none">FRAMIQ</h1>
-          <span className="text-[10px] text-sidebar-foreground/60 font-medium tracking-tight mt-0.5">by Pratima Tech</span>
+          <span className="text-[10px] text-sidebar-foreground/60 font-medium tracking-tight mt-0.5">
+            {t('nav.brandSubtitle')}
+          </span>
         </div>
       </div>
 
@@ -401,9 +406,9 @@ export function Sidebar() {
 
         {/* Always-Visible Daily Groups (Clients & Sales, Projects & Work, Finance) */}
         {visibleDailyGroups.map((group) => (
-          <div key={group.title}>
+          <div key={group.titleKey}>
             <div className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-sidebar-foreground/55">
-              {group.title}
+              {t(group.titleKey)}
             </div>
             <ul className="space-y-1">
               {group.items.map((item) => renderNavItem(item))}
@@ -427,7 +432,7 @@ export function Sidebar() {
             >
               <span className="flex items-center gap-3">
                 <Wrench className="h-4 w-4 opacity-75 shrink-0" />
-                <span>More Tools</span>
+                <span>{t('nav.moreTools')}</span>
               </span>
               {isMoreToolsOpen ? (
                 <ChevronDown className="h-4 w-4 opacity-60 shrink-0" />
@@ -460,7 +465,7 @@ export function Sidebar() {
             >
               <span className="flex items-center gap-3">
                 <Calculator className="h-4 w-4 opacity-75 shrink-0" />
-                <span>Accounting (CA)</span>
+                <span>{t('nav.accountingCa')}</span>
               </span>
               {isAccountingOpen ? (
                 <ChevronDown className="h-4 w-4 opacity-60 shrink-0" />
@@ -482,11 +487,11 @@ export function Sidebar() {
           <ul className="space-y-1">
             {isSettingsAuthorized &&
               renderNavItem(
-                { name: 'Settings', href: '/settings', icon: Settings },
+                { labelKey: 'nav.settings', href: '/settings', icon: Settings },
                 isSettingsActive
               )}
             {renderNavItem(
-              { name: 'Help & Support', href: '/support', icon: LifeBuoy },
+              { labelKey: 'nav.helpAndSupport', href: '/support', icon: LifeBuoy },
               pathname === '/support' || pathname.startsWith('/support/')
             )}
           </ul>
@@ -494,7 +499,7 @@ export function Sidebar() {
       </nav>
 
       <div className="p-4 border-t border-sidebar-border text-center shrink-0">
-        <div className="text-[11px] text-sidebar-foreground/50 font-medium">FRAMIQ by Pratima Entertainment &amp; Technology</div>
+        <div className="text-[11px] text-sidebar-foreground/50 font-medium">{t('nav.brandFooter')}</div>
       </div>
     </aside>
   );

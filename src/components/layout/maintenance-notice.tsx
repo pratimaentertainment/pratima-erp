@@ -7,10 +7,12 @@ import type { MaintenanceConfig } from '@/config/maintenance';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/providers/i18n-context';
 
 const DISMISS_EVENT = 'framiq-maintenance-dismissed';
 
 export function MaintenanceBanner({ config }: { config: MaintenanceConfig }) {
+  const { t } = useTranslation();
   const storageKey = `framiq_maint_dismissed_${config.fingerprint}`;
 
   const subscribe = useCallback((callback: () => void) => {
@@ -56,14 +58,14 @@ export function MaintenanceBanner({ config }: { config: MaintenanceConfig }) {
         {config.eta && (
           <span className="inline-flex items-center gap-1 rounded bg-amber-200/70 dark:bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-medium">
             <Clock className="h-3 w-3" />
-            ETA: {config.eta}
+            {t('maintenance.etaLabel', { eta: config.eta })}
           </span>
         )}
       </div>
       <button
         type="button"
         onClick={handleDismiss}
-        aria-label="Dismiss maintenance notice"
+        aria-label={t('maintenance.dismissNotice')}
         className="p-1 rounded hover:bg-amber-200/60 dark:hover:bg-amber-500/20 transition-colors shrink-0"
       >
         <X className="h-3.5 w-3.5" />
@@ -73,6 +75,8 @@ export function MaintenanceBanner({ config }: { config: MaintenanceConfig }) {
 }
 
 export function MaintenanceLockScreen({ config }: { config: MaintenanceConfig }) {
+  const { t } = useTranslation();
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-6">
       <Card className="max-w-lg w-full border-amber-300/70 dark:border-amber-500/30 shadow-lg">
@@ -81,11 +85,10 @@ export function MaintenanceLockScreen({ config }: { config: MaintenanceConfig })
             <Wrench className="h-6 w-6" />
           </div>
           <CardTitle className="text-xl font-semibold text-foreground">
-            Scheduled Maintenance in Progress
+            {t('maintenance.screenTitle')}
           </CardTitle>
           <CardDescription className="text-sm text-muted-foreground mt-1">
-            {config.notice ||
-              'FRAMIQ is currently undergoing a brief scheduled upgrade to keep your studio workspace fast and reliable. All studio data is safe.'}
+            {config.notice || t('maintenance.defaultMessage')}
           </CardDescription>
         </CardHeader>
 
@@ -93,7 +96,7 @@ export function MaintenanceLockScreen({ config }: { config: MaintenanceConfig })
           {config.eta && (
             <div className="inline-flex items-center gap-2 rounded-md border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-foreground">
               <Clock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-              <span>Expected completion: {config.eta}</span>
+              <span>{t('maintenance.expectedCompletion', { eta: config.eta })}</span>
             </div>
           )}
 
@@ -104,7 +107,7 @@ export function MaintenanceLockScreen({ config }: { config: MaintenanceConfig })
               className="w-full sm:w-auto gap-2"
             >
               <RefreshCw className="h-4 w-4" />
-              Refresh Status
+              {t('maintenance.refreshStatus')}
             </Button>
 
             <Link
@@ -115,7 +118,7 @@ export function MaintenanceLockScreen({ config }: { config: MaintenanceConfig })
               )}
             >
               <LifeBuoy className="h-4 w-4" />
-              Help &amp; Support
+              {t('maintenance.helpAndSupport')}
             </Link>
           </div>
         </CardContent>

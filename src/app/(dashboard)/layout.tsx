@@ -16,6 +16,8 @@ import {
   shouldShowFullMaintenanceScreen,
 } from '@/config/maintenance';
 import { MaintenanceLockScreen } from '@/components/layout/maintenance-notice';
+import { I18nProvider } from '@/providers/i18n-context';
+import { getServerLocale } from '@/lib/i18n/server';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -26,7 +28,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // Validate the session exists and is active in DB, hydrate context, and load broadcast in parallel
   const sessionId = (session.user as any).sessionId;
-  const [dbSession, contextResult, broadcast] = await Promise.all([
+  const [dbSession, contextResult, broadcast, serverLocale] = await Promise.all([
     sessionId ? AuthRepository.findSessionById(sessionId) : Promise.resolve(null),
     getActiveContext().catch((error: any) => {
       if (error?.message === 'NEXT_REDIRECT' || error?.digest?.startsWith?.('NEXT_REDIRECT')) {
@@ -35,6 +37,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       return null;
     }),
     getActivePlatformBroadcast(),
+    getServerLocale(),
   ]);
 
   if (sessionId && (!dbSession || dbSession.status !== 'ACTIVE')) {
@@ -79,7 +82,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
       pathname: currentPath,
     })
   ) {
-    return <MaintenanceLockScreen config={maintenanceConfig} />;
+    return (
+      <I18nProvider
+        initialLocale={serverLocale.locale}
+        initialDictionary={serverLocale.dictionary}
+      >
+        <MaintenanceLockScreen config={maintenanceConfig} />
+      </I18nProvider>
+    );
   }
 
   if (context.tenantId && !isSuperAdmin) {
@@ -102,20 +112,25 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // broadcast was already fetched concurrently with context and session validation
 
   return (
-    <AppContextProvider initialContext={context}>
-      <AutoLogoutProvider>
-        <TenantSplashScreen tenant={context?.tenant}>
-          <BreadcrumbProvider>
-            <DashboardShell
-              context={context}
-              broadcast={broadcast}
-              maintenance={maintenanceConfig}
-            >
-              {children}
-            </DashboardShell>
-          </BreadcrumbProvider>
-        </TenantSplashScreen>
-      </AutoLogoutProvider>
-    </AppContextProvider>
+    <I18nProvider
+      initialLocale={serverLocale.locale}
+      initialDictionary={serverLocale.dictionary}
+    >
+      <AppContextProvider initialContext={context}>
+        <AutoLogoutProvider>
+          <TenantSplashScreen tenant={context?.tenant}>
+            <BreadcrumbProvider>
+              <DashboardShell
+                context={context}
+                broadcast={broadcast}
+                maintenance={maintenanceConfig}
+              >
+                {children}
+              </DashboardShell>
+            </BreadcrumbProvider>
+          </TenantSplashScreen>
+        </AutoLogoutProvider>
+      </AppContextProvider>
+    </I18nProvider>
   );
 }
