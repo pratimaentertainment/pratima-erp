@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   Loader2,
 } from 'lucide-react';
+import { useTranslation } from '@/providers/i18n-context';
 import {
   Dialog,
   DialogContent,
@@ -58,20 +59,20 @@ export interface CreditNoteModalProps {
   onSuccess?: () => void;
 }
 
-const REASON_LABELS: Record<CreditNoteReason, string> = {
-  CLIENT_DISCOUNT_ADJUSTMENT: 'Client Goodwill / Post-Invoice Discount',
-  EVENT_CANCELLED: 'Event Cancelled / Client Abandonment',
-  POST_PRODUCTION_DEFICIENCY: 'Post-Production Deficiency / Quality Adjustment',
-  OVERBILLING_CORRECTION: 'Overbilling / Scope Correction',
-  OTHER: 'Other Commercial Adjustment',
-};
-
 export function CreditNoteModal({
   isOpen,
   onClose,
   invoice,
   onSuccess,
 }: CreditNoteModalProps) {
+  const { t } = useTranslation();
+  const reasonLabels: Record<CreditNoteReason, string> = {
+    CLIENT_DISCOUNT_ADJUSTMENT: t('invoices.creditNote.reasons.discount'),
+    EVENT_CANCELLED: t('invoices.creditNote.reasons.cancelled'),
+    POST_PRODUCTION_DEFICIENCY: t('invoices.creditNote.reasons.deficiency'),
+    OVERBILLING_CORRECTION: t('invoices.creditNote.reasons.overbilling'),
+    OTHER: t('invoices.creditNote.reasons.other'),
+  };
   const [reason, setReason] = useState<CreditNoteReason>(
     CreditNoteReason.CLIENT_DISCOUNT_ADJUSTMENT
   );
@@ -93,8 +94,11 @@ export function CreditNoteModal({
 
   const [isSubmitting, startSubmitTransition] = useTransition();
 
-  // Initialize line items and fetch accounts
-  useEffect(() => {
+  // Sync line items and default refund state when the selected invoice changes
+  const [prevInvoiceId, setPrevInvoiceId] = useState<string | null>(null);
+  const currentInvoiceId = invoice?.id ?? null;
+  if (currentInvoiceId !== prevInvoiceId) {
+    setPrevInvoiceId(currentInvoiceId);
     if (invoice?.items && Array.isArray(invoice.items)) {
       const initialMap: Record<string, { selected: boolean; quantity: number }> = {};
       invoice.items.forEach((item: any) => {
@@ -110,7 +114,7 @@ export function CreditNoteModal({
       setRefundAmount(paid > 0 ? String(paid) : '0');
       setIsRefundEnabled(paid > 0);
     }
-  }, [invoice]);
+  }
 
   useEffect(() => {
     if (isOpen) {
@@ -215,23 +219,26 @@ export function CreditNoteModal({
     if (!invoice) return;
 
     if (reversalSummary.grandTotal <= 0) {
-      toast.error('Reversal total must be greater than zero.');
+      toast.error(t('invoices.creditNote.toastZeroTotal'));
       return;
     }
 
     if (isRefundEnabled) {
       if (refundAmountNum <= 0) {
-        toast.error('Please specify a valid refund amount.');
+        toast.error(t('invoices.creditNote.toastInvalidRefund'));
         return;
       }
       if (refundAmountNum > invoicePaidAmount) {
         toast.error(
-          `Refund amount (₹${refundAmountNum}) cannot exceed total paid on this invoice (₹${invoicePaidAmount}).`
+          t('invoices.creditNote.toastRefundExceedsPaid', {
+            refund: refundAmountNum,
+            paid: invoicePaidAmount,
+          })
         );
         return;
       }
       if (!sourceAccountId) {
-        toast.error('Please select a source bank or cash account for the refund.');
+        toast.error(t('invoices.creditNote.toastSelectSource'));
         return;
       }
     }
@@ -250,14 +257,14 @@ export function CreditNoteModal({
         });
 
         if (res.success) {
-          toast.success(res.message || 'Credit note generated successfully.');
+          toast.success(res.message || t('invoices.creditNote.toastSuccess'));
           onSuccess?.();
           onClose();
         } else {
-          toast.error(res.error || 'Failed to generate credit note.');
+          toast.error(res.error || t('invoices.creditNote.toastFailed'));
         }
       } catch (err: any) {
-        toast.error(err.message || 'Error occurred while processing credit note.');
+        toast.error(err.message || t('invoices.creditNote.toastError'));
       }
     });
   };
@@ -271,13 +278,13 @@ export function CreditNoteModal({
           <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
             <RotateCcw className="w-5 h-5" />
             <DialogTitle className="text-xl font-bold tracking-tight">
-              Issue Statutory Credit Note & Reversal
+              {t('invoices.creditNote.title')}
             </DialogTitle>
           </div>
           <DialogDescription className="text-xs text-muted-foreground">
-            Generate an official GST Credit Note against Tax Invoice{' '}
-            <strong className="font-mono text-foreground">{invoice.invoiceNumber}</strong>.
-            This action creates an immutable double-entry Journal Voucher reversing Output GST and Photography Revenue.
+            {t('invoices.creditNote.descPrefix')}{' '}
+            <strong className="font-mono text-foreground">{invoice.invoiceNumber}</strong>.{' '}
+            {t('invoices.creditNote.descSuffix')}
           </DialogDescription>
         </DialogHeader>
 
@@ -285,25 +292,25 @@ export function CreditNoteModal({
           {/* Invoice Summary Banner */}
           <div className="bg-muted/40 p-3.5 rounded-lg border flex flex-wrap items-center justify-between gap-4 text-xs">
             <div>
-              <span className="text-muted-foreground block text-[11px]">Original Invoice Total</span>
+              <span className="text-muted-foreground block text-[11px]">{t('invoices.creditNote.originalTotal')}</span>
               <span className="font-mono font-bold text-sm text-foreground">
                 {formatMoney(Number(invoice.grandTotal))}
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[11px]">Paid by Client</span>
+              <span className="text-muted-foreground block text-[11px]">{t('invoices.creditNote.paidByClient')}</span>
               <span className="font-mono font-bold text-sm text-emerald-600 dark:text-emerald-400">
                 {formatMoney(invoicePaidAmount)}
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[11px]">Current Balance Due</span>
+              <span className="text-muted-foreground block text-[11px]">{t('invoices.creditNote.currentBalanceDue')}</span>
               <span className="font-mono font-bold text-sm text-amber-600 dark:text-amber-400">
                 {formatMoney(Number(invoice.balanceDue))}
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[11px]">Place of Supply</span>
+              <span className="text-muted-foreground block text-[11px]">{t('invoices.creditNote.placeOfSupply')}</span>
               <span className="font-medium text-foreground">
                 {invoice.placeOfSupply || '27-Maharashtra'} ({invoice.isInterState ? 'IGST' : 'CGST+SGST'})
               </span>
@@ -313,7 +320,7 @@ export function CreditNoteModal({
           {/* Reason Selection */}
           <div className="space-y-1.5">
             <Label htmlFor="creditNoteReason" className="text-xs font-semibold">
-              Statutory Reversal Reason <span className="text-destructive">*</span>
+              {t('invoices.creditNote.reasonLabel')} <span className="text-destructive">*</span>
             </Label>
             <Select
               value={reason}
@@ -322,10 +329,10 @@ export function CreditNoteModal({
               }}
             >
               <SelectTrigger id="creditNoteReason" className="text-xs h-9">
-                <SelectValue placeholder="Select reason" />
+                <SelectValue placeholder={t('invoices.creditNote.selectReason')} />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(REASON_LABELS).map(([key, label]) => (
+                {Object.entries(reasonLabels).map(([key, label]) => (
                   <SelectItem key={key} value={key} className="text-xs">
                     {label}
                   </SelectItem>
@@ -337,11 +344,11 @@ export function CreditNoteModal({
           {/* Notes / Reason explanation */}
           <div className="space-y-1.5">
             <Label htmlFor="creditNoteNotes" className="text-xs font-semibold">
-              Auditor Narration / Commercial Justification
+              {t('invoices.creditNote.notesLabel')}
             </Label>
             <Textarea
               id="creditNoteNotes"
-              placeholder="Provide context for the audit trail (e.g., Client requested cancellation due to venue scheduling conflict)..."
+              placeholder={t('invoices.creditNote.notesPlaceholder')}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
@@ -352,9 +359,9 @@ export function CreditNoteModal({
           {/* Reversal Mode Toggle */}
           <div className="flex items-center justify-between border-t border-b py-3 px-1">
             <div className="space-y-0.5">
-              <Label className="text-xs font-semibold">Itemized Partial Reversal</Label>
+              <Label className="text-xs font-semibold">{t('invoices.creditNote.itemizedToggle')}</Label>
               <p className="text-[11px] text-muted-foreground">
-                Toggle to adjust specific line items or quantities. If off, 100% of the invoice will be reversed.
+                {t('invoices.creditNote.itemizedDesc')}
               </p>
             </div>
             <Switch checked={isItemized} onCheckedChange={setIsItemized} />
@@ -364,20 +371,23 @@ export function CreditNoteModal({
           {isItemized && (
             <div className="space-y-2">
               <Label className="text-xs font-semibold flex items-center justify-between">
-                <span>Select Line Items to Reverse</span>
+                <span>{t('invoices.creditNote.selectLinesReverse')}</span>
                 <span className="text-[11px] text-muted-foreground font-normal">
-                  {reversalSummary.itemsToReverse.length} of {invoice.items?.length || 0} selected
+                  {t('invoices.creditNote.selectedRatio', {
+                    selected: reversalSummary.itemsToReverse.length,
+                    total: invoice.items?.length || 0,
+                  })}
                 </span>
               </Label>
               <div className="rounded-lg border overflow-hidden">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/40">
-                      <TableHead className="w-10 text-center text-xs">Incl</TableHead>
-                      <TableHead className="text-xs">Item Description</TableHead>
-                      <TableHead className="w-24 text-center text-xs">Qty</TableHead>
-                      <TableHead className="text-right text-xs">Unit Rate</TableHead>
-                      <TableHead className="text-right text-xs">Reversed</TableHead>
+                      <TableHead className="w-10 text-center text-xs">{t('invoices.creditNote.colIncl')}</TableHead>
+                      <TableHead className="text-xs">{t('invoices.creditNote.colItemDesc')}</TableHead>
+                      <TableHead className="w-24 text-center text-xs">{t('quotations.colQty')}</TableHead>
+                      <TableHead className="text-right text-xs">{t('invoices.creditNote.colUnitRate')}</TableHead>
+                      <TableHead className="text-right text-xs">{t('invoices.creditNote.colReversed')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -441,23 +451,23 @@ export function CreditNoteModal({
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-rose-900 dark:text-rose-200 flex items-center gap-1.5 uppercase tracking-wider">
                 <Scale className="w-4 h-4 text-rose-600" />
-                Statutory Double-Entry Ledger Impact
+                {t('invoices.creditNote.ledgerImpactTitle')}
               </span>
               <Badge variant="outline" className="border-rose-300 text-rose-700 dark:text-rose-300 text-[10px]">
-                Sec 34 GST Compliant
+                {t('invoices.creditNote.sec34Badge')}
               </Badge>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1 border-t border-rose-200 dark:border-rose-900/40">
               <div>
-                <span className="text-muted-foreground block text-[11px]">Revenue Reversal (4010)</span>
+                <span className="text-muted-foreground block text-[11px]">{t('invoices.creditNote.revReversalLabel')}</span>
                 <span className="font-mono font-semibold text-rose-700 dark:text-rose-300">
                   - {formatMoney(reversalSummary.subtotal)}
                 </span>
               </div>
               {invoice.isInterState ? (
                 <div>
-                  <span className="text-muted-foreground block text-[11px]">Output IGST (2060)</span>
+                  <span className="text-muted-foreground block text-[11px]">{t('invoices.creditNote.outputIgstLabel')}</span>
                   <span className="font-mono font-semibold text-rose-700 dark:text-rose-300">
                     - {formatMoney(reversalSummary.igst)}
                   </span>
@@ -465,13 +475,13 @@ export function CreditNoteModal({
               ) : (
                 <>
                   <div>
-                    <span className="text-muted-foreground block text-[11px]">Output CGST (2040)</span>
+                    <span className="text-muted-foreground block text-[11px]">{t('invoices.creditNote.outputCgstLabel')}</span>
                     <span className="font-mono font-semibold text-rose-700 dark:text-rose-300">
                       - {formatMoney(reversalSummary.cgst)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block text-[11px]">Output SGST (2050)</span>
+                    <span className="text-muted-foreground block text-[11px]">{t('invoices.creditNote.outputSgstLabel')}</span>
                     <span className="font-mono font-semibold text-rose-700 dark:text-rose-300">
                       - {formatMoney(reversalSummary.sgst)}
                     </span>
@@ -479,7 +489,7 @@ export function CreditNoteModal({
                 </>
               )}
               <div>
-                <span className="text-muted-foreground block text-[11px]">Total Credit Note (1100)</span>
+                <span className="text-muted-foreground block text-[11px]">{t('invoices.creditNote.totalCnLabel')}</span>
                 <span className="font-mono font-bold text-sm text-rose-800 dark:text-rose-200">
                   {formatMoney(reversalSummary.grandTotal)}
                 </span>
@@ -493,10 +503,10 @@ export function CreditNoteModal({
               <div className="space-y-0.5">
                 <Label className="text-xs font-semibold flex items-center gap-1.5">
                   <Wallet className="w-4 h-4 text-primary" />
-                  Disburse Outflow Cash / Bank Refund to Client
+                  {t('invoices.creditNote.refundToggleLabel')}
                 </Label>
                 <p className="text-[11px] text-muted-foreground">
-                  If the client previously made advance payments or paid this invoice, log an actual bank or cash outflow.
+                  {t('invoices.creditNote.refundToggleDesc')}
                 </p>
               </div>
               <Switch
@@ -511,7 +521,7 @@ export function CreditNoteModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="refundAmount" className="text-xs font-semibold">
-                      Refund Amount (₹) <span className="text-destructive">*</span>
+                      {t('invoices.creditNote.refundAmountLabel')} <span className="text-destructive">*</span>
                     </Label>
                     <div className="relative">
                       <Input
@@ -526,13 +536,13 @@ export function CreditNoteModal({
                       />
                     </div>
                     <p className="text-[10px] text-muted-foreground">
-                      Max refundable: {formatMoney(invoicePaidAmount)} (Total client paid)
+                      {t('invoices.creditNote.maxRefundableHint', { amount: formatMoney(invoicePaidAmount) })}
                     </p>
                   </div>
 
                   <div className="space-y-1.5">
                     <Label htmlFor="refundSourceAccount" className="text-xs font-semibold">
-                      Paying Source Ledger Account <span className="text-destructive">*</span>
+                      {t('invoices.creditNote.payingSourceLabel')} <span className="text-destructive">*</span>
                     </Label>
                     <Select
                       value={sourceAccountId}
@@ -541,7 +551,7 @@ export function CreditNoteModal({
                       }}
                     >
                       <SelectTrigger id="refundSourceAccount" className="text-xs h-9">
-                        <SelectValue placeholder="Select paying bank/cash account" />
+                        <SelectValue placeholder={t('invoices.creditNote.selectSourcePlaceholder')} />
                       </SelectTrigger>
                       <SelectContent>
                         {sourceAccounts.map((acc) => (
@@ -556,7 +566,7 @@ export function CreditNoteModal({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Disbursement Mode</Label>
+                    <Label className="text-xs font-semibold">{t('invoices.creditNote.disbursementMode')}</Label>
                     <div className="flex items-center gap-2">
                       <Button
                         type="button"
@@ -566,7 +576,7 @@ export function CreditNoteModal({
                         className="text-xs flex-1 h-8"
                       >
                         <Landmark className="w-3.5 h-3.5 mr-1" />
-                        Bank Transfer
+                        {t('invoices.creditNote.modeBank')}
                       </Button>
                       <Button
                         type="button"
@@ -576,7 +586,7 @@ export function CreditNoteModal({
                         className="text-xs flex-1 h-8"
                       >
                         <Wallet className="w-3.5 h-3.5 mr-1" />
-                        UPI
+                        {t('invoices.creditNote.modeUpi')}
                       </Button>
                       <Button
                         type="button"
@@ -586,18 +596,18 @@ export function CreditNoteModal({
                         className="text-xs flex-1 h-8"
                       >
                         <Receipt className="w-3.5 h-3.5 mr-1" />
-                        Cash
+                        {t('invoices.creditNote.modeCash')}
                       </Button>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <Label htmlFor="refundRef" className="text-xs font-semibold">
-                      Payment Reference / UTR / Cash Voucher #
+                      {t('invoices.creditNote.refundRefLabel')}
                     </Label>
                     <Input
                       id="refundRef"
-                      placeholder="e.g., UTR-98234123 / Cash Voucher #12"
+                      placeholder={t('invoices.creditNote.refundRefPlaceholder')}
                       value={refundRef}
                       onChange={(e) => setRefundRef(e.target.value)}
                       className="text-xs font-mono h-9"
@@ -611,7 +621,7 @@ export function CreditNoteModal({
 
         <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t">
           <Button variant="outline" onClick={onClose} disabled={isSubmitting} className="text-xs">
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             onClick={handleSubmit}
@@ -621,12 +631,12 @@ export function CreditNoteModal({
             {isSubmitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin mr-1" />
-                Posting Statutory Reversal...
+                {t('invoices.creditNote.postingReversal')}
               </>
             ) : (
               <>
                 <RotateCcw className="w-4 h-4 mr-1" />
-                Issue Credit Note ({formatMoney(reversalSummary.grandTotal)})
+                {t('invoices.creditNote.issueCreditNoteBtn', { amount: formatMoney(reversalSummary.grandTotal) })}
               </>
             )}
           </Button>

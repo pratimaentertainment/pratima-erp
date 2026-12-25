@@ -29,20 +29,6 @@ export default async function FreelancerPayoutsPage() {
 
   return (
     <div className="flex-1 space-y-6 p-4 md:p-8 pt-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-3xl font-bold tracking-tight">Freelancer Crew Payouts & TDS</h2>
-            <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary ring-1 ring-inset ring-primary/20">
-              Disbursement Engine
-            </span>
-          </div>
-          <p className="text-muted-foreground text-sm mt-1">
-            Disburse pending crew payouts across Bank (NEFT/RTGS), UPI, and Cash with automated Section 194J/194C TDS withholding and real-time double-entry voucher posting.
-          </p>
-        </div>
-      </div>
-
       <FreelancerPayoutWorkbench
         initialPendingPayouts={data.pendingPayouts}
         initialSourceAccounts={data.sourceAccounts}

@@ -42,6 +42,7 @@ import {
 import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
 import { hasPaymentDetails } from '@/lib/validations/payment-details.schema';
 import { detectDocumentFinancialAnomaly, normalizePricingMode, resolveQuotationCode } from '@/lib/finance/pricing-calculator';
+import { useTranslation } from '@/providers/i18n-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -84,6 +85,7 @@ export function InvoicesClient({
   sourceAccounts,
 }: InvoicesClientProps) {
   const router = useRouter();
+  const { t } = useTranslation();
   const [invoices, setInvoices] = useState<any[]>(initialInvoices);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -224,7 +226,7 @@ export function InvoicesClient({
 
     const numAmount = parseFloat(paymentAmount);
     if (!numAmount || numAmount <= 0) {
-      toast.error('Please enter a valid payment amount.');
+      toast.error(t('bookings.toastInvalidAmount'));
       return;
     }
 
@@ -240,14 +242,14 @@ export function InvoicesClient({
         });
 
         if (res.success) {
-          toast.success(`Payment of ${formatMoney(numAmount)} recorded successfully!`);
+          toast.success(t('bookings.toastPaymentRecorded'));
           setPaymentModalOpen(false);
           router.refresh();
         } else {
-          toast.error(res.error || 'Failed to record payment');
+          toast.error(res.error || t('bookings.toastPaymentFailed'));
         }
       } catch (err: any) {
-        toast.error(err.message || 'Error occurred while recording payment');
+        toast.error(err.message || t('bookings.toastPaymentFailed'));
       }
     });
   };
@@ -261,7 +263,7 @@ export function InvoicesClient({
   // Export Filtered to CSV
   const handleExportCSV = () => {
     if (filteredInvoices.length === 0) {
-      toast.error('No invoices to export.');
+      toast.error(t('invoices.toastNoExport'));
       return;
     }
 
@@ -308,17 +310,17 @@ export function InvoicesClient({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.success('Invoices CSV export downloaded.');
+    toast.success(t('invoices.toastCsvDownloaded'));
   };
 
   // Status Badge Helper
-  const renderStatusBadge = (status: string) => {
+  const renderStatusBadge = (status: string, forceEnglish = false) => {
     switch (status) {
       case 'PAID':
         return (
           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-semibold">
             <CheckCircle2 className="w-3 h-3 mr-1" />
-            Paid
+            {forceEnglish ? 'Paid' : t('common.status.paid')}
           </Badge>
         );
       case 'PARTIALLY_PAID':
@@ -326,7 +328,7 @@ export function InvoicesClient({
         return (
           <Badge className="bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-semibold">
             <Clock className="w-3 h-3 mr-1" />
-            Partially Paid
+            {forceEnglish ? 'Partially Paid' : t('invoices.statusPartiallyPaid')}
           </Badge>
         );
       case 'UNPAID':
@@ -334,13 +336,13 @@ export function InvoicesClient({
         return (
           <Badge className="bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300 text-[10px] font-semibold">
             <AlertCircle className="w-3 h-3 mr-1" />
-            Unpaid
+            {forceEnglish ? 'Unpaid' : t('common.status.unpaid')}
           </Badge>
         );
       case 'CANCELLED':
         return (
           <Badge variant="outline" className="text-gray-500 border-gray-300 text-[10px] font-semibold">
-            Cancelled
+            {forceEnglish ? 'Cancelled' : t('common.status.cancelled')}
           </Badge>
         );
       default:
@@ -354,13 +356,13 @@ export function InvoicesClient({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-3xl font-bold tracking-tight">Invoices & Receivables</h2>
+            <h2 className="text-3xl font-bold tracking-tight">{t('invoices.pageTitle')}</h2>
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-xs">
-              Accounts Receivable Engine
+              {t('invoices.engineBadge')}
             </Badge>
           </div>
           <p className="text-muted-foreground text-sm mt-1">
-            Studio-wide commercial billing registry, customer receivables aging, and statutory GST output tax schedules.
+            {t('invoices.pageSubtitle')}
           </p>
         </div>
 
@@ -370,11 +372,11 @@ export function InvoicesClient({
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border text-xs font-medium hover:bg-muted transition-colors"
           >
             <Landmark className="w-3.5 h-3.5 text-primary" />
-            <span>{studioHasBankDetails ? 'Bank & UPI Settings' : 'Add Bank & UPI'}</span>
+            <span>{studioHasBankDetails ? t('invoices.bankUpiSettings') : t('invoices.addBankUpi')}</span>
           </Link>
           <Button variant="outline" size="sm" onClick={handleExportCSV} className="text-xs">
             <Download className="w-3.5 h-3.5 mr-1" />
-            Export CSV
+            {t('invoices.exportCsv')}
           </Button>
           <Button
             variant="outline"
@@ -382,14 +384,14 @@ export function InvoicesClient({
             onClick={() => {
               startRefreshTransition(() => {
                 router.refresh();
-                toast.success('Invoices refreshed');
+                toast.success(t('invoices.toastRefreshed'));
               });
             }}
             disabled={isRefreshing}
             className="text-xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 mr-1 ${isRefreshing ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('invoices.refresh')}
           </Button>
         </div>
       </div>
@@ -399,14 +401,14 @@ export function InvoicesClient({
           <div className="flex items-center gap-2 text-muted-foreground">
             <Landmark className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>
-              <strong className="text-foreground">Studio Bank &amp; UPI receiving details not added yet</strong> — configure your account &amp; UPI ID to display scannable QR codes on printable invoices.
+              <strong className="text-foreground">{t('invoices.missingBankTitle')}</strong> — {t('invoices.missingBankDesc')}
             </span>
           </div>
           <Link
             href="/settings/payments"
             className="inline-flex items-center gap-1 font-semibold text-primary hover:underline shrink-0"
           >
-            <span>Add Bank &amp; UPI Details</span>
+            <span>{t('invoices.addBankUpiDetails')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -417,7 +419,7 @@ export function InvoicesClient({
         <Card className="border-border bg-card shadow-xs">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase flex items-center justify-between">
-              <span>Total Invoiced</span>
+              <span>{t('invoices.kpiTotalInvoiced')}</span>
               <Receipt className="h-4 w-4 text-primary" />
             </CardTitle>
           </CardHeader>
@@ -426,7 +428,7 @@ export function InvoicesClient({
               {formatMoney(summary.totalInvoiced)}
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Across {summary.activeInvoicesCount} active billing invoices
+              {t('invoices.activeInvoicesSub', { count: summary.activeInvoicesCount })}
             </p>
           </CardContent>
         </Card>
@@ -434,7 +436,7 @@ export function InvoicesClient({
         <Card className="border-border bg-card shadow-xs">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase flex items-center justify-between">
-              <span>Outstanding AR Balance</span>
+              <span>{t('invoices.kpiOutstandingAr')}</span>
               <AlertCircle className="h-4 w-4 text-rose-500" />
             </CardTitle>
           </CardHeader>
@@ -445,10 +447,12 @@ export function InvoicesClient({
             <p className="text-xs text-muted-foreground mt-0.5">
               {summary.overdueCount > 0 ? (
                 <span className="text-rose-600 font-medium">
-                  {summary.overdueCount} overdue invoice{summary.overdueCount > 1 ? 's' : ''}
+                  {summary.overdueCount === 1
+                    ? t('invoices.overdueCountSingle')
+                    : t('invoices.overdueCountPlural', { count: summary.overdueCount })}
                 </span>
               ) : (
-                '0 overdue invoices'
+                t('invoices.zeroOverdue')
               )}
             </p>
           </CardContent>
@@ -457,7 +461,7 @@ export function InvoicesClient({
         <Card className="border-border bg-card shadow-xs">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase flex items-center justify-between">
-              <span>Total Collections</span>
+              <span>{t('invoices.kpiCollections')}</span>
               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
             </CardTitle>
           </CardHeader>
@@ -466,7 +470,7 @@ export function InvoicesClient({
               {formatMoney(summary.totalPaid)}
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {summary.collectionRate}% overall collection rate
+              {t('invoices.collectionRateSub', { pct: summary.collectionRate })}
             </p>
           </CardContent>
         </Card>
@@ -474,7 +478,7 @@ export function InvoicesClient({
         <Card className="border-border bg-card shadow-xs">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase flex items-center justify-between">
-              <span>Statutory GST Billed</span>
+              <span>{t('invoices.kpiGstBilled')}</span>
               <Percent className="h-4 w-4 text-amber-500" />
             </CardTitle>
           </CardHeader>
@@ -483,7 +487,7 @@ export function InvoicesClient({
               {formatMoney(summary.totalTaxBilled)}
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Accrued in Ledgers #2040, #2050, #2060
+              {t('invoices.gstLedgersSub')}
             </p>
           </CardContent>
         </Card>
@@ -494,11 +498,11 @@ export function InvoicesClient({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <Tabs value={statusFilter} onValueChange={setStatusFilter} className="w-full md:w-auto">
             <TabsList className="grid grid-cols-5 w-full md:w-auto text-xs">
-              <TabsTrigger value="ALL" className="text-xs">All</TabsTrigger>
-              <TabsTrigger value="UNPAID" className="text-xs">Unpaid</TabsTrigger>
-              <TabsTrigger value="PARTIAL" className="text-xs">Partial</TabsTrigger>
-              <TabsTrigger value="PAID" className="text-xs">Paid</TabsTrigger>
-              <TabsTrigger value="CANCELLED" className="text-xs">Cancelled</TabsTrigger>
+              <TabsTrigger value="ALL" className="text-xs">{t('invoices.filterAll')}</TabsTrigger>
+              <TabsTrigger value="UNPAID" className="text-xs">{t('common.status.unpaid')}</TabsTrigger>
+              <TabsTrigger value="PARTIAL" className="text-xs">{t('common.status.partial')}</TabsTrigger>
+              <TabsTrigger value="PAID" className="text-xs">{t('common.status.paid')}</TabsTrigger>
+              <TabsTrigger value="CANCELLED" className="text-xs">{t('common.status.cancelled')}</TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -506,7 +510,7 @@ export function InvoicesClient({
             <div className="relative flex-1">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by invoice #, client name, phone, quote #..."
+                placeholder={t('invoices.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 text-xs h-9"
@@ -520,12 +524,12 @@ export function InvoicesClient({
               }}
             >
               <SelectTrigger className="w-[150px] text-xs h-9">
-                <SelectValue placeholder="Sort by" />
+                <SelectValue placeholder={t('invoices.sortByPlaceholder')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="NEWEST" className="text-xs">Newest First</SelectItem>
-                <SelectItem value="AMOUNT_DESC" className="text-xs">Highest Amount</SelectItem>
-                <SelectItem value="BALANCE_DESC" className="text-xs">Highest Balance</SelectItem>
+                <SelectItem value="NEWEST" className="text-xs">{t('invoices.sortNewest')}</SelectItem>
+                <SelectItem value="AMOUNT_DESC" className="text-xs">{t('invoices.sortAmountDesc')}</SelectItem>
+                <SelectItem value="BALANCE_DESC" className="text-xs">{t('invoices.sortBalanceDesc')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -537,9 +541,9 @@ export function InvoicesClient({
             {filteredInvoices.length === 0 ? (
               <div className="py-16 text-center space-y-2 text-muted-foreground">
                 <Receipt className="w-10 h-10 mx-auto opacity-30" />
-                <p className="text-sm font-semibold">No invoices found matching criteria</p>
+                <p className="text-sm font-semibold">{t('invoices.emptyTitle')}</p>
                 <p className="text-xs max-w-sm mx-auto">
-                  Try clearing your search query or switching status tabs to locate invoices.
+                  {t('invoices.emptyDesc')}
                 </p>
               </div>
             ) : (
@@ -547,14 +551,14 @@ export function InvoicesClient({
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/40">
-                      <TableHead className="font-semibold text-xs">Invoice #</TableHead>
-                      <TableHead className="font-semibold text-xs">Customer</TableHead>
-                      <TableHead className="font-semibold text-xs">Dates</TableHead>
-                      <TableHead className="font-semibold text-xs">Status</TableHead>
-                      <TableHead className="font-semibold text-xs text-right">Tax (GST)</TableHead>
-                      <TableHead className="font-semibold text-xs text-right">Grand Total</TableHead>
-                      <TableHead className="font-semibold text-xs text-right">Balance Due</TableHead>
-                      <TableHead className="font-semibold text-xs text-center w-32">Actions</TableHead>
+                      <TableHead className="font-semibold text-xs">{t('invoices.colInvoiceNum')}</TableHead>
+                      <TableHead className="font-semibold text-xs">{t('invoices.colCustomer')}</TableHead>
+                      <TableHead className="font-semibold text-xs">{t('invoices.colDates')}</TableHead>
+                      <TableHead className="font-semibold text-xs">{t('invoices.colStatus')}</TableHead>
+                      <TableHead className="font-semibold text-xs text-right">{t('invoices.colTaxGst')}</TableHead>
+                      <TableHead className="font-semibold text-xs text-right">{t('invoices.colGrandTotal')}</TableHead>
+                      <TableHead className="font-semibold text-xs text-right">{t('invoices.colBalanceDue')}</TableHead>
+                      <TableHead className="font-semibold text-xs text-center w-32">{t('common.actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -570,7 +574,7 @@ export function InvoicesClient({
                         balanceDue > 0 && inv.dueDate && new Date(inv.dueDate) < new Date();
                       const customerName =
                         `${inv.customer?.firstName || ''} ${inv.customer?.lastName || ''}`.trim() ||
-                        'Direct Client';
+                        t('invoices.directClient');
 
                       return (
                         <TableRow key={inv.id} className="hover:bg-muted/30">
@@ -590,7 +594,7 @@ export function InvoicesClient({
                             <div className="font-medium text-foreground">{customerName}</div>
                             <div className="text-[10px] text-muted-foreground flex items-center gap-1.5">
                               {inv.customer?.companyName && <span>{inv.customer.companyName} •</span>}
-                              <span>{inv.customer?.phone || 'No phone'}</span>
+                              <span>{inv.customer?.phone || t('bookings.noPhone')}</span>
                             </div>
                           </TableCell>
 
@@ -604,8 +608,8 @@ export function InvoicesClient({
                                   isOverdue ? 'text-rose-600 font-semibold' : 'text-muted-foreground'
                                 }`}
                               >
-                                Due: {format(new Date(inv.dueDate), 'dd MMM yyyy')}
-                                {isOverdue && ' (Overdue)'}
+                                {t('invoices.dueDatePrefix', { date: format(new Date(inv.dueDate), 'dd MMM yyyy') })}
+                                {isOverdue && ` ${t('invoices.overdueTag')}`}
                               </div>
                             )}
                           </TableCell>
@@ -629,7 +633,7 @@ export function InvoicesClient({
                             </div>
                             {paidAmount > 0 && (
                               <div className="text-[10px] text-muted-foreground font-normal">
-                                Paid: {formatMoney(paidAmount)}
+                                {t('invoices.paidPrefix', { amount: formatMoney(paidAmount) })}
                               </div>
                             )}
                           </TableCell>
@@ -641,10 +645,10 @@ export function InvoicesClient({
                                   size="xs"
                                   onClick={() => handleOpenPayment(inv)}
                                   className="h-7 px-2 text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
-                                  title="Record Payment Receipt"
+                                  title={t('invoices.recordPaymentTooltip')}
                                 >
                                   <CreditCard className="w-3 h-3 mr-1" />
-                                  Pay
+                                  {t('bookings.payBtn')}
                                 </Button>
                               )}
 
@@ -654,7 +658,7 @@ export function InvoicesClient({
                                   variant="outline"
                                   onClick={() => handleOpenCreditNote(inv)}
                                   className="h-7 px-2 text-[11px] border-rose-500/30 text-rose-600 hover:bg-rose-50"
-                                  title="Issue Credit Note / Cancel"
+                                  title={t('invoices.creditNoteTooltip')}
                                 >
                                   <RotateCcw className="w-3 h-3" />
                                 </Button>
@@ -665,7 +669,7 @@ export function InvoicesClient({
                                 variant="outline"
                                 onClick={() => setSelectedInvoiceForPrint(inv)}
                                 className="h-7 px-2 text-[11px]"
-                                title="View / Print Invoice & Payment QR"
+                                title={t('invoices.printQrTooltip')}
                               >
                                 <Printer className="w-3 h-3" />
                               </Button>
@@ -674,7 +678,7 @@ export function InvoicesClient({
                                 <Link
                                   href={`/customers/${inv.customerId}`}
                                   className="inline-flex items-center justify-center h-7 w-7 rounded-md border text-muted-foreground hover:text-foreground hover:bg-muted"
-                                  title="Open Customer 360"
+                                  title={t('leads.customer360')}
                                 >
                                   <ExternalLink className="w-3.5 h-3.5" />
                                 </Link>
@@ -698,10 +702,10 @@ export function InvoicesClient({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-primary" />
-              Record Client Payment Receipt
+              {t('invoices.payModalTitle')}
             </DialogTitle>
             <DialogDescription>
-              Record an installment or settlement payment for Invoice{' '}
+              {t('invoices.payModalDesc')}{' '}
               <strong className="font-mono text-foreground">
                 {selectedInvoiceForPayment?.invoiceNumber}
               </strong>
@@ -712,13 +716,13 @@ export function InvoicesClient({
           <form onSubmit={handleSubmitPayment} className="space-y-4 py-2">
             <div className="bg-muted/40 p-3 rounded-lg border text-xs flex justify-between items-center">
               <div>
-                <span className="text-muted-foreground block text-[11px]">Outstanding Due</span>
+                <span className="text-muted-foreground block text-[11px]">{t('invoices.outstandingDue')}</span>
                 <span className="font-mono font-bold text-rose-600 text-sm" suppressHydrationWarning>
                   {formatMoney(Number(selectedInvoiceForPayment?.balanceDue || 0))}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-muted-foreground block text-[11px]">Customer</span>
+                <span className="text-muted-foreground block text-[11px]">{t('invoices.colCustomer')}</span>
                 <span className="font-medium text-foreground">
                   {selectedInvoiceForPayment?.customer?.firstName}{' '}
                   {selectedInvoiceForPayment?.customer?.lastName || ''}
@@ -729,7 +733,7 @@ export function InvoicesClient({
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="payAmount" className="text-xs font-semibold">
-                  Amount Received (₹) <span className="text-destructive">*</span>
+                  {t('invoices.amountReceivedLabel')} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="payAmount"
@@ -745,7 +749,7 @@ export function InvoicesClient({
 
               <div className="space-y-1.5">
                 <Label htmlFor="payMethod" className="text-xs font-semibold">
-                  Payment Method
+                  {t('bookings.paymentMode')}
                 </Label>
                 <Select
                   value={paymentMethod}
@@ -757,11 +761,11 @@ export function InvoicesClient({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={PaymentMethod.UPI} className="text-xs">UPI / QR Code</SelectItem>
-                    <SelectItem value={PaymentMethod.BANK_TRANSFER} className="text-xs">Bank Transfer (NEFT/RTGS)</SelectItem>
-                    <SelectItem value={PaymentMethod.CASH} className="text-xs">Cash</SelectItem>
-                    <SelectItem value={PaymentMethod.CARD} className="text-xs">Debit / Credit Card</SelectItem>
-                    <SelectItem value={PaymentMethod.CHEQUE} className="text-xs">Cheque</SelectItem>
+                    <SelectItem value={PaymentMethod.UPI} className="text-xs">{t('bookings.paymentMethods.upiQr')}</SelectItem>
+                    <SelectItem value={PaymentMethod.BANK_TRANSFER} className="text-xs">{t('bookings.paymentMethods.bankTransferNeft')}</SelectItem>
+                    <SelectItem value={PaymentMethod.CASH} className="text-xs">{t('bookings.paymentMethods.cash')}</SelectItem>
+                    <SelectItem value={PaymentMethod.CARD} className="text-xs">{t('bookings.paymentMethods.card')}</SelectItem>
+                    <SelectItem value={PaymentMethod.CHEQUE} className="text-xs">{t('bookings.paymentMethods.cheque')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -770,7 +774,7 @@ export function InvoicesClient({
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="payDate" className="text-xs font-semibold">
-                  Payment Date
+                  {t('bookings.paymentDate')}
                 </Label>
                 <Input
                   id="payDate"
@@ -783,11 +787,11 @@ export function InvoicesClient({
 
               <div className="space-y-1.5">
                 <Label htmlFor="payRef" className="text-xs font-semibold">
-                  Transaction Ref / UTR
+                  {t('invoices.txnRefUtr')}
                 </Label>
                 <Input
                   id="payRef"
-                  placeholder="e.g., UTR-87263541"
+                  placeholder={t('invoices.txnRefPlaceholder')}
                   value={transactionRef}
                   onChange={(e) => setTransactionRef(e.target.value)}
                   className="text-xs font-mono h-9"
@@ -797,11 +801,11 @@ export function InvoicesClient({
 
             <div className="space-y-1.5">
               <Label htmlFor="payNotes" className="text-xs font-semibold">
-                Payment Notes / Narration
+                {t('invoices.payNotesLabel')}
               </Label>
               <Input
                 id="payNotes"
-                placeholder="Optional receipt notes..."
+                placeholder={t('invoices.payNotesPlaceholder')}
                 value={paymentNotes}
                 onChange={(e) => setPaymentNotes(e.target.value)}
                 className="text-xs h-9"
@@ -816,7 +820,7 @@ export function InvoicesClient({
                 disabled={isSubmittingPayment}
                 className="text-xs"
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -826,12 +830,12 @@ export function InvoicesClient({
                 {isSubmittingPayment ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                    Recording Payment...
+                    {t('invoices.recordingPayment')}
                   </>
                 ) : (
                   <>
                     <Check className="w-3.5 h-3.5 mr-1" />
-                    Post Payment Receipt
+                    {t('invoices.postReceiptBtn')}
                   </>
                 )}
               </Button>
@@ -897,7 +901,7 @@ export function InvoicesClient({
                   <div className="flex items-center justify-between gap-2 pr-6">
                     <div>
                       <DialogTitle className="text-base font-bold">
-                        Tax Invoice #{inv.invoiceNumber}
+                        {t('invoices.printModalTitle', { number: inv.invoiceNumber })}
                       </DialogTitle>
                       <DialogDescription className="text-xs">
                         {studioDisplayName} • {inv.customer?.firstName} {inv.customer?.lastName || ''}
@@ -912,7 +916,7 @@ export function InvoicesClient({
                       className="h-8 text-xs gap-1.5"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      <span>Print / PDF</span>
+                      <span>{t('invoices.printPdfBtn')}</span>
                     </Button>
                   </div>
                 </DialogHeader>
@@ -945,7 +949,7 @@ export function InvoicesClient({
                         Due: {format(new Date(inv.dueDate), 'dd MMM yyyy')}
                       </div>
                     )}
-                    <div className="pt-1">{renderStatusBadge(inv.status)}</div>
+                    <div className="pt-1">{renderStatusBadge(inv.status, true)}</div>
                   </div>
                 </div>
 
@@ -977,7 +981,7 @@ export function InvoicesClient({
                   <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-800 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2 print:hidden">
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                     <div>
-                      <p className="font-semibold">Legacy Invoice Discrepancy Notice</p>
+                      <p className="font-semibold">{t('invoices.anomalyNoticeTitle')}</p>
                       <p className="mt-0.5 opacity-90">{invAnomaly.reason}</p>
                     </div>
                   </div>

@@ -51,6 +51,7 @@ import {
   getBalanceSheetAction,
   getReconciliationSummaryAction,
 } from '@/actions/accounting.actions';
+import { useTranslation } from '@/providers/i18n-context';
 import type { DoubleEntryReconciliationReport } from '@/lib/finance/reconciliation';
 
 interface ReportsClientProps {
@@ -66,6 +67,7 @@ export function ReportsClient({
   initialBalanceSheet,
   initialReconciliation = null,
 }: ReportsClientProps) {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'tb' | 'pl' | 'bs'>('tb');
   const [trialBalance, setTrialBalance] = useState(initialTrialBalance);
   const [profitAndLoss, setProfitAndLoss] = useState(initialProfitAndLoss);
@@ -133,9 +135,9 @@ export function ReportsClient({
         if (bsRes.success && bsRes.data) setBalanceSheet(bsRes.data);
         if (reconRes.success && reconRes.data) setReconciliation(reconRes.data);
 
-        toast.success('Financial statements refreshed!');
+        toast.success(t('reports.toastRefreshed'));
       } catch (err: any) {
-        toast.error(err.message || 'Failed to refresh financial statements');
+        toast.error(err.message || t('reports.toastRefreshFailed'));
       }
     });
   };
@@ -212,11 +214,11 @@ export function ReportsClient({
       // Also copy to clipboard for immediate paste
       navigator.clipboard.writeText(content);
 
-      toast.success('CA Financial Audit Package Generated!', {
-        description: 'Downloaded report file and copied audit schedules to clipboard.',
+      toast.success(t('reports.toastCaExported'), {
+        description: t('reports.toastCaExportDesc'),
       });
     } catch (err: any) {
-      toast.error(err.message || 'Failed to export report for CA');
+      toast.error(err.message || t('reports.toastCaExportFailed'));
     } finally {
       setIsExporting(false);
     }
@@ -228,13 +230,13 @@ export function ReportsClient({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-3xl font-bold tracking-tight">Financial Reports & CA Audit Schedule</h2>
+            <h2 className="text-3xl font-bold tracking-tight">{t('reports.pageTitle')}</h2>
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30">
-              Step 3 Accounting
+              {t('reports.stepBadge')}
             </Badge>
           </div>
           <p className="text-muted-foreground text-sm mt-1">
-            Real-time double-entry Trial Balance, Profit & Loss Statement, and Balance Sheet with 1-click audit exports.
+            {t('reports.pageSubtitle')}
           </p>
         </div>
 
@@ -253,10 +255,10 @@ export function ReportsClient({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Time</SelectItem>
-              <SelectItem value="FY_CURRENT">Current FY (2026-27)</SelectItem>
-              <SelectItem value="THIS_QUARTER">Current Quarter</SelectItem>
-              <SelectItem value="THIS_MONTH">Current Month</SelectItem>
+              <SelectItem value="ALL">{t('reports.presetAll')}</SelectItem>
+              <SelectItem value="FY_CURRENT">{t('reports.presetFyCurrent')}</SelectItem>
+              <SelectItem value="THIS_QUARTER">{t('reports.presetQuarter')}</SelectItem>
+              <SelectItem value="THIS_MONTH">{t('reports.presetMonth')}</SelectItem>
             </SelectContent>
           </Select>
 
@@ -268,7 +270,7 @@ export function ReportsClient({
             className="h-8 text-xs"
           >
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('invoices.refresh')}
           </Button>
 
           <Button
@@ -278,7 +280,7 @@ export function ReportsClient({
             className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 mr-1.5" />
-            1-Click Export for CA
+            {t('reports.exportForCaBtn')}
           </Button>
 
           <Button
@@ -288,7 +290,7 @@ export function ReportsClient({
             className="h-8 text-xs"
           >
             <Printer className="h-3.5 w-3.5 mr-1.5" />
-            Print
+            {t('common.print')}
           </Button>
         </div>
       </div>
@@ -299,7 +301,7 @@ export function ReportsClient({
         <Card className="border-border/80 shadow-xs">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase flex items-center justify-between">
-              <span>Gross Profit</span>
+              <span>{t('reports.kpiGrossProfit')}</span>
               <TrendingUp className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             </CardTitle>
           </CardHeader>
@@ -308,7 +310,7 @@ export function ReportsClient({
               {formatINR(profitAndLoss.grossProfit)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              {profitAndLoss.grossMarginPercent.toFixed(1)}% Gross Margin
+              {t('reports.grossMarginSub', { pct: profitAndLoss.grossMarginPercent.toFixed(1) })}
             </p>
           </CardContent>
         </Card>
@@ -317,7 +319,7 @@ export function ReportsClient({
         <Card className="border-border/80 shadow-xs">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase flex items-center justify-between">
-              <span>Net Profit / Loss</span>
+              <span>{t('reports.kpiNetProfitLoss')}</span>
               {profitAndLoss.netProfit >= 0 ? (
                 <TrendingUp className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               ) : (
@@ -336,7 +338,7 @@ export function ReportsClient({
               {formatINR(profitAndLoss.netProfit)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              {profitAndLoss.netMarginPercent.toFixed(1)}% Net Margin
+              {t('reports.netMarginSub', { pct: profitAndLoss.netMarginPercent.toFixed(1) })}
             </p>
           </CardContent>
         </Card>
@@ -345,7 +347,7 @@ export function ReportsClient({
         <Card className="border-border/80 shadow-xs">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase flex items-center justify-between">
-              <span>Total Assets</span>
+              <span>{t('reports.kpiTotalAssets')}</span>
               <Landmark className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
             </CardTitle>
           </CardHeader>
@@ -354,7 +356,7 @@ export function ReportsClient({
               {formatINR(balanceSheet.totalAssets)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Cash, bank & studio gear
+              {t('reports.assetsSub')}
             </p>
           </CardContent>
         </Card>
@@ -363,7 +365,7 @@ export function ReportsClient({
         <Card className="border-border/80 shadow-xs">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase flex items-center justify-between">
-              <span>Double-Entry Health</span>
+              <span>{t('reports.kpiDoubleEntryHealth')}</span>
               <Scale className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
             </CardTitle>
           </CardHeader>
@@ -373,20 +375,20 @@ export function ReportsClient({
                 <>
                   <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                   <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                    Balanced
+                    {t('reports.balanced')}
                   </span>
                 </>
               ) : (
                 <>
                   <AlertCircle className="h-5 w-5 text-rose-600 dark:text-rose-400" />
                   <span className="text-lg font-bold text-rose-600 dark:text-rose-400">
-                    Imbalance
+                    {t('reports.imbalance')}
                   </span>
                 </>
               )}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              {trialBalance.rows?.length || 0} Ledgers reconciled
+              {t('reports.ledgersReconciledSub', { count: trialBalance.rows?.length || 0 })}
             </p>
           </CardContent>
         </Card>
@@ -404,7 +406,7 @@ export function ReportsClient({
               )}
               <div className="text-xs">
                 <div className="font-semibold text-foreground">
-                  Double-Entry Reconciliation:{' '}
+                  {t('reports.reconTitle')}{' '}
                   <span
                     className={
                       reconciliation.isHealthy
@@ -413,15 +415,17 @@ export function ReportsClient({
                     }
                   >
                     {reconciliation.isHealthy
-                      ? 'All Ledgers & Vouchers Reconciled'
-                      : 'Review Historical Gaps'}
+                      ? t('reports.reconHealthy')
+                      : t('reports.reconReviewGaps')}
                   </span>
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  Trial Balance Drift: {reconciliation.trialBalance.differencePaise} paise • Active Vouchers:{' '}
-                  {reconciliation.counts.activeVouchers} • Unbalanced:{' '}
-                  {reconciliation.counts.unbalancedVouchers} • Duplicate Refs:{' '}
-                  {reconciliation.counts.duplicateReferenceKeys}
+                  {t('reports.reconStatsLine', {
+                    drift: reconciliation.trialBalance.differencePaise,
+                    active: reconciliation.counts.activeVouchers,
+                    unbalanced: reconciliation.counts.unbalancedVouchers,
+                    dupes: reconciliation.counts.duplicateReferenceKeys,
+                  })}
                 </p>
               </div>
             </div>
@@ -435,8 +439,10 @@ export function ReportsClient({
                     : 'border-amber-500/40 text-amber-700 dark:text-amber-300'
                 }
               >
-                Invoices Unsynced: {reconciliation.counts.invoicesMissingRevenueVoucher}/
-                {reconciliation.counts.postedInvoices}
+                {t('reports.invoicesUnsynced', {
+                  missing: reconciliation.counts.invoicesMissingRevenueVoucher,
+                  total: reconciliation.counts.postedInvoices,
+                })}
               </Badge>
               <Badge
                 variant="outline"
@@ -446,8 +452,10 @@ export function ReportsClient({
                     : 'border-amber-500/40 text-amber-700 dark:text-amber-300'
                 }
               >
-                Receipts Unsynced: {reconciliation.counts.paymentsMissingReceiptVoucher}/
-                {reconciliation.counts.successfulPayments}
+                {t('reports.receiptsUnsynced', {
+                  missing: reconciliation.counts.paymentsMissingReceiptVoucher,
+                  total: reconciliation.counts.successfulPayments,
+                })}
               </Badge>
               <Badge
                 variant="outline"
@@ -457,8 +465,10 @@ export function ReportsClient({
                     : 'border-amber-500/40 text-amber-700 dark:text-amber-300'
                 }
               >
-                Payouts Unsynced: {reconciliation.counts.assignmentsMissingAccrualVoucher}/
-                {reconciliation.counts.eligibleAssignments}
+                {t('reports.payoutsUnsynced', {
+                  missing: reconciliation.counts.assignmentsMissingAccrualVoucher,
+                  total: reconciliation.counts.eligibleAssignments,
+                })}
               </Badge>
             </div>
           </CardContent>
@@ -474,13 +484,13 @@ export function ReportsClient({
         <div className="flex items-center justify-between border-b pb-2">
           <TabsList className="grid grid-cols-3 w-full max-w-md">
             <TabsTrigger value="tb" className="text-xs">
-              Trial Balance
+              {t('reports.tabTrialBalance')}
             </TabsTrigger>
             <TabsTrigger value="pl" className="text-xs">
-              Profit & Loss (P&L)
+              {t('reports.tabProfitLoss')}
             </TabsTrigger>
             <TabsTrigger value="bs" className="text-xs">
-              Balance Sheet
+              {t('reports.tabBalanceSheet')}
             </TabsTrigger>
           </TabsList>
         </div>
@@ -489,9 +499,9 @@ export function ReportsClient({
         <TabsContent value="tb" className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-bold text-foreground">Trial Balance Schedule</h3>
+              <h3 className="text-base font-bold text-foreground">{t('reports.tbTitle')}</h3>
               <p className="text-xs text-muted-foreground">
-                Reconciliation of all ledger debit and credit closing balances.
+                {t('reports.tbDesc')}
               </p>
             </div>
 
@@ -501,7 +511,7 @@ export function ReportsClient({
                 className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 flex items-center gap-1 text-xs"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Double-Entry Reconciled (Diff: ₹0.00)</span>
+                <span>{t('reports.tbReconciledBadge')}</span>
               </Badge>
             ) : (
               <Badge
@@ -509,7 +519,7 @@ export function ReportsClient({
                 className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30 flex items-center gap-1 text-xs"
               >
                 <AlertCircle className="h-3.5 w-3.5" />
-                <span>Out of Balance by {formatINR(trialBalance.difference)}</span>
+                <span>{t('reports.tbOutOfBalanceBadge', { amount: formatINR(trialBalance.difference) })}</span>
               </Badge>
             )}
           </div>
@@ -518,13 +528,13 @@ export function ReportsClient({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-20">Code</TableHead>
-                  <TableHead>Ledger Account</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-right">Period Debit (₹)</TableHead>
-                  <TableHead className="text-right">Period Credit (₹)</TableHead>
-                  <TableHead className="text-right">Closing Debit (₹)</TableHead>
-                  <TableHead className="text-right">Closing Credit (₹)</TableHead>
+                  <TableHead className="w-20">{t('reports.colCode')}</TableHead>
+                  <TableHead>{t('reports.colLedgerAccount')}</TableHead>
+                  <TableHead>{t('reports.colCategory')}</TableHead>
+                  <TableHead className="text-right">{t('reports.colPeriodDebit')}</TableHead>
+                  <TableHead className="text-right">{t('reports.colPeriodCredit')}</TableHead>
+                  <TableHead className="text-right">{t('reports.colClosingDebit')}</TableHead>
+                  <TableHead className="text-right">{t('reports.colClosingCredit')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -559,7 +569,7 @@ export function ReportsClient({
                 {/* Totals Row */}
                 <TableRow className="bg-muted/50 font-bold border-t-2">
                   <TableCell colSpan={3} className="text-xs uppercase">
-                    Grand Totals (Trial Balance)
+                    {t('reports.tbGrandTotals')}
                   </TableCell>
                   <TableCell className="text-right font-mono text-xs">
                     {formatINR(trialBalance.totalPeriodDebit)}
@@ -583,10 +593,10 @@ export function ReportsClient({
         <TabsContent value="pl" className="space-y-6">
           <div>
             <h3 className="text-base font-bold text-foreground">
-              Profit & Loss Statement (Income Statement)
+              {t('reports.plTitle')}
             </h3>
             <p className="text-xs text-muted-foreground">
-              Revenue generated vs. direct shoot execution expenses & studio operating overheads.
+              {t('reports.plDesc')}
             </p>
           </div>
 
@@ -597,7 +607,7 @@ export function ReportsClient({
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm font-bold flex items-center gap-1.5 text-blue-700 dark:text-blue-400">
                     <TrendingUp className="h-4 w-4" />
-                    Operating Revenue / Sales
+                    {t('reports.operatingRevenue')}
                   </CardTitle>
                   <Badge variant="secondary" className="font-mono text-xs font-bold">
                     {formatINR(profitAndLoss.totalRevenue)}
@@ -610,7 +620,7 @@ export function ReportsClient({
                     {profitAndLoss.revenueItems?.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={2} className="text-center py-6 text-xs text-muted-foreground">
-                          No revenue recorded in this period
+                          {t('reports.noRevenuePeriod')}
                         </TableCell>
                       </TableRow>
                     ) : (
@@ -627,7 +637,7 @@ export function ReportsClient({
                       ))
                     )}
                     <TableRow className="bg-muted/40 font-bold border-t">
-                      <TableCell className="text-xs">Total Operating Revenue</TableCell>
+                      <TableCell className="text-xs">{t('reports.totalOperatingRevenue')}</TableCell>
                       <TableCell className="text-right font-mono text-xs text-blue-600 dark:text-blue-400">
                         {formatINR(profitAndLoss.totalRevenue)}
                       </TableCell>
@@ -644,7 +654,7 @@ export function ReportsClient({
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-sm font-bold flex items-center gap-1.5 text-rose-700 dark:text-rose-400">
                       <Receipt className="h-4 w-4" />
-                      Direct Shoot & Production Costs (COGS)
+                      {t('reports.directCostsHeading')}
                     </CardTitle>
                     <Badge variant="secondary" className="font-mono text-xs font-bold">
                       {formatINR(profitAndLoss.totalDirectExpenses)}
@@ -657,7 +667,7 @@ export function ReportsClient({
                       {profitAndLoss.directExpenseItems?.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={2} className="text-center py-6 text-xs text-muted-foreground">
-                            No direct shoot expenses recorded
+                            {t('reports.noDirectCosts')}
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -674,7 +684,7 @@ export function ReportsClient({
                         ))
                       )}
                       <TableRow className="bg-muted/40 font-bold border-t">
-                        <TableCell className="text-xs">Total Direct Costs</TableCell>
+                        <TableCell className="text-xs">{t('reports.totalDirectCosts')}</TableCell>
                         <TableCell className="text-right font-mono text-xs text-rose-600 dark:text-rose-400">
                           {formatINR(profitAndLoss.totalDirectExpenses)}
                         </TableCell>
@@ -687,13 +697,13 @@ export function ReportsClient({
               {/* Gross Margin Highlight */}
               <div className="p-4 rounded-xl border bg-gradient-to-r from-emerald-500/10 to-card flex items-center justify-between">
                 <div>
-                  <span className="text-xs font-bold uppercase text-muted-foreground">Gross Profit</span>
+                  <span className="text-xs font-bold uppercase text-muted-foreground">{t('reports.kpiGrossProfit')}</span>
                   <div className="text-xl font-extrabold text-foreground">
                     {formatINR(profitAndLoss.grossProfit)}
                   </div>
                 </div>
                 <Badge className="bg-emerald-600 text-white font-mono text-sm px-2.5 py-1">
-                  {profitAndLoss.grossMarginPercent.toFixed(1)}% Margin
+                  {t('reports.marginPctBadge', { pct: profitAndLoss.grossMarginPercent.toFixed(1) })}
                 </Badge>
               </div>
             </div>
@@ -706,7 +716,7 @@ export function ReportsClient({
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm font-bold flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
                     <Building2 className="h-4 w-4" />
-                    Studio Overheads & Operating Expenses
+                    {t('reports.overheadsHeading')}
                   </CardTitle>
                   <Badge variant="secondary" className="font-mono text-xs font-bold">
                     {formatINR(profitAndLoss.totalOperatingExpenses)}
@@ -719,7 +729,7 @@ export function ReportsClient({
                     {profitAndLoss.operatingExpenseItems?.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={2} className="text-center py-6 text-xs text-muted-foreground">
-                          No overhead expenses recorded
+                          {t('reports.noOverheads')}
                         </TableCell>
                       </TableRow>
                     ) : (
@@ -736,7 +746,7 @@ export function ReportsClient({
                       ))
                     )}
                     <TableRow className="bg-muted/40 font-bold border-t">
-                      <TableCell className="text-xs">Total Operating Overheads</TableCell>
+                      <TableCell className="text-xs">{t('reports.totalOverheads')}</TableCell>
                       <TableCell className="text-right font-mono text-xs text-amber-600 dark:text-amber-400">
                         {formatINR(profitAndLoss.totalOperatingExpenses)}
                       </TableCell>
@@ -756,7 +766,7 @@ export function ReportsClient({
             >
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-bold text-muted-foreground uppercase">
-                  Net Profit / (Loss) for the Period
+                  {t('reports.netProfitPeriodHeading')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -772,17 +782,17 @@ export function ReportsClient({
 
                 <div className="space-y-1 text-xs border-t pt-2">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Total Revenue:</span>
+                    <span className="text-muted-foreground">{t('reports.totalRevenueColon')}</span>
                     <span className="font-mono font-semibold">{formatINR(profitAndLoss.totalRevenue)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Less: Total Expenses:</span>
+                    <span className="text-muted-foreground">{t('reports.lessTotalExpenses')}</span>
                     <span className="font-mono font-semibold text-rose-600">
                       -{formatINR(profitAndLoss.totalExpenses)}
                     </span>
                   </div>
                   <div className="flex justify-between font-bold pt-1 border-t">
-                    <span>Net Margin:</span>
+                    <span>{t('reports.netMarginColon')}</span>
                     <span className="font-mono">{profitAndLoss.netMarginPercent.toFixed(1)}%</span>
                   </div>
                 </div>
@@ -795,9 +805,9 @@ export function ReportsClient({
         <TabsContent value="bs" className="space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-bold text-foreground">Balance Sheet Statement</h3>
+              <h3 className="text-base font-bold text-foreground">{t('reports.bsTitle')}</h3>
               <p className="text-xs text-muted-foreground">
-                As of {formatDate(balanceSheet.asOfDate, 'dd MMMM yyyy')}. Fundamental Equation: Assets = Liabilities + Equity.
+                {t('reports.bsDesc', { date: formatDate(balanceSheet.asOfDate, 'dd MMMM yyyy') })}
               </p>
             </div>
 
@@ -807,7 +817,7 @@ export function ReportsClient({
                 className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 flex items-center gap-1 text-xs"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Accounting Equation Balanced</span>
+                <span>{t('reports.bsBalancedBadge')}</span>
               </Badge>
             ) : (
               <Badge
@@ -815,7 +825,7 @@ export function ReportsClient({
                 className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30 flex items-center gap-1 text-xs"
               >
                 <AlertCircle className="h-3.5 w-3.5" />
-                <span>Variance Detected ({formatINR(balanceSheet.difference)})</span>
+                <span>{t('reports.bsVarianceBadge', { amount: formatINR(balanceSheet.difference) })}</span>
               </Badge>
             )}
           </div>
@@ -827,7 +837,7 @@ export function ReportsClient({
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm font-bold flex items-center gap-1.5 text-blue-700 dark:text-blue-400">
                     <Landmark className="h-4 w-4" />
-                    ASSETS
+                    {t('reports.assetsHeading')}
                   </CardTitle>
                   <Badge variant="secondary" className="font-mono text-xs font-bold">
                     {formatINR(balanceSheet.totalAssets)}
@@ -839,7 +849,7 @@ export function ReportsClient({
                   <TableBody>
                     {/* Current Assets */}
                     <TableRow className="bg-muted/30 font-bold text-xs">
-                      <TableCell colSpan={2}>Current Assets</TableCell>
+                      <TableCell colSpan={2}>{t('reports.currentAssets')}</TableCell>
                     </TableRow>
                     {balanceSheet.currentAssets?.map((a: any) => (
                       <TableRow key={a.id}>
@@ -853,7 +863,7 @@ export function ReportsClient({
                       </TableRow>
                     ))}
                     <TableRow className="bg-muted/10 font-medium text-xs">
-                      <TableCell className="pl-6">Subtotal Current Assets</TableCell>
+                      <TableCell className="pl-6">{t('reports.subtotalCurrentAssets')}</TableCell>
                       <TableCell className="text-right font-mono text-xs font-bold">
                         {formatINR(balanceSheet.totalCurrentAssets)}
                       </TableCell>
@@ -861,7 +871,7 @@ export function ReportsClient({
 
                     {/* Fixed Assets */}
                     <TableRow className="bg-muted/30 font-bold text-xs">
-                      <TableCell colSpan={2}>Fixed Production & Gear Assets</TableCell>
+                      <TableCell colSpan={2}>{t('reports.fixedAssets')}</TableCell>
                     </TableRow>
                     {balanceSheet.fixedAssets?.map((a: any) => (
                       <TableRow key={a.id}>
@@ -875,7 +885,7 @@ export function ReportsClient({
                       </TableRow>
                     ))}
                     <TableRow className="bg-muted/10 font-medium text-xs">
-                      <TableCell className="pl-6">Subtotal Fixed Assets</TableCell>
+                      <TableCell className="pl-6">{t('reports.subtotalFixedAssets')}</TableCell>
                       <TableCell className="text-right font-mono text-xs font-bold">
                         {formatINR(balanceSheet.totalFixedAssets)}
                       </TableCell>
@@ -883,7 +893,7 @@ export function ReportsClient({
 
                     {/* Grand Total Assets */}
                     <TableRow className="bg-muted/50 font-extrabold text-sm border-t-2">
-                      <TableCell>TOTAL ASSETS</TableCell>
+                      <TableCell>{t('reports.totalAssetsUpper')}</TableCell>
                       <TableCell className="text-right font-mono text-blue-600 dark:text-blue-400">
                         {formatINR(balanceSheet.totalAssets)}
                       </TableCell>
@@ -899,7 +909,7 @@ export function ReportsClient({
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm font-bold flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
                     <Scale className="h-4 w-4" />
-                    LIABILITIES & OWNER EQUITY
+                    {t('reports.liabilitiesEquityHeading')}
                   </CardTitle>
                   <Badge variant="secondary" className="font-mono text-xs font-bold">
                     {formatINR(balanceSheet.totalLiabilitiesAndEquity)}
@@ -911,7 +921,7 @@ export function ReportsClient({
                   <TableBody>
                     {/* Liabilities */}
                     <TableRow className="bg-muted/30 font-bold text-xs">
-                      <TableCell colSpan={2}>Current Liabilities</TableCell>
+                      <TableCell colSpan={2}>{t('reports.currentLiabilities')}</TableCell>
                     </TableRow>
                     {balanceSheet.currentLiabilities?.map((l: any) => (
                       <TableRow key={l.id}>
@@ -925,7 +935,7 @@ export function ReportsClient({
                       </TableRow>
                     ))}
                     <TableRow className="bg-muted/10 font-medium text-xs">
-                      <TableCell className="pl-6">Total Current Liabilities</TableCell>
+                      <TableCell className="pl-6">{t('reports.totalCurrentLiabilities')}</TableCell>
                       <TableCell className="text-right font-mono text-xs font-bold text-amber-600 dark:text-amber-400">
                         {formatINR(balanceSheet.totalLiabilities)}
                       </TableCell>
@@ -933,7 +943,7 @@ export function ReportsClient({
 
                     {/* Owner Equity */}
                     <TableRow className="bg-muted/30 font-bold text-xs">
-                      <TableCell colSpan={2}>Owner Equity & Retained Earnings</TableCell>
+                      <TableCell colSpan={2}>{t('reports.ownerEquityRetained')}</TableCell>
                     </TableRow>
                     {balanceSheet.equityItems?.map((e: any) => (
                       <TableRow key={e.id}>
@@ -949,14 +959,14 @@ export function ReportsClient({
                     <TableRow>
                       <TableCell className="text-xs pl-6 flex items-center gap-1 font-semibold text-foreground">
                         <Sparkles className="h-3 w-3 text-primary" />
-                        <span>Retained Earnings / Net Profit to Date</span>
+                        <span>{t('reports.retainedEarningsProfit')}</span>
                       </TableCell>
                       <TableCell className="text-right font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
                         {formatINR(balanceSheet.netRetainedProfit)}
                       </TableCell>
                     </TableRow>
                     <TableRow className="bg-muted/10 font-medium text-xs">
-                      <TableCell className="pl-6">Total Owner Equity</TableCell>
+                      <TableCell className="pl-6">{t('reports.totalOwnerEquity')}</TableCell>
                       <TableCell className="text-right font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
                         {formatINR(balanceSheet.totalEquity)}
                       </TableCell>
@@ -964,7 +974,7 @@ export function ReportsClient({
 
                     {/* Grand Total Liabilities & Equity */}
                     <TableRow className="bg-muted/50 font-extrabold text-sm border-t-2">
-                      <TableCell>TOTAL LIABILITIES & EQUITY</TableCell>
+                      <TableCell>{t('reports.totalLiabilitiesEquityUpper')}</TableCell>
                       <TableCell className="text-right font-mono text-amber-600 dark:text-amber-400">
                         {formatINR(balanceSheet.totalLiabilitiesAndEquity)}
                       </TableCell>
