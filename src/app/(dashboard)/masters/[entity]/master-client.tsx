@@ -15,13 +15,37 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { createMasterEntity, updateMasterEntity, deleteMasterEntity } from '@/actions/master.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
+
+const MASTER_FIELD_KEY_MAP: Record<string, Record<string, string>> = {
+  state: { name: 'stateName', code: 'stateCode' },
+  city: { name: 'cityName' },
+  eventType: { name: 'eventName' },
+  leadSource: { name: 'sourceName' },
+  paymentMode: { name: 'modeName' },
+  packageCategory: { name: 'categoryName' },
+  taxRate: { name: 'taxName' },
+  serviceComponent: { name: 'componentName' },
+};
 
 export function MasterClient({ config, initialData }: { config: MasterConfig, initialData: any[] }) {
+  const { t } = useTranslation();
   const [data, setData] = React.useState(initialData);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [formData, setFormData] = React.useState<Record<string, any>>({});
   const [loading, setLoading] = React.useState(false);
+
+  const entityKey = `masters.entities.${config.entity}`;
+  const translatedEntityTitle = t(entityKey);
+  const displayEntityTitle = translatedEntityTitle === entityKey ? config.title : translatedEntityTitle;
+
+  const getFieldLabel = (fieldName: string, fallbackLabel: string) => {
+    const mappedName = MASTER_FIELD_KEY_MAP[config.entity]?.[fieldName] ?? fieldName;
+    const key = `masters.fields.${mappedName}`;
+    const translated = t(key);
+    return translated === key ? fallbackLabel : translated;
+  };
 
   const handleOpenDialog = (record?: any) => {
     if (record) {
@@ -53,18 +77,18 @@ export function MasterClient({ config, initialData }: { config: MasterConfig, in
       if (editingId) {
         const res = await updateMasterEntity(config.entity, editingId, payload);
         if (res.success) {
-          toast.success("Updated successfully");
+          toast.success(t('masters.toastUpdated'));
           setData(data.map(item => item.id === editingId ? { ...item, ...payload } : item));
         } else {
-          toast.error(res.error || "Failed to update");
+          toast.error(res.error || t('masters.toastUpdateFailed'));
         }
       } else {
         const res = await createMasterEntity(config.entity, payload);
         if (res.success) {
-          toast.success("Created successfully");
+          toast.success(t('masters.toastCreated'));
           setData([res.data, ...data]);
         } else {
-          toast.error(res.error || "Failed to create");
+          toast.error(res.error || t('masters.toastCreateFailed'));
         }
       }
       setIsDialogOpen(false);
@@ -74,13 +98,13 @@ export function MasterClient({ config, initialData }: { config: MasterConfig, in
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this record?")) return;
+    if (!confirm(t('masters.confirmDelete'))) return;
     const res = await deleteMasterEntity(config.entity, id);
     if (res.success) {
-      toast.success("Deleted successfully");
+      toast.success(t('masters.toastDeleted'));
       setData(data.filter(item => item.id !== id));
     } else {
-      toast.error(res.error || "Failed to delete");
+      toast.error(res.error || t('masters.toastDeleteFailed'));
     }
   };
 
@@ -88,7 +112,7 @@ export function MasterClient({ config, initialData }: { config: MasterConfig, in
     <div className="space-y-4">
       <div className="flex justify-end">
         <Button onClick={() => handleOpenDialog()}>
-          <Plus className="w-4 h-4 mr-2" /> Add {config.title}
+          <Plus className="w-4 h-4 mr-2" /> {t('masters.addBtn', { title: displayEntityTitle })}
         </Button>
       </div>
 
@@ -97,16 +121,16 @@ export function MasterClient({ config, initialData }: { config: MasterConfig, in
           <TableHeader>
             <TableRow>
               {config.fields.map(f => (
-                <TableHead key={f.name}>{f.label}</TableHead>
+                <TableHead key={f.name}>{getFieldLabel(f.name, f.label)}</TableHead>
               ))}
-              <TableHead className="w-[100px]">Actions</TableHead>
+              <TableHead className="w-[100px]">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.length === 0 && (
               <TableRow>
                 <TableCell colSpan={config.fields.length + 1} className="text-center py-6 text-muted-foreground">
-                  No records found.
+                  {t('masters.noRecords')}
                 </TableCell>
               </TableRow>
             )}
@@ -114,7 +138,7 @@ export function MasterClient({ config, initialData }: { config: MasterConfig, in
               <TableRow key={item.id}>
                 {config.fields.map(f => (
                   <TableCell key={f.name}>
-                    {f.type === 'boolean' ? (item[f.name] ? 'Yes' : 'No') : String(item[f.name] ?? '')}
+                    {f.type === 'boolean' ? (item[f.name] ? t('common.yes') : t('common.no')) : String(item[f.name] ?? '')}
                   </TableCell>
                 ))}
                 <TableCell className="flex gap-2">
@@ -134,12 +158,16 @@ export function MasterClient({ config, initialData }: { config: MasterConfig, in
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editingId ? 'Edit' : 'Add'} {config.title}</DialogTitle>
+            <DialogTitle>
+              {editingId
+                ? t('masters.editTitle', { title: displayEntityTitle })
+                : t('masters.addTitle', { title: displayEntityTitle })}
+            </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             {config.fields.map(f => (
               <div key={f.name} className="flex flex-col gap-2">
-                <Label htmlFor={f.name}>{f.label} {f.required && <span className="text-red-500">*</span>}</Label>
+                <Label htmlFor={f.name}>{getFieldLabel(f.name, f.label)} {f.required && <span className="text-red-500">*</span>}</Label>
                 {f.type === 'boolean' ? (
                   <Switch 
                     id={f.name} 
@@ -158,8 +186,8 @@ export function MasterClient({ config, initialData }: { config: MasterConfig, in
             ))}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleSave} disabled={loading}>{loading ? 'Saving...' : 'Save'}</Button>
+            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>{t('common.cancel')}</Button>
+            <Button onClick={handleSave} disabled={loading}>{loading ? t('common.saving') : t('common.save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

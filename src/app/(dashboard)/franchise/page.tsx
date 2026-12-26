@@ -2,7 +2,7 @@ import * as React from 'react';
 import type { Metadata } from 'next';
 import { getFranchisorDashboardAction } from '@/actions/franchise.actions';
 import { FranchisorDashboardClient } from '@/components/features/franchise/FranchisorDashboardClient';
-import { FeatureLockGate } from '@/components/billing/feature-lock-gate';
+import { FranchiseLockedView } from './franchise-locked-view';
 
 export const metadata: Metadata = {
   title: 'Franchise Network & Royalty Desk | FRAMIQ',
@@ -15,19 +15,7 @@ export default async function FranchisePage() {
   const result = await getFranchisorDashboardAction();
 
   if (!result.success || !result.data) {
-    return (
-      <FeatureLockGate
-        featureKey="FRANCHISE_NETWORK"
-        isUnlocked={false}
-        customTitle="Enterprise Franchise Network Locked"
-        customDescription={
-          result.error ||
-          'Your studio workspace is currently configured as a single studio. Franchise Network governance, multi-studio package replication, and auto-royalty ledgers are reserved for Enterprise Franchise plans.'
-        }
-      >
-        <div />
-      </FeatureLockGate>
-    );
+    return <FranchiseLockedView errorMessage={result.error} />;
   }
 
   return (

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import { serializePrisma } from '@/lib/serialize';
 import { AgreementBuilderClient } from './agreement-builder-client';
+import { AgreementsHeader } from './agreements-header';
 
 export const metadata = {
   title: 'Agreement Templates | FRAMIQ',
@@ -32,13 +33,7 @@ export default async function AgreementsSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Agreement & Contract Builder</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Create standardized legal agreements with dynamic placeholders for freelancer onboarding and event shoots.
-        </p>
-      </div>
-
+      <AgreementsHeader />
       <AgreementBuilderClient initialTemplates={serializePrisma(templates)} />
     </div>
   );

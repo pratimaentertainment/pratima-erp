@@ -40,29 +40,14 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useTranslation } from '@/providers/i18n-context';
 
-const profilePasswordSchema = z
-  .object({
-    currentPassword: z.string().min(1, 'Current password is required'),
-    otp: z
-      .string()
-      .length(6, 'Please enter the 6-digit verification code')
-      .regex(/^\d{6}$/, 'Code must be numbers only'),
-    newPassword: z
-      .string()
-      .min(8, 'Password must be at least 8 characters')
-      .regex(/[A-Z]/, 'Must contain at least one uppercase letter')
-      .regex(/[a-z]/, 'Must contain at least one lowercase letter')
-      .regex(/[0-9]/, 'Must contain at least one number')
-      .regex(/[^A-Za-z0-9]/, 'Must contain at least one special character'),
-    confirmPassword: z.string().min(1, 'Please confirm your new password'),
-  })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    message: "Passwords don't match",
-    path: ['confirmPassword'],
-  });
-
-type ProfilePasswordInput = z.infer<typeof profilePasswordSchema>;
+type ProfilePasswordInput = {
+  currentPassword: string;
+  otp: string;
+  newPassword: string;
+  confirmPassword: string;
+};
 
 export function SecuritySettings({ 
   userId, 
@@ -77,10 +62,36 @@ export function SecuritySettings({
   sessions: any[],
   loginHistory: any[]
 }) {
+  const { t } = useTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { update } = useSession();
   const isForcedReset = searchParams.get('forced') === 'true';
+
+  const profilePasswordSchema = React.useMemo(
+    () =>
+      z
+        .object({
+          currentPassword: z.string().min(1, t('profile.security.valCurrentPassReq')),
+          otp: z
+            .string()
+            .length(6, t('profile.security.valOtpLength'))
+            .regex(/^\d{6}$/, t('profile.security.valOtpDigits')),
+          newPassword: z
+            .string()
+            .min(8, t('profile.security.valPassMin'))
+            .regex(/[A-Z]/, t('profile.security.valPassUpper'))
+            .regex(/[a-z]/, t('profile.security.valPassLower'))
+            .regex(/[0-9]/, t('profile.security.valPassNum'))
+            .regex(/[^A-Za-z0-9]/, t('profile.security.valPassSpecial')),
+          confirmPassword: z.string().min(1, t('profile.security.valConfirmReq')),
+        })
+        .refine((data) => data.newPassword === data.confirmPassword, {
+          message: t('profile.security.valPassMismatch'),
+          path: ['confirmPassword'],
+        }),
+    [t]
+  );
 
   const [isChangingPass, setIsChangingPass] = useState(false);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
@@ -113,7 +124,7 @@ export function SecuritySettings({
   const handleRequestOtp = async () => {
     const currentPass = form.getValues('currentPassword');
     if (!currentPass) {
-      setPassError('Please enter your current password first before requesting an OTP code.');
+      setPassError(t('profile.security.errCurrentPassRequired'));
       return;
     }
 
@@ -125,13 +136,13 @@ export function SecuritySettings({
       const res = await requestProfileChangePasswordOtpAction(currentPass);
       if (res.success) {
         setOtpSent(true);
-        setOtpNotice(res.message || 'Verification code sent to your registered email.');
+        setOtpNotice(res.message || t('profile.security.toastOtpSent'));
         setCooldown(60);
       } else {
-        setPassError(res.error || 'Failed to dispatch verification code.');
+        setPassError(res.error || t('profile.security.errOtpFailed'));
       }
     } catch {
-      setPassError('A network error occurred while dispatching OTP.');
+      setPassError(t('profile.security.errOtpNetwork'));
     } finally {
       setIsSendingOtp(false);
     }
@@ -166,10 +177,10 @@ export function SecuritySettings({
           }, 1500);
         }
       } else {
-        setPassError(res.error || 'Failed to update password.');
+        setPassError(res.error || t('profile.security.errPassUpdateFailed'));
       }
     } catch {
-      setPassError('Failed to change password. Please check your credentials and try again.');
+      setPassError(t('profile.security.errPassChangeRetry'));
     } finally {
       setIsChangingPass(false);
     }
@@ -192,9 +203,9 @@ export function SecuritySettings({
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-200">
           <ShieldAlert className="h-5 w-5 mt-0.5 shrink-0 text-amber-400" />
           <div className="space-y-1">
-            <h4 className="font-semibold text-amber-300">Mandatory Password Update Required</h4>
+            <h4 className="font-semibold text-amber-300">{t('profile.security.forcedTitle')}</h4>
             <p className="text-sm text-amber-200/90 leading-relaxed">
-              You are currently logged in with a temporary password provided by platform support. For enterprise security compliance, you must set a new confidential password before continuing into the ERP dashboard.
+              {t('profile.security.forcedDesc')}
             </p>
           </div>
         </div>
@@ -205,14 +216,14 @@ export function SecuritySettings({
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-xl">Change Password</CardTitle>
+              <CardTitle className="text-xl">{t('profile.security.changePasswordTitle')}</CardTitle>
               <CardDescription>
-                Protected by 2-step verification: verify your current password and a 6-digit email OTP.
+                {t('profile.security.changePasswordDesc')}
               </CardDescription>
             </div>
             <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-500 text-xs font-semibold">
               <ShieldCheck className="h-4 w-4" />
-              <span>Email 2FA Enforced</span>
+              <span>{t('profile.security.email2faEnforced')}</span>
             </div>
           </div>
         </CardHeader>
@@ -238,21 +249,20 @@ export function SecuritySettings({
                   <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
                   <div className="space-y-1">
                     <p className="leading-snug">
-                      Password updated successfully! {isForcedReset && 'Redirecting to your dashboard...'}
+                      {t('profile.security.passUpdatedToast')} {isForcedReset && t('profile.security.redirectingDashboard')}
                     </p>
                     {isForcedReset && (
                       <p className="text-xs text-emerald-400">
-                        If you are not redirected automatically,{' '}
-                        <a
-                          href="/dashboard"
-                          onClick={(e) => {
-                            e.preventDefault();
+                        {t('profile.security.notRedirectedPrefix')}{' '}
+                        <button
+                          type="button"
+                          onClick={() => {
                             window.location.assign('/dashboard');
                           }}
-                          className="underline font-semibold hover:text-emerald-300"
+                          className="underline font-semibold hover:text-emerald-300 cursor-pointer"
                         >
-                          click here to proceed to Dashboard &rarr;
-                        </a>
+                          {t('profile.security.proceedDashboardLink')} &rarr;
+                        </button>
                       </p>
                     )}
                   </div>
@@ -265,12 +275,12 @@ export function SecuritySettings({
                 name="currentPassword"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Current Password</FormLabel>
+                    <FormLabel>{t('profile.security.currentPasswordLabel')}</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input
                           type={showCurrentPassword ? 'text' : 'password'}
-                          placeholder="Enter your current password"
+                          placeholder={t('profile.security.currentPasswordPlaceholder')}
                           {...field}
                         />
                         <button
@@ -292,8 +302,8 @@ export function SecuritySettings({
               <div className="rounded-lg border border-border/60 bg-muted/30 p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-semibold text-foreground">Email Security Verification</p>
-                    <p className="text-[11px] text-muted-foreground">Dispatches a 6-digit verification code to your registered email.</p>
+                    <p className="text-xs font-semibold text-foreground">{t('profile.security.emailSecVerifTitle')}</p>
+                    <p className="text-[11px] text-muted-foreground">{t('profile.security.emailSecVerifDesc')}</p>
                   </div>
                   <Button
                     type="button"
@@ -306,14 +316,14 @@ export function SecuritySettings({
                     {isSendingOtp ? (
                       <>
                         <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                        Sending...
+                        {t('profile.security.sendingBtn')}
                       </>
                     ) : cooldown > 0 ? (
-                      `Resend in ${cooldown}s`
+                      t('profile.security.resendIn', { sec: cooldown })
                     ) : (
                       <>
                         <Send className="mr-1.5 h-3.5 w-3.5" />
-                        {otpSent ? 'Resend Code' : 'Send Code'}
+                        {otpSent ? t('profile.security.resendCodeBtn') : t('profile.security.sendCodeBtn')}
                       </>
                     )}
                   </Button>
@@ -324,7 +334,7 @@ export function SecuritySettings({
                   name="otp"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs">6-Digit Verification Code</FormLabel>
+                      <FormLabel className="text-xs">{t('profile.security.otpInputLabel')}</FormLabel>
                       <FormControl>
                         <div className="relative">
                           <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -343,7 +353,7 @@ export function SecuritySettings({
                       </FormControl>
                       {!otpSent && (
                         <p className="text-[11px] text-muted-foreground">
-                          Click &quot;Send Code&quot; above to activate this verification field.
+                          {t('profile.security.otpInputHint')}
                         </p>
                       )}
                       <FormMessage />
@@ -358,12 +368,12 @@ export function SecuritySettings({
                 name="newPassword"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>New Password</FormLabel>
+                    <FormLabel>{t('profile.security.newPasswordLabel')}</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input
                           type={showNewPassword ? 'text' : 'password'}
-                          placeholder="Enter strong new password"
+                          placeholder={t('profile.security.newPasswordPlaceholder')}
                           {...field}
                         />
                         <button
@@ -387,12 +397,12 @@ export function SecuritySettings({
                 name="confirmPassword"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Confirm New Password</FormLabel>
+                    <FormLabel>{t('profile.security.confirmPasswordLabel')}</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input
                           type={showConfirmPassword ? 'text' : 'password'}
-                          placeholder="Re-enter new password"
+                          placeholder={t('profile.security.confirmPasswordPlaceholder')}
                           {...field}
                         />
                         <button
@@ -412,25 +422,25 @@ export function SecuritySettings({
 
               {/* Password strength checklist */}
               <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1 text-muted-foreground border border-border/50">
-                <p className="font-semibold text-foreground/80 mb-1">Security Standard Requirements:</p>
+                <p className="font-semibold text-foreground/80 mb-1">{t('profile.security.requirementsTitle')}</p>
                 <div className="grid grid-cols-2 gap-1">
                   <span className={form.watch('newPassword')?.length >= 8 ? 'text-emerald-500 font-medium' : ''}>
-                    ✓ 8+ characters
+                    {t('profile.security.reqChars')}
                   </span>
                   <span className={/[A-Z]/.test(form.watch('newPassword') || '') ? 'text-emerald-500 font-medium' : ''}>
-                    ✓ 1+ uppercase letter
+                    {t('profile.security.reqUpper')}
                   </span>
                   <span className={/[a-z]/.test(form.watch('newPassword') || '') ? 'text-emerald-500 font-medium' : ''}>
-                    ✓ 1+ lowercase letter
+                    {t('profile.security.reqLower')}
                   </span>
                   <span className={/[0-9]/.test(form.watch('newPassword') || '') ? 'text-emerald-500 font-medium' : ''}>
-                    ✓ 1+ number
+                    {t('profile.security.reqNumber')}
                   </span>
                   <span className={/[^A-Za-z0-9]/.test(form.watch('newPassword') || '') ? 'text-emerald-500 font-medium' : ''}>
-                    ✓ 1+ special symbol
+                    {t('profile.security.reqSpecial')}
                   </span>
                   <span className="text-muted-foreground">
-                    ✓ Not used in last 5 passwords
+                    {t('profile.security.reqLast5')}
                   </span>
                 </div>
               </div>
@@ -439,12 +449,12 @@ export function SecuritySettings({
                 {isChangingPass ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Updating Password...
+                    {t('profile.security.updatingPasswordBtn')}
                   </>
                 ) : (
                   <>
                     <ShieldCheck className="mr-2 h-4 w-4" />
-                    Verify OTP &amp; Update Password
+                    {t('profile.security.verifyUpdateBtn')}
                   </>
                 )}
               </Button>
@@ -457,40 +467,42 @@ export function SecuritySettings({
       <Card className="border-border/60 shadow-sm">
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle className="text-xl">Active Sessions</CardTitle>
-            <CardDescription>Manage the devices currently logged into your account.</CardDescription>
+            <CardTitle className="text-xl">{t('profile.security.activeSessionsTitle')}</CardTitle>
+            <CardDescription>{t('profile.security.activeSessionsDesc')}</CardDescription>
           </div>
           <Button variant="outline" size="sm" onClick={handleRevokeAllOther}>
-            Logout All Other Sessions
+            {t('profile.security.logoutAllOtherBtn')}
           </Button>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Device</TableHead>
-                <TableHead>IP Address</TableHead>
-                <TableHead>Last Login</TableHead>
-                <TableHead className="text-right">Action</TableHead>
+                <TableHead>{t('profile.security.colDevice')}</TableHead>
+                <TableHead>{t('profile.security.colIpAddress')}</TableHead>
+                <TableHead>{t('profile.security.colLastLogin')}</TableHead>
+                <TableHead className="text-right">{t('common.actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {sessions.map((s) => (
                 <TableRow key={s.id}>
                   <TableCell>
-                    <div className="font-medium">{s.browser} on {s.operatingSystem}</div>
+                    <div className="font-medium">
+                      {t('profile.security.deviceOnOs', { browser: s.browser, os: s.operatingSystem })}
+                    </div>
                     <div className="text-xs text-muted-foreground">{s.deviceType}</div>
                   </TableCell>
-                  <TableCell>{s.ipAddress || 'Unknown'}</TableCell>
+                  <TableCell>{s.ipAddress || t('profile.security.unknownIp')}</TableCell>
                   <TableCell>{new Date(s.loginAt).toLocaleString()}</TableCell>
                   <TableCell className="text-right">
                     {s.id === currentSessionId ? (
                       <span className="text-xs text-emerald-500 font-semibold px-2 py-1 rounded bg-emerald-500/10">
-                        Current Session
+                        {t('profile.security.currentSessionBadge')}
                       </span>
                     ) : (
                       <Button variant="destructive" size="sm" onClick={() => handleRevoke(s.id)}>
-                        Revoke
+                        {t('profile.security.revokeBtn')}
                       </Button>
                     )}
                   </TableCell>
@@ -504,33 +516,35 @@ export function SecuritySettings({
       {/* Login History */}
       <Card className="border-border/60 shadow-sm">
         <CardHeader>
-          <CardTitle className="text-xl">Login History</CardTitle>
-          <CardDescription>Recent login and session history.</CardDescription>
+          <CardTitle className="text-xl">{t('profile.security.loginHistoryTitle')}</CardTitle>
+          <CardDescription>{t('profile.security.loginHistoryDesc')}</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Device</TableHead>
-                <TableHead>IP Address</TableHead>
-                <TableHead>Login Time</TableHead>
-                <TableHead>Logout Time</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{t('profile.security.colDevice')}</TableHead>
+                <TableHead>{t('profile.security.colIpAddress')}</TableHead>
+                <TableHead>{t('profile.security.colLoginTime')}</TableHead>
+                <TableHead>{t('profile.security.colLogoutTime')}</TableHead>
+                <TableHead>{t('quotations.colStatus')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loginHistory.map((s) => (
                 <TableRow key={s.id}>
                   <TableCell>
-                    <div className="font-medium">{s.browser} on {s.operatingSystem}</div>
+                    <div className="font-medium">
+                      {t('profile.security.deviceOnOs', { browser: s.browser, os: s.operatingSystem })}
+                    </div>
                     <div className="text-xs text-muted-foreground">{s.deviceType}</div>
                   </TableCell>
-                  <TableCell>{s.ipAddress || 'Unknown'}</TableCell>
+                  <TableCell>{s.ipAddress || t('profile.security.unknownIp')}</TableCell>
                   <TableCell>{new Date(s.loginAt).toLocaleString()}</TableCell>
                   <TableCell>{s.logoutAt ? new Date(s.logoutAt).toLocaleString() : '-'}</TableCell>
                   <TableCell>
                     {s.id === currentSessionId ? (
-                      <span className="text-xs text-emerald-500 font-medium">Current Session</span>
+                      <span className="text-xs text-emerald-500 font-medium">{t('profile.security.currentSessionBadge')}</span>
                     ) : (
                       <span className="text-xs text-muted-foreground">{s.status}</span>
                     )}

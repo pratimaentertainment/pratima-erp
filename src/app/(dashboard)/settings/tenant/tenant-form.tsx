@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { Star, Sparkles, Building2, Film, Plus, Trash2, Video, Play, Award, RotateCcw } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TenantGmbConnector } from '@/components/forms/tenant-gmb-connector';
+import { useTranslation } from '@/providers/i18n-context';
 import {
   CommitmentTenet,
   DEFAULT_COMMITMENT_TENETS,
@@ -21,6 +22,7 @@ import {
 } from '@/constants/commitment-tenets.constants';
 
 export function TenantForm({ initialData }: { initialData: any }) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
 
   const form = useForm<any>({
@@ -62,9 +64,9 @@ export function TenantForm({ initialData }: { initialData: any }) {
     setLoading(false);
 
     if (result.success) {
-      toast.success('Tenant profile & GMB configuration updated successfully');
+      toast.success(t('settings.tenant.toastUpdated'));
     } else {
-      toast.error(result.error || 'Failed to update profile');
+      toast.error(result.error || t('settings.tenant.toastUpdateFailed'));
     }
   }
 
@@ -74,7 +76,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
 
   const handleAddTenet = () => {
     if (commitmentTenets.length >= 10) {
-      toast.error('You can add up to 10 commitment tenets.');
+      toast.error(t('settings.tenant.toastMaxTenets'));
       return;
     }
     form.setValue(
@@ -104,12 +106,12 @@ export function TenantForm({ initialData }: { initialData: any }) {
       DEFAULT_COMMITMENT_TENETS.map((t) => ({ ...t })),
       { shouldDirty: true }
     );
-    toast.success('Reset commitment tenets to default studio values (click Save to persist)');
+    toast.success(t('settings.tenant.toastResetTenets'));
   };
 
   const handleAddVideo = () => {
     if (videos.length >= 6) {
-      toast.error('You can add up to 6 featured videos.');
+      toast.error(t('settings.tenant.toastMaxVideos'));
       return;
     }
     const newVideos = [
@@ -164,9 +166,9 @@ export function TenantForm({ initialData }: { initialData: any }) {
           <CardHeader>
             <CardTitle className="text-xl font-bold flex items-center gap-2">
               <Building2 className="w-5 h-5 text-primary" />
-              <span>Company Details</span>
+              <span>{t('settings.tenant.companyDetailsTitle')}</span>
             </CardTitle>
-            <CardDescription>Manage your main organization settings and business identity</CardDescription>
+            <CardDescription>{t('settings.tenant.companyDetailsDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -175,7 +177,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Tenant / Brand Name *</FormLabel>
+                    <FormLabel>{t('settings.tenant.brandNameStar')}</FormLabel>
                     <FormControl>
                       <Input {...field} />
                     </FormControl>
@@ -188,7 +190,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="companyLegalName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Legal Company Name</FormLabel>
+                    <FormLabel>{t('settings.tenant.legalCompanyName')}</FormLabel>
                     <FormControl>
                       <Input {...field} value={field.value || ''} />
                     </FormControl>
@@ -201,7 +203,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Contact Email</FormLabel>
+                    <FormLabel>{t('settings.tenant.contactEmail')}</FormLabel>
                     <FormControl>
                       <Input {...field} value={field.value || ''} />
                     </FormControl>
@@ -214,7 +216,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="phone"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Phone Number</FormLabel>
+                    <FormLabel>{t('settings.tenant.phoneNumber')}</FormLabel>
                     <FormControl>
                       <Input {...field} value={field.value || ''} />
                     </FormControl>
@@ -227,7 +229,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="website"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Website</FormLabel>
+                    <FormLabel>{t('settings.tenant.website')}</FormLabel>
                     <FormControl>
                       <Input {...field} value={field.value || ''} placeholder="https://yourstudio.com" />
                     </FormControl>
@@ -240,7 +242,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="gstNumber"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>GST / Tax ID</FormLabel>
+                    <FormLabel>{t('settings.tenant.gstTaxId')}</FormLabel>
                     <FormControl>
                       <Input {...field} value={field.value || ''} />
                     </FormControl>
@@ -253,7 +255,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="country"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Country</FormLabel>
+                    <FormLabel>{t('settings.tenant.country')}</FormLabel>
                     <FormControl>
                       <Input {...field} />
                     </FormControl>
@@ -266,7 +268,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="currency"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Currency Code</FormLabel>
+                    <FormLabel>{t('settings.tenant.currencyCode')}</FormLabel>
                     <FormControl>
                       <Input {...field} />
                     </FormControl>
@@ -279,7 +281,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="city"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>City</FormLabel>
+                    <FormLabel>{t('settings.tenant.city')}</FormLabel>
                     <FormControl>
                       <Input {...field} value={field.value || ''} />
                     </FormControl>
@@ -292,7 +294,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 name="timezone"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Timezone</FormLabel>
+                    <FormLabel>{t('settings.tenant.timezone')}</FormLabel>
                     <FormControl>
                       <Input {...field} />
                     </FormControl>
@@ -315,13 +317,13 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 </div>
                 <div>
                   <CardTitle className="text-lg font-bold flex items-center gap-2">
-                    <span>Google My Business Integration</span>
+                    <span>{t('settings.tenant.gmbTitle')}</span>
                     <Badge variant="secondary" className="text-[10px] font-semibold uppercase tracking-wider">
-                      Local SEO & Reviews
+                      {t('settings.tenant.localSeoBadge')}
                     </Badge>
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Connect your verified Google Business profile to automatically display 5-star reviews and public photos on your Storefront.
+                    {t('settings.tenant.gmbDesc')}
                   </CardDescription>
                 </div>
               </div>
@@ -334,7 +336,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
               name="gmbPlaceId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-semibold">Google Business Location</FormLabel>
+                  <FormLabel className="text-xs font-semibold">{t('settings.tenant.gmbLocationLabel')}</FormLabel>
                   <FormControl>
                     <TenantGmbConnector
                       value={field.value}
@@ -345,7 +347,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                     />
                   </FormControl>
                   <FormDescription className="text-[11px] leading-relaxed">
-                    Search for your studio by name or paste your Google Maps link. Your public storefront will automatically fetch and display your highest-rated 5-star Google Reviews and public photos.
+                    {t('settings.tenant.gmbLocationDesc')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -355,10 +357,10 @@ export function TenantForm({ initialData }: { initialData: any }) {
             <div className="p-3.5 rounded-xl bg-muted/40 border border-border/60 text-xs space-y-2">
               <div className="flex items-center gap-1.5 font-semibold text-foreground">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>Zero Server Storage & Maximum SEO</span>
+                <span>{t('settings.tenant.zeroStorageTitle')}</span>
               </div>
               <p className="text-[11px] text-muted-foreground leading-relaxed">
-                By loading photos and reviews directly from Google&apos;s edge cache, your storefront loads with zero cloud storage bandwidth costs and signals high local relevance for Google Search and Maps rankings.
+                {t('settings.tenant.zeroStorageDesc')}
               </p>
             </div>
           </CardContent>
@@ -375,13 +377,13 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 </div>
                 <div>
                   <CardTitle className="text-lg font-bold flex items-center gap-2">
-                    <span>Storefront Videos & Featured Media</span>
+                    <span>{t('settings.tenant.videosTitle')}</span>
                     <Badge variant="secondary" className="text-[10px] font-semibold uppercase tracking-wider">
-                      Reels & YouTube
+                      {t('settings.tenant.reelsYoutubeBadge')}
                     </Badge>
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Showcase cinematic wedding films, teasers, and Instagram Reels directly on your public studio storefront.
+                    {t('settings.tenant.videosDesc')}
                   </CardDescription>
                 </div>
               </div>
@@ -395,7 +397,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
               name="defaultPromoVideoUrl"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-semibold">Primary Featured Hero Film URL</FormLabel>
+                  <FormLabel className="text-xs font-semibold">{t('settings.tenant.primaryFilmLabel')}</FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -405,7 +407,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                     />
                   </FormControl>
                   <FormDescription className="text-[11px] leading-relaxed">
-                    Paste a YouTube link or Instagram Reel URL to feature as the centerpiece film trailer on your storefront banner.
+                    {t('settings.tenant.primaryFilmDesc')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -418,10 +420,10 @@ export function TenantForm({ initialData }: { initialData: any }) {
                 <div>
                   <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
                     <Video className="w-3.5 h-3.5 text-purple-500" />
-                    <span>Featured Films & Reels Showcase ({videos.length}/6)</span>
+                    <span>{t('settings.tenant.featuredShowcaseTitle', { count: videos.length })}</span>
                   </h4>
                   <p className="text-[11px] text-muted-foreground">
-                    Embed up to 6 YouTube videos or Instagram Reels across weddings, pre-wedding teasers, and portraits.
+                    {t('settings.tenant.featuredShowcaseDesc')}
                   </p>
                 </div>
                 <Button
@@ -433,16 +435,16 @@ export function TenantForm({ initialData }: { initialData: any }) {
                   className="h-8 text-xs gap-1 border-purple-500/30 text-purple-700 dark:text-purple-300 hover:bg-purple-500/10"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add Video</span>
+                  <span>{t('settings.tenant.addVideoBtn')}</span>
                 </Button>
               </div>
 
               {videos.length === 0 ? (
                 <div className="p-6 rounded-xl border border-dashed border-border/80 text-center space-y-2 bg-muted/20">
                   <Play className="w-8 h-8 text-muted-foreground/60 mx-auto" />
-                  <p className="text-xs font-medium text-foreground">No featured films or reels added yet</p>
+                  <p className="text-xs font-medium text-foreground">{t('settings.tenant.noVideosTitle')}</p>
                   <p className="text-[11px] text-muted-foreground max-w-sm mx-auto">
-                    Click &quot;Add Video&quot; above to embed YouTube cinematic highlights or Instagram Reels directly onto your public portfolio.
+                    {t('settings.tenant.noVideosDesc')}
                   </p>
                 </div>
               ) : (
@@ -455,7 +457,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                           <Film className="w-3.5 h-3.5 text-muted-foreground" />
-                          <span>Video #{index + 1}</span>
+                          <span>{t('settings.tenant.videoItemTitle', { num: index + 1 })}</span>
                         </span>
                         <Button
                           type="button"
@@ -463,7 +465,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                           size="sm"
                           onClick={() => handleRemoveVideo(index)}
                           className="h-7 px-2 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
-                          title="Remove video"
+                          title={t('settings.tenant.removeVideoTitle')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </Button>
@@ -471,37 +473,37 @@ export function TenantForm({ initialData }: { initialData: any }) {
 
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                         <div className="sm:col-span-4 space-y-1">
-                          <label className="text-[11px] font-medium text-muted-foreground">Title</label>
+                          <label className="text-[11px] font-medium text-muted-foreground">{t('settings.tenant.videoTitleLabel')}</label>
                           <Input
                             value={vid.title}
                             onChange={(e) => handleUpdateVideo(index, 'title', e.target.value)}
-                            placeholder="e.g. Royal Udaipur Wedding Highlights"
+                            placeholder={t('settings.tenant.videoTitlePlaceholder')}
                             className="text-xs h-8"
                           />
                         </div>
 
                         <div className="sm:col-span-3 space-y-1">
-                          <label className="text-[11px] font-medium text-muted-foreground">Category</label>
+                          <label className="text-[11px] font-medium text-muted-foreground">{t('bookings.categoryLabel')}</label>
                           <Select
                             value={vid.category || 'Weddings'}
                             onValueChange={(val) => handleUpdateVideo(index, 'category', val || 'Weddings')}
                           >
                             <SelectTrigger className="text-xs h-8">
-                              <SelectValue placeholder="Category" />
+                              <SelectValue placeholder={t('bookings.categoryLabel')} />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="Weddings">Weddings</SelectItem>
-                              <SelectItem value="Pre-Wedding">Pre-Wedding</SelectItem>
-                              <SelectItem value="Teasers">Teasers</SelectItem>
-                              <SelectItem value="Reels">Reels</SelectItem>
-                              <SelectItem value="Other">Other</SelectItem>
+                              <SelectItem value="Weddings">{t('settings.tenant.videoCatWeddings')}</SelectItem>
+                              <SelectItem value="Pre-Wedding">{t('settings.tenant.videoCatPreWedding')}</SelectItem>
+                              <SelectItem value="Teasers">{t('settings.tenant.videoCatTeasers')}</SelectItem>
+                              <SelectItem value="Reels">{t('settings.tenant.videoCatReels')}</SelectItem>
+                              <SelectItem value="Other">{t('settings.tenant.videoCatOther')}</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
 
                         <div className="sm:col-span-5 space-y-1">
                           <label className="text-[11px] font-medium text-muted-foreground">
-                            Video URL (YouTube / Instagram Reel)
+                            {t('settings.tenant.videoUrlLabel')}
                           </label>
                           <Input
                             value={vid.url}
@@ -519,10 +521,10 @@ export function TenantForm({ initialData }: { initialData: any }) {
               <div className="p-3.5 rounded-xl bg-purple-500/5 border border-purple-500/20 text-xs space-y-1 text-purple-950 dark:text-purple-200">
                 <p className="font-semibold text-xs text-purple-900 dark:text-purple-100 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-purple-500" />
-                  <span>Supports YouTube &amp; Instagram Reels</span>
+                  <span>{t('settings.tenant.supportsYoutubeTitle')}</span>
                 </p>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  YouTube standard links (<code>youtube.com/watch?v=...</code>), shortlinks (<code>youtu.be/...</code>), Shorts (<code>youtube.com/shorts/...</code>), and Instagram Reels (<code>instagram.com/reel/...</code>) are automatically transformed into fast, responsive embeds without consuming any ERP storage quota.
+                  {t('settings.tenant.supportsYoutubeDesc')}
                 </p>
               </div>
             </div>
@@ -535,10 +537,10 @@ export function TenantForm({ initialData }: { initialData: any }) {
               <div>
                 <CardTitle className="text-xl font-bold flex items-center gap-2">
                   <Award className="w-5 h-5 text-amber-500" />
-                  <span>Commitment &amp; Craft Tenets</span>
+                  <span>{t('settings.tenant.tenetsTitle')}</span>
                 </CardTitle>
                 <CardDescription>
-                  Default studio promises displayed on client quotations &amp; proposals (can also be customized per quotation).
+                  {t('settings.tenant.tenetsDesc')}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -550,7 +552,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                   className="h-8 text-xs gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Defaults</span>
+                  <span>{t('settings.tenant.resetDefaultsBtn')}</span>
                 </Button>
                 <Button
                   type="button"
@@ -561,7 +563,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                   className="h-8 text-xs gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add Tenet</span>
+                  <span>{t('settings.tenant.addTenetBtn')}</span>
                 </Button>
               </div>
             </div>
@@ -570,9 +572,9 @@ export function TenantForm({ initialData }: { initialData: any }) {
             {commitmentTenets.length === 0 ? (
               <div className="p-6 rounded-xl border border-dashed border-border/80 text-center space-y-2 bg-muted/20">
                 <Award className="w-7 h-7 text-muted-foreground/60 mx-auto" />
-                <p className="text-xs font-medium text-foreground">No default commitment tenets configured</p>
+                <p className="text-xs font-medium text-foreground">{t('settings.tenant.noTenetsTitle')}</p>
                 <p className="text-[11px] text-muted-foreground">
-                  Click &quot;Add Tenet&quot; or &quot;Reset Defaults&quot; to customize your studio craft pillars.
+                  {t('settings.tenant.noTenetsDesc')}
                 </p>
               </div>
             ) : (
@@ -584,23 +586,23 @@ export function TenantForm({ initialData }: { initialData: any }) {
                   >
                     <div className="sm:col-span-4 space-y-1">
                       <label className="text-[11px] font-medium text-muted-foreground">
-                        Title #{index + 1} *
+                        {t('settings.tenant.tenetTitleLabel', { num: index + 1 })}
                       </label>
                       <Input
                         value={tenet.title}
                         onChange={(e) => handleUpdateTenet(index, 'title', e.target.value)}
-                        placeholder="e.g. Cinematic Master Craft"
+                        placeholder={t('settings.tenant.tenetTitlePlaceholder')}
                         className="text-xs h-8"
                       />
                     </div>
                     <div className="sm:col-span-7 space-y-1">
                       <label className="text-[11px] font-medium text-muted-foreground">
-                        Description
+                        {t('settings.tenant.tenetDescLabel')}
                       </label>
                       <Input
                         value={tenet.description}
                         onChange={(e) => handleUpdateTenet(index, 'description', e.target.value)}
-                        placeholder="e.g. Filmed on Sony FX3 & A7IV cinema cameras..."
+                        placeholder={t('settings.tenant.tenetDescPlaceholder')}
                         className="text-xs h-8"
                       />
                     </div>
@@ -611,7 +613,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
                         size="sm"
                         onClick={() => handleRemoveTenet(index)}
                         className="h-8 px-2 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
-                        title="Remove tenet"
+                        title={t('settings.tenant.removeTenetTitle')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
@@ -625,7 +627,7 @@ export function TenantForm({ initialData }: { initialData: any }) {
 
         <div className="flex items-center justify-end gap-3 pt-2">
           <Button type="submit" disabled={loading} className="px-6 font-semibold">
-            {loading ? 'Saving Changes...' : 'Save Configuration'}
+            {loading ? t('settings.tenant.savingChangesBtn') : t('settings.tenant.saveConfigBtn')}
           </Button>
         </div>
       </form>

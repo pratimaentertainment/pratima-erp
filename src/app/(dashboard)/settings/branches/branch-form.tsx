@@ -11,6 +11,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Switch } from '@/components/ui/switch';
 import { UpgradePlanModal } from '@/components/billing/upgrade-plan-modal';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface BranchFormProps {
   initialData?: any;
@@ -18,6 +19,7 @@ interface BranchFormProps {
 }
 
 export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
 
@@ -52,13 +54,13 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
     setLoading(false);
 
     if (result.success) {
-      toast.success(`Branch ${initialData ? 'updated' : 'created'} successfully`);
+      toast.success(initialData ? t('settings.branches.toastUpdated') : t('settings.branches.toastCreated'));
       if (onSuccess) onSuccess();
     } else {
       if ((result as any).code === 'PLAN_LIMIT_EXCEEDED') {
         setUpgradeModalOpen(true);
       } else {
-        toast.error(result.error || 'Operation failed');
+        toast.error(result.error || t('settings.branches.toastOpFailed'));
       }
     }
   }
@@ -73,7 +75,7 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Branch Name</FormLabel>
+                  <FormLabel>{t('settings.branches.branchNameLabel')}</FormLabel>
                   <FormControl>
                     <Input {...field} />
                   </FormControl>
@@ -86,7 +88,7 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
               name="code"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Branch Code</FormLabel>
+                  <FormLabel>{t('settings.branches.branchCodeLabel')}</FormLabel>
                   <FormControl>
                     <Input {...field} value={field.value || ''} />
                   </FormControl>
@@ -99,7 +101,7 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>{t('common.email')}</FormLabel>
                   <FormControl>
                     <Input {...field} value={field.value || ''} />
                   </FormControl>
@@ -112,7 +114,7 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
               name="phone"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Phone</FormLabel>
+                  <FormLabel>{t('common.phone')}</FormLabel>
                   <FormControl>
                     <Input {...field} value={field.value || ''} />
                   </FormControl>
@@ -125,7 +127,7 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
               name="city"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>City</FormLabel>
+                  <FormLabel>{t('settings.tenant.city')}</FormLabel>
                   <FormControl>
                     <Input {...field} value={field.value || ''} />
                   </FormControl>
@@ -138,7 +140,7 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
               name="country"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Country</FormLabel>
+                  <FormLabel>{t('settings.tenant.country')}</FormLabel>
                   <FormControl>
                     <Input {...field} />
                   </FormControl>
@@ -154,9 +156,9 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
             render={({ field }) => (
               <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                 <div className="space-y-0.5">
-                  <FormLabel className="text-base">Head Office</FormLabel>
+                  <FormLabel className="text-base">{t('settings.branches.headOfficeTitle')}</FormLabel>
                   <div className="text-sm text-muted-foreground">
-                    Mark this branch as the central Head Office (this will override any existing Head Office).
+                    {t('settings.branches.headOfficeDesc')}
                   </div>
                 </div>
                 <FormControl>
@@ -168,10 +170,10 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
 
           <div className="flex justify-end space-x-2 pt-4">
             <Button type="button" variant="outline" onClick={() => onSuccess && onSuccess()}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={loading}>
-              {loading ? 'Saving...' : 'Save Branch'}
+              {loading ? t('common.saving') : t('settings.branches.saveBranchBtn')}
             </Button>
           </div>
         </form>
@@ -180,9 +182,9 @@ export function BranchForm({ initialData, onSuccess }: BranchFormProps) {
       <UpgradePlanModal
         isOpen={upgradeModalOpen}
         onClose={() => setUpgradeModalOpen(false)}
-        title="Branch Quota Reached"
-        description="Your studio has reached the maximum branch quota for your current subscription plan. Upgrade to expand and manage more studio branches."
-        requiredTier="Enterprise Franchise"
+        title={t('settings.branches.quotaTitle')}
+        description={t('settings.branches.quotaDesc')}
+        requiredTier={t('settings.branches.quotaTier')}
         limitType="branch"
       />
     </>

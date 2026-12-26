@@ -24,6 +24,7 @@ import {
   deleteDocumentTemplateAction,
 } from '@/actions/agreement.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -71,14 +72,14 @@ interface AgreementBuilderClientProps {
 }
 
 const SMART_TAGS = [
-  { tag: '{{freelancer_name}}', label: 'Freelancer Name', description: 'Full name of the artist/technician' },
-  { tag: '{{freelancer_phone}}', label: 'Phone Number', description: 'Contact phone' },
-  { tag: '{{company_name}}', label: 'Company Name', description: 'Your studio/enterprise name' },
-  { tag: '{{role}}', label: 'Shoot Role', description: 'Candid, Cinematographer, etc.' },
-  { tag: '{{event_date}}', label: 'Event Date', description: 'Ceremony date' },
-  { tag: '{{sub_event_name}}', label: 'Ceremony / Sub-Event', description: 'Haldi, Sangeet, Wedding' },
-  { tag: '{{payout_amount}}', label: 'Payout Amount', description: 'Agreed event fee (₹)' },
-  { tag: '{{date_signed}}', label: 'Signature Date', description: 'Timestamp of acceptance' },
+  { tag: '{{freelancer_name}}', descKey: 'settings.agreements.tagDescriptions.freelancerName' },
+  { tag: '{{freelancer_phone}}', descKey: 'settings.agreements.tagDescriptions.freelancerPhone' },
+  { tag: '{{company_name}}', descKey: 'settings.agreements.tagDescriptions.companyName' },
+  { tag: '{{role}}', descKey: 'settings.agreements.tagDescriptions.role' },
+  { tag: '{{event_date}}', descKey: 'settings.agreements.tagDescriptions.eventDate' },
+  { tag: '{{sub_event_name}}', descKey: 'settings.agreements.tagDescriptions.subEventName' },
+  { tag: '{{payout_amount}}', descKey: 'settings.agreements.tagDescriptions.payoutAmount' },
+  { tag: '{{date_signed}}', descKey: 'settings.agreements.tagDescriptions.dateSigned' },
 ];
 
 const DEFAULT_NDA_SAMPLE = `NON-DISCLOSURE & FREELANCE SERVICE AGREEMENT
@@ -103,6 +104,7 @@ Contractor: {{freelancer_name}}
 `;
 
 export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuilderClientProps) {
+  const { t } = useTranslation();
   const [templates, setTemplates] = useState<DocumentTemplateItem[]>(initialTemplates);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<DocumentTemplateItem | null>(null);
@@ -173,11 +175,11 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
     e.preventDefault();
 
     if (!name.trim()) {
-      setFormError('Please provide a template title.');
+      setFormError(t('settings.agreements.errNeedTitle'));
       return;
     }
     if (!content.trim() || content.trim().length < 10) {
-      setFormError('Contract content must contain at least 10 characters.');
+      setFormError(t('settings.agreements.errMinContent'));
       return;
     }
 
@@ -195,13 +197,13 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
 
           if (res.success && res.data) {
             setTemplates((prev) =>
-              prev.map((t) => (t.id === editingTemplate.id ? { ...t, ...res.data } : t))
+              prev.map((item) => (item.id === editingTemplate.id ? { ...item, ...res.data } : item))
             );
-            toast.success('Document template updated successfully!');
+            toast.success(t('settings.agreements.toastUpdated'));
             setIsEditorOpen(false);
           } else {
-            setFormError(res.error || 'Failed to update template');
-            toast.error(res.error || 'Failed to update template');
+            setFormError(res.error || t('settings.agreements.toastUpdateFailed'));
+            toast.error(res.error || t('settings.agreements.toastUpdateFailed'));
           }
         } else {
           const res = await createDocumentTemplateAction({
@@ -213,35 +215,35 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
 
           if (res.success && res.data) {
             setTemplates((prev) => [res.data, ...prev]);
-            toast.success('New document template created successfully!');
+            toast.success(t('settings.agreements.toastCreated'));
             setIsEditorOpen(false);
           } else {
-            setFormError(res.error || 'Failed to create template');
-            toast.error(res.error || 'Failed to create template');
+            setFormError(res.error || t('settings.agreements.toastCreateFailed'));
+            toast.error(res.error || t('settings.agreements.toastCreateFailed'));
           }
         }
       } catch (err: any) {
-        setFormError(err?.message || 'An unexpected error occurred');
-        toast.error(err?.message || 'An unexpected error occurred');
+        setFormError(err?.message || t('hr.toastUnexpectedErr'));
+        toast.error(err?.message || t('hr.toastUnexpectedErr'));
       }
     });
   };
 
   // Delete Template
   const handleDeleteTemplate = (templateId: string) => {
-    if (!confirm('Are you sure you want to deactivate and remove this document template?')) return;
+    if (!confirm(t('settings.agreements.confirmDelete'))) return;
 
     startDeleteTransition(async () => {
       try {
         const res = await deleteDocumentTemplateAction(templateId);
         if (res.success) {
-          setTemplates((prev) => prev.filter((t) => t.id !== templateId));
-          toast.success('Template removed successfully.');
+          setTemplates((prev) => prev.filter((item) => item.id !== templateId));
+          toast.success(t('settings.agreements.toastDeleted'));
         } else {
-          toast.error(res.error || 'Failed to delete template');
+          toast.error(res.error || t('settings.agreements.toastDeleteFailed'));
         }
       } catch (err: any) {
-        toast.error(err?.message || 'Failed to delete template');
+        toast.error(err?.message || t('settings.agreements.toastDeleteFailed'));
       }
     });
   };
@@ -268,17 +270,16 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
         <div>
           <h2 className="text-base font-bold text-foreground flex items-center gap-2">
             <FileText className="w-5 h-5 text-primary" />
-            Dynamic Legal & Agreement Templates
+            {t('settings.agreements.bannerTitle')}
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
-            Design master agreements, freelancer NDAs, and event quotation terms. Dynamic smart
-            tags auto-populate artist rates and ceremony milestones upon deployment.
+            {t('settings.agreements.bannerDesc')}
           </p>
         </div>
 
         <Button onClick={handleOpenCreate} className="gap-1.5 shadow-xs shrink-0">
           <Plus className="w-4 h-4" />
-          Create Template
+          {t('settings.agreements.createTemplateBtn')}
         </Button>
       </div>
 
@@ -287,11 +288,11 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
         <Table>
           <TableHeader className="bg-muted/40">
             <TableRow>
-              <TableHead className="w-[300px]">Template Name</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Active Signatures</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="w-[300px]">{t('settings.agreements.colTemplateName')}</TableHead>
+              <TableHead>{t('settings.agreements.colType')}</TableHead>
+              <TableHead>{t('settings.agreements.colActiveSignatures')}</TableHead>
+              <TableHead>{t('quotations.colStatus')}</TableHead>
+              <TableHead className="text-right">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -299,14 +300,14 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
               <TableRow>
                 <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
                   <FileText className="w-8 h-8 mx-auto opacity-40 mb-2" />
-                  <p className="font-semibold text-sm">No Document Templates Created</p>
-                  <p className="text-xs">
-                    Click &quot;Create Template&quot; above to author your first Freelancer NDA or Service Contract.
-                  </p>
+                  <p className="font-semibold text-sm">{t('settings.agreements.noTemplatesTitle')}</p>
+                  <p className="text-xs">{t('settings.agreements.noTemplatesDesc')}</p>
                 </TableCell>
               </TableRow>
             ) : (
-              templates.map((tpl) => (
+              templates.map((tpl) => {
+                const agreementCount = tpl.userAgreements?.length || 0;
+                return (
                 <TableRow key={tpl.id} className="hover:bg-muted/30 transition-colors">
                   <TableCell>
                     <div className="flex items-center gap-2.5">
@@ -333,18 +334,20 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
                   <TableCell>
                     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                       <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" />
-                      {tpl.userAgreements?.length || 0} user assignment{(tpl.userAgreements?.length || 0) === 1 ? '' : 's'}
+                      {agreementCount === 1
+                        ? t('settings.agreements.userAssignmentSingle', { count: agreementCount })
+                        : t('settings.agreements.userAssignmentPlural', { count: agreementCount })}
                     </span>
                   </TableCell>
 
                   <TableCell>
                     {tpl.isActive ? (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 px-2 py-0.5 rounded">
-                        <CheckCircle2 className="w-3 h-3" /> Active
+                        <CheckCircle2 className="w-3 h-3" /> {t('common.status.active')}
                       </span>
                     ) : (
                       <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded font-medium">
-                        Draft / Inactive
+                        {t('settings.agreements.inactiveBadge')}
                       </span>
                     )}
                   </TableCell>
@@ -359,10 +362,10 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
                           setIsPreviewOpen(true);
                         }}
                         className="h-8 px-2 text-xs gap-1"
-                        title="Preview with sample tags"
+                        title={t('settings.agreements.previewTooltip')}
                       >
                         <Eye className="w-3.5 h-3.5 text-primary" />
-                        Preview
+                        {t('settings.agreements.previewBtn')}
                       </Button>
 
                       <Button
@@ -370,10 +373,10 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
                         size="sm"
                         onClick={() => handleOpenEdit(tpl)}
                         className="h-8 px-2 text-xs gap-1 text-blue-600 hover:text-blue-700"
-                        title="Edit Template"
+                        title={t('settings.agreements.editTooltip')}
                       >
                         <Edit className="w-3.5 h-3.5" />
-                        Edit
+                        {t('common.edit')}
                       </Button>
 
                       <Button
@@ -382,14 +385,15 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
                         onClick={() => handleDeleteTemplate(tpl.id)}
                         disabled={isDeleting}
                         className="h-8 px-2 text-xs text-destructive hover:text-destructive"
-                        title="Delete Template"
+                        title={t('settings.agreements.deleteTooltip')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
                     </div>
                   </TableCell>
                 </TableRow>
-              ))
+                );
+              })
             )}
           </TableBody>
         </Table>
@@ -401,10 +405,10 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="w-5 h-5 text-primary" />
-              {editingTemplate ? 'Edit Document Template' : 'Create New Document Template'}
+              {editingTemplate ? t('settings.agreements.modalEditTitle') : t('settings.agreements.modalCreateTitle')}
             </DialogTitle>
             <DialogDescription>
-              Write contract clauses and insert smart tags to dynamically substitute artist details.
+              {t('settings.agreements.modalDesc')}
             </DialogDescription>
           </DialogHeader>
 
@@ -419,10 +423,10 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* Template Name */}
               <div className="sm:col-span-2 space-y-1.5">
-                <Label htmlFor="tplName">Template Title *</Label>
+                <Label htmlFor="tplName">{t('settings.agreements.templateTitleStar')}</Label>
                 <Input
                   id="tplName"
-                  placeholder="e.g., Master Freelancer NDA & Terms"
+                  placeholder={t('settings.agreements.templateTitlePlaceholder')}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
@@ -431,20 +435,20 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
 
               {/* Template Type */}
               <div className="space-y-1.5">
-                <Label htmlFor="tplType">Document Type</Label>
+                <Label htmlFor="tplType">{t('settings.agreements.documentTypeLabel')}</Label>
                 <Select
                   value={type}
                   onValueChange={(val) => setType((val as DocumentTemplateType) || DocumentTemplateType.AGREEMENT)}
                 >
                   <SelectTrigger id="tplType" className="w-full">
-                    <SelectValue placeholder="Select type" />
+                    <SelectValue placeholder={t('settings.agreements.selectTypePlaceholder')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={DocumentTemplateType.AGREEMENT}>Agreement</SelectItem>
-                    <SelectItem value={DocumentTemplateType.NDA}>NDA</SelectItem>
-                    <SelectItem value={DocumentTemplateType.QUOTATION_TERMS}>Quotation Terms</SelectItem>
-                    <SelectItem value={DocumentTemplateType.INVOICE_TERMS}>Invoice Terms</SelectItem>
-                    <SelectItem value={DocumentTemplateType.OTHER}>Other Contract</SelectItem>
+                    <SelectItem value={DocumentTemplateType.AGREEMENT}>{t('settings.agreements.typeAgreement')}</SelectItem>
+                    <SelectItem value={DocumentTemplateType.NDA}>{t('settings.agreements.typeNda')}</SelectItem>
+                    <SelectItem value={DocumentTemplateType.QUOTATION_TERMS}>{t('settings.agreements.typeQuotationTerms')}</SelectItem>
+                    <SelectItem value={DocumentTemplateType.INVOICE_TERMS}>{t('settings.agreements.typeInvoiceTerms')}</SelectItem>
+                    <SelectItem value={DocumentTemplateType.OTHER}>{t('settings.agreements.typeOther')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -455,7 +459,7 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="font-semibold flex items-center gap-1.5 text-foreground">
                   <Sparkles className="w-3.5 h-3.5 text-primary" />
-                  Smart Substitution Tags (Click to insert):
+                  {t('settings.agreements.smartTagsTitle')}
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -464,7 +468,7 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
                     key={st.tag}
                     type="button"
                     onClick={() => handleInsertTag(st.tag)}
-                    title={st.description}
+                    title={t(st.descKey)}
                     className="text-[11px] px-2 py-0.5 rounded bg-background border hover:border-primary hover:text-primary transition-colors cursor-pointer font-mono shadow-2xs"
                   >
                     {st.tag}
@@ -476,9 +480,9 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
             {/* Content Textarea */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label htmlFor="tplContent">Contract Content / Clauses *</Label>
+                <Label htmlFor="tplContent">{t('settings.agreements.contractContentStar')}</Label>
                 <span className="text-[11px] text-muted-foreground">
-                  Plain text formatted contract text
+                  {t('settings.agreements.plainTextHint')}
                 </span>
               </div>
               <Textarea
@@ -487,7 +491,7 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
                 rows={12}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                placeholder="Type or paste legal contract text with {{tags}}..."
+                placeholder={t('settings.agreements.contractPlaceholder')}
                 className="font-mono text-xs leading-relaxed"
                 required
               />
@@ -500,18 +504,18 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
                 onClick={() => setIsEditorOpen(false)}
                 disabled={isSaving}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isSaving} className="gap-1.5">
                 {isSaving ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Saving Template...
+                    {t('settings.agreements.savingTemplateBtn')}
                   </>
                 ) : (
                   <>
                     <FileCheck2 className="w-4 h-4" />
-                    {editingTemplate ? 'Update Template' : 'Save Template'}
+                    {editingTemplate ? t('settings.agreements.updateTemplateBtn') : t('settings.agreements.saveTemplateBtn')}
                   </>
                 )}
               </Button>
@@ -528,10 +532,10 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Eye className="w-5 h-5 text-primary" />
-                  Live Preview: {previewTemplate.name}
+                  {t('settings.agreements.livePreviewTitle', { name: previewTemplate.name })}
                 </DialogTitle>
                 <DialogDescription>
-                  Demonstrating dynamic substitution using dummy artist and event data.
+                  {t('settings.agreements.livePreviewDesc')}
                 </DialogDescription>
               </DialogHeader>
 
@@ -541,7 +545,7 @@ export function AgreementBuilderClient({ initialTemplates = [] }: AgreementBuild
 
               <DialogFooter className="pt-2">
                 <Button variant="outline" onClick={() => setIsPreviewOpen(false)}>
-                  Close Preview
+                  {t('settings.agreements.closePreviewBtn')}
                 </Button>
               </DialogFooter>
             </>

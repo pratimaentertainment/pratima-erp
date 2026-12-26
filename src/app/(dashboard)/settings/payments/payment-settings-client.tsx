@@ -27,6 +27,7 @@ import {
   type StudioPaymentDetails,
 } from '@/lib/validations/payment-details.schema';
 import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface PaymentSettingsClientProps {
   studioName: string;
@@ -37,6 +38,7 @@ export function PaymentSettingsClient({
   studioName,
   initialDetails,
 }: PaymentSettingsClientProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [isSaving, setIsSaving] = React.useState(false);
 
@@ -104,7 +106,7 @@ export function PaymentSettingsClient({
         }
       }
       setFieldErrors(nextErrors);
-      toast.error(clientCheck.error.issues[0]?.message || 'Please check the highlighted fields.');
+      toast.error(clientCheck.error.issues[0]?.message || t('settings.payments.toastCheckFields'));
       return;
     }
 
@@ -112,13 +114,13 @@ export function PaymentSettingsClient({
     try {
       const res = await updateStudioPaymentDetailsAction(liveDraft);
       if (!res.success) {
-        toast.error(res.error || 'Failed to save payment details.');
+        toast.error(res.error || t('settings.payments.toastSaveFailed'));
         return;
       }
-      toast.success('Studio Bank & UPI details saved!');
+      toast.success(t('settings.payments.toastSaved'));
       router.refresh();
     } catch (err: any) {
-      toast.error(err?.message || 'Error saving payment details.');
+      toast.error(err?.message || t('settings.payments.toastSaveFailed'));
     } finally {
       setIsSaving(false);
     }
@@ -131,7 +133,7 @@ export function PaymentSettingsClient({
         <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 px-4 py-3 flex items-start gap-2.5 text-xs text-muted-foreground">
           <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
           <span>
-            <strong className="text-foreground">Client Receiving Account Only:</strong> These details tell your photography clients how to pay your studio. Crew/freelancer payout bank accounts remain separate under Project Freelancers.
+            <strong className="text-foreground">{t('settings.payments.clientReceivingBannerBold')}</strong> {t('settings.payments.clientReceivingBannerBody')}
           </span>
         </div>
 
@@ -140,17 +142,17 @@ export function PaymentSettingsClient({
           <CardHeader className="pb-3 border-b">
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <Landmark className="w-4 h-4 text-primary" />
-              <span>Bank Transfer Details (NEFT / IMPS / RTGS)</span>
+              <span>{t('settings.payments.bankTransferTitle')}</span>
             </CardTitle>
             <CardDescription className="text-xs">
-              Optional — leave blank if you only accept UPI payments.
+              {t('settings.payments.bankTransferDesc')}
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-4 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="accountHolderName" className="text-xs font-semibold">
-                  Account Holder Name
+                  {t('bookings.accountHolderLabel')}
                 </Label>
                 <Input
                   id="accountHolderName"
@@ -166,7 +168,7 @@ export function PaymentSettingsClient({
 
               <div className="space-y-1.5">
                 <Label htmlFor="bankName" className="text-xs font-semibold">
-                  Bank Name
+                  {t('bookings.bankNameLabel')}
                 </Label>
                 <Input
                   id="bankName"
@@ -184,7 +186,7 @@ export function PaymentSettingsClient({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="accountNumber" className="text-xs font-semibold">
-                  Account Number (9–18 digits)
+                  {t('settings.payments.accountNumberDigitsLabel')}
                 </Label>
                 <Input
                   id="accountNumber"
@@ -201,13 +203,13 @@ export function PaymentSettingsClient({
 
               <div className="space-y-1.5">
                 <Label htmlFor="confirmAccountNumber" className="text-xs font-semibold">
-                  Confirm Account Number
+                  {t('settings.payments.confirmAccountNumberLabel')}
                 </Label>
                 <Input
                   id="confirmAccountNumber"
                   value={confirmAccountNumber}
                   onChange={(e) => setConfirmAccountNumber(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Re-enter account number"
+                  placeholder={t('settings.payments.reenterAccountPlaceholder')}
                   inputMode="numeric"
                   className="h-9 text-xs font-mono"
                 />
@@ -216,7 +218,7 @@ export function PaymentSettingsClient({
                 )}
                 {accountNumber && confirmAccountNumber && accountNumber === confirmAccountNumber && (
                   <p className="text-[11px] text-emerald-600 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> Account numbers match
+                    <CheckCircle2 className="w-3 h-3" /> {t('settings.payments.accountNumbersMatch')}
                   </p>
                 )}
               </div>
@@ -225,7 +227,7 @@ export function PaymentSettingsClient({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="ifscCode" className="text-xs font-semibold">
-                  IFSC Code
+                  {t('bookings.ifscCodeLabel')}
                 </Label>
                 <Input
                   id="ifscCode"
@@ -242,20 +244,20 @@ export function PaymentSettingsClient({
 
               <div className="space-y-1.5">
                 <Label htmlFor="branchName" className="text-xs font-semibold">
-                  Branch Name
+                  {t('settings.payments.branchNameLabel')}
                 </Label>
                 <Input
                   id="branchName"
                   value={branchName}
                   onChange={(e) => setBranchName(e.target.value)}
-                  placeholder="e.g. Koregaon Park, Pune"
+                  placeholder={t('settings.payments.branchNamePlaceholder')}
                   className="h-9 text-xs"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="accountType" className="text-xs font-semibold">
-                  Account Type
+                  {t('settings.payments.accountTypeLabel')}
                 </Label>
                 <select
                   id="accountType"
@@ -263,8 +265,8 @@ export function PaymentSettingsClient({
                   onChange={(e) => setAccountType(e.target.value === 'SAVINGS' ? 'SAVINGS' : 'CURRENT')}
                   className="w-full h-9 px-2.5 rounded-md border bg-background text-foreground text-xs"
                 >
-                  <option value="CURRENT">Current Account</option>
-                  <option value="SAVINGS">Savings Account</option>
+                  <option value="CURRENT">{t('settings.payments.currentAccountOpt')}</option>
+                  <option value="SAVINGS">{t('settings.payments.savingsAccountOpt')}</option>
                 </select>
               </div>
             </div>
@@ -276,10 +278,10 @@ export function PaymentSettingsClient({
           <CardHeader className="pb-3 border-b">
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <QrCode className="w-4 h-4 text-primary" />
-              <span>UPI &amp; Instant QR Code</span>
+              <span>{t('settings.payments.upiQrTitle')}</span>
             </CardTitle>
             <CardDescription className="text-xs">
-              FRAMIQ automatically generates a dynamic scannable UPI QR code (with pre-filled booking/invoice amounts) right in the browser — zero storage needed.
+              {t('settings.payments.upiQrDesc')}
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-4 space-y-4">
@@ -287,7 +289,7 @@ export function PaymentSettingsClient({
               <div className="sm:col-span-8 space-y-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="upiId" className="text-xs font-semibold">
-                    Studio UPI ID (VPA)
+                    {t('settings.payments.studioUpiLabel')}
                   </Label>
                   <Input
                     id="upiId"
@@ -303,13 +305,13 @@ export function PaymentSettingsClient({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="upiQrImageUrl" className="text-xs font-semibold">
-                    Custom UPI QR Image URL (Optional, https:// only)
+                    {t('settings.payments.customQrUrlLabel')}
                   </Label>
                   <Input
                     id="upiQrImageUrl"
                     value={upiQrImageUrl}
                     onChange={(e) => setUpiQrImageUrl(e.target.value)}
-                    placeholder="https://... (leave blank to auto-generate dynamic UPI QR)"
+                    placeholder={t('settings.payments.customQrUrlPlaceholder')}
                     className="h-9 text-xs"
                   />
                   {fieldErrors.upiQrImageUrl ? (
@@ -317,7 +319,7 @@ export function PaymentSettingsClient({
                   ) : (
                     <p className="text-[11px] text-muted-foreground flex items-center gap-1">
                       <Info className="w-3 h-3 shrink-0" />
-                      <span>Use a public HTTPS link or your BYOS bucket URL; FRAMIQ stores zero QR images on app servers.</span>
+                      <span>{t('settings.payments.customQrZeroStorageHint')}</span>
                     </p>
                   )}
                 </div>
@@ -331,13 +333,13 @@ export function PaymentSettingsClient({
                       <QRCode value={liveUpiUri} size={92} level="M" viewBox="0 0 256 256" />
                     </div>
                     <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                      Live UPI QR Ready
+                      {t('settings.payments.liveQrReadyBadge')}
                     </Badge>
                   </>
                 ) : (
                   <div className="py-6 text-[11px] text-muted-foreground space-y-1">
                     <QrCode className="w-6 h-6 mx-auto opacity-40" />
-                    <span>Enter UPI ID for live QR</span>
+                    <span>{t('settings.payments.enterUpiHint')}</span>
                   </div>
                 )}
               </div>
@@ -348,28 +350,28 @@ export function PaymentSettingsClient({
         {/* 3. Payment Instructions & Visibility Toggles */}
         <Card className="shadow-2xs">
           <CardHeader className="pb-3 border-b">
-            <CardTitle className="text-base font-bold">Payment Instructions &amp; Visibility</CardTitle>
+            <CardTitle className="text-base font-bold">{t('settings.payments.visibilityTitle')}</CardTitle>
             <CardDescription className="text-xs">
-              Control where clients see these receiving details.
+              {t('settings.payments.visibilityDesc')}
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-4 space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="paymentInstructions" className="text-xs font-semibold">
-                Short Client Payment Note (Optional)
+                {t('settings.payments.clientPaymentNoteLabel')}
               </Label>
               <Input
                 id="paymentInstructions"
                 value={paymentInstructions}
                 onChange={(e) => setPaymentInstructions(e.target.value)}
-                placeholder="e.g. Please share payment screenshot / UTR on WhatsApp after transfer."
+                placeholder={t('settings.payments.clientPaymentNotePlaceholder')}
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               <label className="flex items-center justify-between gap-2 p-3 rounded-lg border bg-muted/20 cursor-pointer">
-                <span className="text-xs font-medium">Show on Quotations</span>
+                <span className="text-xs font-medium">{t('settings.payments.showOnQuotations')}</span>
                 <input
                   type="checkbox"
                   checked={showOnQuotations}
@@ -379,7 +381,7 @@ export function PaymentSettingsClient({
               </label>
 
               <label className="flex items-center justify-between gap-2 p-3 rounded-lg border bg-muted/20 cursor-pointer">
-                <span className="text-xs font-medium">Show on Invoices</span>
+                <span className="text-xs font-medium">{t('settings.payments.showOnInvoices')}</span>
                 <input
                   type="checkbox"
                   checked={showOnInvoices}
@@ -389,7 +391,7 @@ export function PaymentSettingsClient({
               </label>
 
               <label className="flex items-center justify-between gap-2 p-3 rounded-lg border bg-muted/20 cursor-pointer">
-                <span className="text-xs font-medium">Show on Client Portal</span>
+                <span className="text-xs font-medium">{t('settings.payments.showOnClientPortal')}</span>
                 <input
                   type="checkbox"
                   checked={showOnClientPortal}
@@ -404,7 +406,7 @@ export function PaymentSettingsClient({
         <div className="flex items-center justify-end gap-3">
           <Button type="submit" disabled={isSaving} className="px-6 font-semibold gap-2">
             {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            <span>{isSaving ? 'Saving Details...' : 'Save Bank & UPI Details'}</span>
+            <span>{isSaving ? t('settings.payments.savingDetailsBtn') : t('settings.payments.saveBankUpiBtn')}</span>
           </Button>
         </div>
       </div>
@@ -415,10 +417,10 @@ export function PaymentSettingsClient({
           <CardHeader className="pb-3 border-b">
             <CardTitle className="text-sm font-bold flex items-center gap-2">
               <Eye className="w-4 h-4 text-primary" />
-              <span>How Clients Will See This</span>
+              <span>{t('settings.payments.previewTitle')}</span>
             </CardTitle>
             <CardDescription className="text-xs">
-              Live preview (with a sample ₹25,000 advance amount for UPI QR testing).
+              {t('settings.payments.previewDesc')}
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-4 space-y-3">
@@ -426,7 +428,7 @@ export function PaymentSettingsClient({
               bankDetails={liveDraft}
               studioName={studioName}
               amount={25000}
-              amountLabel="Sample Advance"
+              amountLabel={t('settings.payments.sampleAdvanceLabel')}
               referenceNote="PREVIEW"
               visibilityContext="preview"
             />
@@ -435,11 +437,11 @@ export function PaymentSettingsClient({
               <div className="p-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
-                  Hidden on:{' '}
+                  {t('settings.payments.hiddenOnPrefix')}{' '}
                   {[
-                    !showOnQuotations ? 'Quotations' : null,
-                    !showOnInvoices ? 'Invoices' : null,
-                    !showOnClientPortal ? 'Client Portal' : null,
+                    !showOnQuotations ? t('nav.quotations') : null,
+                    !showOnInvoices ? t('bookings.invoicesLink') : null,
+                    !showOnClientPortal ? t('bookings.portalAccessTitle') : null,
                   ]
                     .filter(Boolean)
                     .join(', ')}

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { AuthRepository } from '@/repositories/auth.repository';
 import { SecuritySettings } from './security-settings';
+import { SecurityHeader, SecurityLoadingFallback } from './security-header';
 
 export const metadata = {
   title: 'Security Settings | FRAMIQ',
@@ -22,13 +23,8 @@ export default async function SecurityPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h3 className="text-lg font-medium">Security</h3>
-        <p className="text-sm text-muted-foreground">
-          Manage your password, email 2-step verification, and active sessions.
-        </p>
-      </div>
-      <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Loading security controls...</div>}>
+      <SecurityHeader />
+      <Suspense fallback={<SecurityLoadingFallback />}>
         <SecuritySettings 
           userId={userId} 
           tenantId={tenantId}
