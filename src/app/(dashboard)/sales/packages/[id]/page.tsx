@@ -14,10 +14,6 @@ export default async function PackageDetailPage({ params }: { params: Promise<{ 
 
   return (
     <div className="p-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Package Details</h1>
-        <p className="text-muted-foreground">View and manage package configuration.</p>
-      </div>
       <PackageDetailClient pkg={pkg} />
     </div>
   );

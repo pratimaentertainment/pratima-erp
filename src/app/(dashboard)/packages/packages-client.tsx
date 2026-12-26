@@ -72,6 +72,7 @@ import {
   broadcastOfferToCustomersAction,
 } from '@/actions/offer.actions';
 import { DiscountType } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface DeliverableRow {
   itemName: string;
@@ -138,8 +139,25 @@ export function PackagesClient({
   initialOffers,
   totalPackages,
 }: PackagesClientProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+
+  const trCategory = (raw?: string | null) => {
+    if (!raw) return t('packages.generalFallback');
+    const map: Record<string, string> = {
+      Wedding: t('packages.categories.wedding'),
+      'Pre-Wedding': t('packages.categories.preWedding'),
+      Engagement: t('packages.categories.engagement'),
+      Reception: t('packages.categories.reception'),
+      'Maternity & Baby': t('packages.categories.maternityBaby'),
+      'Corporate & Commercial': t('packages.categories.corporateCommercial'),
+      'Fashion & Editorial': t('packages.categories.fashionEditorial'),
+      'Birthday & Anniversaries': t('packages.categories.birthdayAnniversary'),
+      General: t('packages.generalFallback'),
+    };
+    return map[raw] ?? raw;
+  };
 
   // Active Tab
   const [activeTab, setActiveTab] = useState<'packages' | 'offers'>('packages');
@@ -179,9 +197,7 @@ export function PackagesClient({
   const [offerDescription, setOfferDescription] = useState('');
   const [offerDiscountType, setOfferDiscountType] = useState<DiscountType>(DiscountType.PERCENTAGE);
   const [offerDiscountValue, setOfferDiscountValue] = useState<string>('15');
-  const [offerValidUntil, setOfferValidUntil] = useState<string>(
-    new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-  );
+  const [offerValidUntil, setOfferValidUntil] = useState<string>('');
   const [offerIsActive, setOfferIsActive] = useState<boolean>(true);
 
   // Modal 4: Broadcast WhatsApp Results Modal
@@ -228,25 +244,25 @@ export function PackagesClient({
 
   const handleApplyPresetDeliverables = () => {
     setDeliverables(DEFAULT_DELIVERABLES);
-    toast.success('Applied standard studio deliverables preset');
+    toast.success(t('packages.toastPresetLoaded'));
   };
 
   const handleCreatePackage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!packageName.trim()) {
-      toast.error('Please enter a package name');
+      toast.error(t('packages.toastEnterPkgName'));
       return;
     }
 
     const price = Number(packageBasePrice);
     if (isNaN(price) || price <= 0) {
-      toast.error('Please enter a valid base price');
+      toast.error(t('packages.toastEnterBasePrice'));
       return;
     }
 
     const advance = Number(packageAdvancePercent);
     if (isNaN(advance) || advance < 0 || advance > 100) {
-      toast.error('Advance percentage must be between 0 and 100%');
+      toast.error(t('packages.toastPctOver100'));
       return;
     }
 
@@ -259,7 +275,7 @@ export function PackagesClient({
       }));
 
     if (validDeliverables.length === 0) {
-      toast.error('Please add at least one deliverable item');
+      toast.error(t('packages.toastAddDeliverable'));
       return;
     }
 
@@ -275,7 +291,7 @@ export function PackagesClient({
         deliverables: validDeliverables,
       });
 
-      toast.success(`Package "${packageName}" created successfully!`);
+      toast.success(t('packages.toastCreatedSuccess'));
       setIsPackageModalOpen(false);
 
       // Optimistically update or refresh
@@ -284,24 +300,24 @@ export function PackagesClient({
       });
       setPackages((prev) => [newPkg as any, ...prev]);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to create package');
+      toast.error(err.message || t('packages.toastCreateFailed'));
     } finally {
       setIsSubmittingPackage(false);
     }
   };
 
   const handleClone = async (id: string) => {
-    if (!confirm('Are you sure you want to clone this package?')) return;
+    if (!confirm(`${t('packages.tooltipClonePackage')}?`)) return;
     try {
       const res = await clonePackageAction(id);
       if (res) {
-        toast.success('Package cloned successfully');
+        toast.success(t('packages.toastCloned', { name: res.name || '' }));
         startTransition(() => {
           router.refresh();
         });
       }
     } catch (err: any) {
-      toast.error(err.message || 'Failed to clone package');
+      toast.error(err.message || t('packages.toastCloneFailed'));
     }
   };
 
@@ -309,10 +325,10 @@ export function PackagesClient({
     try {
       if (isActive) {
         await deactivatePackageAction(id);
-        toast.success('Package deactivated');
+        toast.success(t('packages.toastUpdatedStatus'));
       } else {
         await activatePackageAction(id);
-        toast.success('Package activated');
+        toast.success(t('packages.toastUpdatedStatus'));
       }
       setPackages((prev) =>
         prev.map((p) => (p.id === id ? { ...p, isActive: !isActive } : p))
@@ -321,21 +337,21 @@ export function PackagesClient({
         router.refresh();
       });
     } catch (err: any) {
-      toast.error(err.message || 'Failed to toggle package status');
+      toast.error(err.message || t('packages.toastStatusFailed'));
     }
   };
 
   const handleDeletePackage = async (id: string) => {
-    if (!confirm('Are you sure you want to archive/delete this package?')) return;
+    if (!confirm(t('packages.toastDeleteConfirm'))) return;
     try {
       await deletePackageAction(id);
-      toast.success('Package archived successfully');
+      toast.success(t('packages.toastDeleted'));
       setPackages((prev) => prev.filter((p) => p.id !== id));
       startTransition(() => {
         router.refresh();
       });
     } catch (err: any) {
-      toast.error(err.message || 'Failed to delete package');
+      toast.error(err.message || t('packages.toastStatusFailed'));
     }
   };
 
@@ -357,18 +373,23 @@ export function PackagesClient({
   const handleCreateOffer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!offerTitle.trim()) {
-      toast.error('Offer campaign title is required');
+      toast.error(t('packages.toastNeedOfferTitleValue'));
       return;
     }
 
     const discountNum = Number(offerDiscountValue);
     if (isNaN(discountNum) || discountNum <= 0) {
-      toast.error('Please enter a valid discount value');
+      toast.error(t('packages.toastNeedOfferTitleValue'));
+      return;
+    }
+
+    if (offerDiscountType === DiscountType.PERCENTAGE && discountNum > 100) {
+      toast.error(t('packages.toastPctOver100'));
       return;
     }
 
     if (!offerValidUntil) {
-      toast.error('Please select an expiration date');
+      toast.error(t('packages.validUntilOptional'));
       return;
     }
 
@@ -384,54 +405,57 @@ export function PackagesClient({
       });
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to create offer campaign');
+        toast.error(res.error || t('packages.toastOfferCreateFailed'));
         return;
       }
 
-      toast.success(`Offer campaign "${offerTitle}" launched!`);
+      toast.success(t('packages.toastOfferCreated'));
       setIsOfferModalOpen(false);
       setOffers((prev) => [res.data as any, ...prev]);
       startTransition(() => {
         router.refresh();
       });
     } catch (err: any) {
-      toast.error(err.message || 'Failed to create offer campaign');
+      toast.error(err.message || t('packages.toastOfferCreateFailed'));
     } finally {
       setIsSubmittingOffer(false);
     }
   };
 
   const handleDeleteOffer = async (offerId: string) => {
-    if (!confirm('Are you sure you want to delete this promotional offer?')) return;
+    if (!confirm(t('packages.toastDeleteOfferConfirm'))) return;
     try {
       const res = await deletePromotionalOfferAction(offerId);
       if (res.success) {
-        toast.success('Offer removed');
+        toast.success(t('packages.toastOfferDeleted'));
         setOffers((prev) => prev.filter((o) => o.id !== offerId));
       } else {
-        toast.error(res.error || 'Failed to remove offer');
+        toast.error(res.error || t('packages.toastOfferCreateFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'Failed to delete offer');
+      toast.error(err.message || t('packages.toastOfferCreateFailed'));
     }
   };
 
-  const handleBroadcastWhatsApp = async (offerId: string, offerTitleStr: string) => {
+  const handleBroadcastWhatsApp = async (offerId: string, _offerTitleStr: string) => {
     setBroadcastingOfferId(offerId);
     try {
-      toast.info(`Preparing WhatsApp broadcast for "${offerTitleStr}"...`);
       const res = await broadcastOfferToCustomersAction(offerId);
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to dispatch broadcast');
+        toast.error(res.error || t('packages.toastBroadcastFailed'));
         return;
       }
 
       setBroadcastResult(res.data as BroadcastResultData);
       setIsBroadcastModalOpen(true);
-      toast.success(`Broadcast generated for ${res.data.dispatchedCount} client contacts!`);
+      toast.success(
+        res.data.integrationConnected
+          ? t('packages.toastBroadcastApiSent', { count: res.data.dispatchedCount })
+          : t('packages.toastBroadcastLinksReady', { count: res.data.dispatchedCount })
+      );
     } catch (err: any) {
-      toast.error(err.message || 'Error occurred during WhatsApp broadcast');
+      toast.error(err.message || t('packages.toastBroadcastFailed'));
     } finally {
       setBroadcastingOfferId(null);
     }
@@ -467,9 +491,9 @@ export function PackagesClient({
               <Package className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">Packages & Promotional Campaigns</h1>
+              <h1 className="text-2xl font-bold tracking-tight">{t('packages.pageTitle')}</h1>
               <p className="text-sm text-muted-foreground mt-0.5">
-                Design master client packages with customizable deliverables and broadcast promotional offers via WhatsApp.
+                {t('packages.pageSubtitle')}
               </p>
             </div>
           </div>
@@ -482,7 +506,7 @@ export function PackagesClient({
               className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-xs"
             >
               <Plus className="h-4 w-4 mr-1.5" />
-              Package Builder
+              {t('packages.packageBuilderBtn')}
             </Button>
           ) : (
             <Button
@@ -490,7 +514,7 @@ export function PackagesClient({
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-xs"
             >
               <Sparkles className="h-4 w-4 mr-1.5" />
-              Create Offer Campaign
+              {t('packages.createOfferCampaignBtn')}
             </Button>
           )}
         </div>
@@ -506,14 +530,14 @@ export function PackagesClient({
           <TabsList className="grid grid-cols-2 w-full sm:w-80">
             <TabsTrigger value="packages" className="flex items-center gap-2">
               <Layers className="h-4 w-4" />
-              <span>Master Packages</span>
+              <span>{t('packages.tabMasterPackages')}</span>
               <Badge variant="secondary" className="ml-1 text-xs">
                 {packages.length}
               </Badge>
             </TabsTrigger>
             <TabsTrigger value="offers" className="flex items-center gap-2">
               <Tag className="h-4 w-4" />
-              <span>Promotional Offers</span>
+              <span>{t('packages.tabPromotionalOffers')}</span>
               <Badge variant="secondary" className="ml-1 text-xs">
                 {offers.length}
               </Badge>
@@ -525,7 +549,7 @@ export function PackagesClient({
             <div className="relative w-full sm:w-72">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search packages..."
+                placeholder={t('packages.searchPackagesPlaceholder')}
                 value={packageSearch}
                 onChange={(e) => setPackageSearch(e.target.value)}
                 className="pl-8 text-sm"
@@ -535,7 +559,7 @@ export function PackagesClient({
             <div className="relative w-full sm:w-72">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search campaigns..."
+                placeholder={t('packages.searchOffersPlaceholder')}
                 value={offerSearch}
                 onChange={(e) => setOfferSearch(e.target.value)}
                 className="pl-8 text-sm"
@@ -551,14 +575,14 @@ export function PackagesClient({
               <Table>
                 <TableHeader className="bg-muted/50">
                   <TableRow>
-                    <TableHead className="w-[120px]">Code</TableHead>
-                    <TableHead>Package Name</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead className="text-right">Base Investment</TableHead>
-                    <TableHead className="text-center">Advance Req.</TableHead>
-                    <TableHead className="text-center">Deliverables</TableHead>
-                    <TableHead className="text-center">Status</TableHead>
-                    <TableHead className="text-right w-[150px]">Actions</TableHead>
+                    <TableHead className="w-[120px]">{t('reports.colCode')}</TableHead>
+                    <TableHead>{t('packages.colPackageName')}</TableHead>
+                    <TableHead>{t('reports.colCategory')}</TableHead>
+                    <TableHead className="text-right">{t('packages.colBaseInvestment')}</TableHead>
+                    <TableHead className="text-center">{t('packages.colAdvanceReq')}</TableHead>
+                    <TableHead className="text-center">{t('packages.colDeliverables')}</TableHead>
+                    <TableHead className="text-center">{t('quotations.colStatus')}</TableHead>
+                    <TableHead className="text-right w-[150px]">{t('common.actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -566,18 +590,16 @@ export function PackagesClient({
                     <TableRow>
                       <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                         <Package className="h-8 w-8 mx-auto mb-2 opacity-40" />
-                        <p className="font-medium">No master packages found</p>
-                        <p className="text-xs mt-1">
-                          Click &quot;Package Builder&quot; above to create your studio&apos;s first standard package.
-                        </p>
+                        <p className="font-medium">{t('packages.noPackagesEmpty')}</p>
                       </TableCell>
                     </TableRow>
                   ) : (
                     filteredPackages.map((pkg) => {
                       const deliverablesCount =
                         pkg.deliverables?.length ?? pkg._count?.deliverables ?? 0;
-                      const displayCategory =
-                        pkg.categoryName || pkg.category?.name || 'General';
+                      const displayCategory = trCategory(
+                        pkg.categoryName || pkg.category?.name
+                      );
 
                       return (
                         <TableRow key={pkg.id} className="hover:bg-muted/30">
@@ -618,10 +640,10 @@ export function PackagesClient({
                                 setIsViewDeliverablesOpen(true);
                               }}
                               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
-                              title="Click to view deliverables breakdown"
+                              title={t('packages.tooltipViewDeliverables')}
                             >
                               <FileCheck className="h-3 w-3" />
-                              <span>{deliverablesCount} Inclusions</span>
+                              <span>{t('packages.inclusionsCount', { count: deliverablesCount })}</span>
                             </button>
                           </TableCell>
 
@@ -633,7 +655,7 @@ export function PackagesClient({
                                   : 'bg-muted text-muted-foreground border'
                               }`}
                             >
-                              {pkg.isActive ? 'Active' : 'Inactive'}
+                              {pkg.isActive ? t('common.status.active') : t('packages.statusInactive')}
                             </span>
                           </TableCell>
 
@@ -646,7 +668,7 @@ export function PackagesClient({
                                   setSelectedPackageForView(pkg);
                                   setIsViewDeliverablesOpen(true);
                                 }}
-                                title="View Deliverables"
+                                title={t('packages.tooltipViewDeliverables')}
                                 className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                               >
                                 <Eye className="h-4 w-4" />
@@ -656,7 +678,7 @@ export function PackagesClient({
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => handleClone(pkg.id)}
-                                title="Clone Package"
+                                title={t('packages.tooltipClonePackage')}
                                 className="h-8 w-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50"
                               >
                                 <Copy className="h-4 w-4" />
@@ -666,7 +688,7 @@ export function PackagesClient({
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => handleToggleActive(pkg.id, pkg.isActive)}
-                                title={pkg.isActive ? 'Deactivate Package' : 'Activate Package'}
+                                title={pkg.isActive ? t('packages.tooltipDeactivate') : t('packages.tooltipActivate')}
                                 className="h-8 w-8 text-muted-foreground hover:text-foreground"
                               >
                                 {pkg.isActive ? (
@@ -680,7 +702,7 @@ export function PackagesClient({
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => handleDeletePackage(pkg.id)}
-                                title="Delete Package"
+                                title={t('packages.tooltipDeletePackage')}
                                 className="h-8 w-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -704,11 +726,11 @@ export function PackagesClient({
               <Table>
                 <TableHeader className="bg-muted/50">
                   <TableRow>
-                    <TableHead>Campaign Title</TableHead>
-                    <TableHead>Privilege / Discount</TableHead>
-                    <TableHead>Valid Until</TableHead>
-                    <TableHead className="text-center">Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>{t('packages.colCampaignTitle')}</TableHead>
+                    <TableHead>{t('packages.colPrivilegeDiscount')}</TableHead>
+                    <TableHead>{t('packages.colValidUntil')}</TableHead>
+                    <TableHead className="text-center">{t('quotations.colStatus')}</TableHead>
+                    <TableHead className="text-right">{t('common.actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -716,10 +738,7 @@ export function PackagesClient({
                     <TableRow>
                       <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
                         <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-40 text-emerald-500" />
-                        <p className="font-medium">No promotional offers created yet</p>
-                        <p className="text-xs mt-1">
-                          Create an offer campaign to re-engage past leads and broadcast on WhatsApp.
-                        </p>
+                        <p className="font-medium">{t('packages.noOffersEmpty')}</p>
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -733,8 +752,10 @@ export function PackagesClient({
 
                       const discountBadgeText =
                         offer.discountType === DiscountType.PERCENTAGE
-                          ? `${Number(offer.discountValue)}% OFF`
-                          : `Flat ₹${Number(offer.discountValue).toLocaleString('en-IN')} OFF`;
+                          ? t('packages.pctOffBadge', { pct: Number(offer.discountValue) })
+                          : t('packages.flatOffBadge', {
+                              amount: Number(offer.discountValue).toLocaleString('en-IN'),
+                            });
 
                       return (
                         <TableRow key={offer.id} className="hover:bg-muted/30">
@@ -754,7 +775,9 @@ export function PackagesClient({
 
                           <TableCell>
                             <span className="text-sm font-medium text-foreground">
-                              {offer.discountType === DiscountType.PERCENTAGE ? 'Percentage' : 'Flat Cash Discount'}
+                              {offer.discountType === DiscountType.PERCENTAGE
+                                ? t('packages.discountTypePercentage')
+                                : t('packages.discountTypeFlat')}
                             </span>
                           </TableCell>
 
@@ -766,7 +789,7 @@ export function PackagesClient({
                               </span>
                               {isExpired && (
                                 <Badge variant="destructive" className="text-[10px] py-0 px-1.5">
-                                  Expired
+                                  {t('packages.expiredBadge')}
                                 </Badge>
                               )}
                             </div>
@@ -780,7 +803,9 @@ export function PackagesClient({
                                   : 'bg-muted text-muted-foreground border'
                               }`}
                             >
-                              {offer.isActive && !isExpired ? 'Active' : 'Inactive'}
+                              {offer.isActive && !isExpired
+                                ? t('common.status.active')
+                                : t('packages.statusInactive')}
                             </span>
                           </TableCell>
 
@@ -792,17 +817,17 @@ export function PackagesClient({
                                 onClick={() => handleBroadcastWhatsApp(offer.id, offer.title)}
                                 disabled={broadcastingOfferId === offer.id || !offer.isActive || isExpired}
                                 className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 px-3 shadow-xs gap-1.5"
-                                title="Broadcast offer via WhatsApp to confirmed clients"
+                                title={t('packages.broadcastWhatsappBtn')}
                               >
                                 {broadcastingOfferId === offer.id ? (
                                   <>
                                     <Clock className="h-3.5 w-3.5 animate-spin" />
-                                    <span>Dispatching...</span>
+                                    <span>{t('packages.dispatchingBtn')}</span>
                                   </>
                                 ) : (
                                   <>
                                     <MessageSquare className="h-3.5 w-3.5" />
-                                    <span>Broadcast via WhatsApp</span>
+                                    <span>{t('packages.broadcastWhatsappBtn')}</span>
                                   </>
                                 )}
                               </Button>
@@ -811,7 +836,7 @@ export function PackagesClient({
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => handleDeleteOffer(offer.id)}
-                                title="Delete Campaign"
+                                title={t('packages.tooltipDeleteCampaign')}
                                 className="h-8 w-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -838,10 +863,10 @@ export function PackagesClient({
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Package className="h-5 w-5 text-primary" />
-                <span>Enterprise Package Builder</span>
+                <span>{t('packages.modalBuilderTitle')}</span>
               </DialogTitle>
               <DialogDescription>
-                Configure master photography/cinematography package pricing, advance deposit, and client deliverables.
+                {t('packages.modalBuilderDesc')}
               </DialogDescription>
             </DialogHeader>
 
@@ -849,10 +874,10 @@ export function PackagesClient({
               {/* Row 1: Name & Category */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="pkg-name">Package Name *</Label>
+                  <Label htmlFor="pkg-name">{t('packages.pkgNameRequired')}</Label>
                   <Input
                     id="pkg-name"
-                    placeholder="e.g. Royal Cinematic Wedding Suite"
+                    placeholder={t('packages.pkgNamePlaceholder')}
                     value={packageName}
                     onChange={(e) => setPackageName(e.target.value)}
                     required
@@ -860,20 +885,20 @@ export function PackagesClient({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="pkg-category">Category</Label>
+                  <Label htmlFor="pkg-category">{t('packages.categoryLabel')}</Label>
                   <Select value={packageCategory} onValueChange={(val) => { if (val) setPackageCategory(val); }}>
                     <SelectTrigger id="pkg-category">
-                      <SelectValue placeholder="Select Category" />
+                      <SelectValue placeholder={t('packages.selectCategory')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Wedding">Wedding</SelectItem>
-                      <SelectItem value="Pre-Wedding">Pre-Wedding</SelectItem>
-                      <SelectItem value="Engagement">Engagement</SelectItem>
-                      <SelectItem value="Reception">Reception</SelectItem>
-                      <SelectItem value="Maternity & Baby">Maternity & Baby</SelectItem>
-                      <SelectItem value="Corporate & Commercial">Corporate & Commercial</SelectItem>
-                      <SelectItem value="Fashion & Editorial">Fashion & Editorial</SelectItem>
-                      <SelectItem value="Birthday & Anniversaries">Birthday & Anniversaries</SelectItem>
+                      <SelectItem value="Wedding">{t('packages.categories.wedding')}</SelectItem>
+                      <SelectItem value="Pre-Wedding">{t('packages.categories.preWedding')}</SelectItem>
+                      <SelectItem value="Engagement">{t('packages.categories.engagement')}</SelectItem>
+                      <SelectItem value="Reception">{t('packages.categories.reception')}</SelectItem>
+                      <SelectItem value="Maternity & Baby">{t('packages.categories.maternityBaby')}</SelectItem>
+                      <SelectItem value="Corporate & Commercial">{t('packages.categories.corporateCommercial')}</SelectItem>
+                      <SelectItem value="Fashion & Editorial">{t('packages.categories.fashionEditorial')}</SelectItem>
+                      <SelectItem value="Birthday & Anniversaries">{t('packages.categories.birthdayAnniversary')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -882,7 +907,7 @@ export function PackagesClient({
               {/* Row 2: Base Price & Advance Deposit */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="pkg-price">Base Investment (₹) *</Label>
+                  <Label htmlFor="pkg-price">{t('packages.baseInvestmentRequired')}</Label>
                   <div className="relative">
                     <span className="absolute left-3 top-2.5 text-muted-foreground text-sm">₹</span>
                     <Input
@@ -900,7 +925,7 @@ export function PackagesClient({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="pkg-advance">Advance Deposit (%) *</Label>
+                  <Label htmlFor="pkg-advance">{t('packages.advanceDepositPct')} *</Label>
                   <div className="relative">
                     <Input
                       id="pkg-advance"
@@ -920,10 +945,10 @@ export function PackagesClient({
 
               {/* Row 3: Notes / Special Instructions */}
               <div className="space-y-1.5">
-                <Label htmlFor="pkg-notes">Package Inclusions Notes & Policies (Optional)</Label>
+                <Label htmlFor="pkg-notes">{t('common.notes')}</Label>
                 <Textarea
                   id="pkg-notes"
-                  placeholder="Includes high-resolution color-graded photos, aerial drone footage, and studio transport within city limits..."
+                  placeholder={t('packages.packageNotesPlaceholder')}
                   rows={2}
                   value={packageNotes}
                   onChange={(e) => setPackageNotes(e.target.value)}
@@ -936,10 +961,10 @@ export function PackagesClient({
                   <div>
                     <h4 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                       <Layers className="h-4 w-4 text-primary" />
-                      <span>Deliverable Items & Quantities</span>
+                      <span>{t('packages.deliverablesQuantitiesLabel')}</span>
                     </h4>
                     <p className="text-xs text-muted-foreground">
-                      Specify deliverable line items promised to the client in this package.
+                      {t('packages.deliverablesHint')}
                     </p>
                   </div>
 
@@ -951,7 +976,7 @@ export function PackagesClient({
                       onClick={handleApplyPresetDeliverables}
                       className="text-xs h-7"
                     >
-                      Use Studio Preset
+                      {t('packages.useStudioPreset')}
                     </Button>
                     <Button
                       type="button"
@@ -961,7 +986,7 @@ export function PackagesClient({
                       className="text-xs h-7"
                     >
                       <Plus className="h-3.5 w-3.5 mr-1" />
-                      Add Row
+                      {t('packages.addRowBtn')}
                     </Button>
                   </div>
                 </div>
@@ -977,7 +1002,7 @@ export function PackagesClient({
                       </span>
 
                       <Input
-                        placeholder="e.g. 4K Drone Teaser or Flushmount Photobook"
+                        placeholder={t('packages.itemTitlePlaceholder')}
                         value={item.itemName}
                         onChange={(e) =>
                           handleUpdateDeliverable(index, 'itemName', e.target.value)
@@ -990,7 +1015,7 @@ export function PackagesClient({
                         <Input
                           type="number"
                           min="1"
-                          placeholder="Qty"
+                          placeholder={t('quotations.colQty')}
                           value={item.quantity}
                           onChange={(e) =>
                             handleUpdateDeliverable(
@@ -1000,7 +1025,7 @@ export function PackagesClient({
                             )
                           }
                           className="text-sm h-8 text-center"
-                          title="Quantity"
+                          title={t('packages.colQuantity')}
                           required
                         />
                       </div>
@@ -1012,7 +1037,7 @@ export function PackagesClient({
                         onClick={() => handleRemoveDeliverableRow(index)}
                         disabled={deliverables.length <= 1}
                         className="h-8 w-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
-                        title="Remove deliverable"
+                        title={t('common.delete')}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
@@ -1029,10 +1054,10 @@ export function PackagesClient({
                 onClick={() => setIsPackageModalOpen(false)}
                 disabled={isSubmittingPackage}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isSubmittingPackage}>
-                {isSubmittingPackage ? 'Saving Package...' : 'Save Master Package'}
+                {isSubmittingPackage ? t('packages.savingPackageBtn') : t('packages.saveMasterPackageBtn')}
               </Button>
             </DialogFooter>
           </form>
@@ -1050,42 +1075,49 @@ export function PackagesClient({
               <span>{selectedPackageForView?.name}</span>
             </DialogTitle>
             <DialogDescription>
-              Deliverables and inclusions manifest for package {selectedPackageForView?.packageCode}
+              {t('packages.deliverablesModalDesc', {
+                code: selectedPackageForView?.packageCode || '',
+                amount: `₹${Number(selectedPackageForView?.basePrice || 0).toLocaleString('en-IN')}`,
+                pct: selectedPackageForView?.advancePercentage ?? 25,
+              })}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-3">
             <div className="flex justify-between items-center bg-muted/40 p-3 rounded-lg text-sm">
               <div>
-                <span className="text-xs text-muted-foreground block">Base Investment</span>
+                <span className="text-xs text-muted-foreground block">{t('packages.colBaseInvestment')}</span>
                 <span className="font-semibold text-foreground">
                   ₹{Number(selectedPackageForView?.basePrice || 0).toLocaleString('en-IN')}
                 </span>
               </div>
               <div>
-                <span className="text-xs text-muted-foreground block">Advance Booking</span>
+                <span className="text-xs text-muted-foreground block">{t('packages.advanceBookingLabel')}</span>
                 <span className="font-semibold text-blue-600">
                   {selectedPackageForView?.advancePercentage ?? 25}%
                 </span>
               </div>
               <div>
-                <span className="text-xs text-muted-foreground block">Category</span>
+                <span className="text-xs text-muted-foreground block">{t('packages.categoryLabel')}</span>
                 <span className="font-semibold text-foreground">
-                  {selectedPackageForView?.categoryName ||
-                    selectedPackageForView?.category?.name ||
-                    'General'}
+                  {trCategory(
+                    selectedPackageForView?.categoryName ||
+                      selectedPackageForView?.category?.name
+                  )}
                 </span>
               </div>
             </div>
 
             <div className="space-y-2">
               <h5 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Deliverables & Inclusions List
+                {t('packages.deliverableCountTitle', {
+                  count: selectedPackageForView?.deliverables?.length || 0,
+                })}
               </h5>
               {(!selectedPackageForView?.deliverables ||
                 selectedPackageForView.deliverables.length === 0) ? (
                 <p className="text-xs text-muted-foreground italic py-3 text-center">
-                  No deliverables registered under this package.
+                  {t('packages.noDeliverablesDefined')}
                 </p>
               ) : (
                 <ul className="divide-y border rounded-md">
@@ -1096,7 +1128,7 @@ export function PackagesClient({
                     >
                       <span className="text-foreground">{del.itemName}</span>
                       <Badge variant="secondary" className="font-mono text-xs">
-                        Qty: {del.quantity}
+                        {t('packages.qtyLabel')} {del.quantity}
                       </Badge>
                     </li>
                   ))}
@@ -1106,7 +1138,7 @@ export function PackagesClient({
 
             {selectedPackageForView?.notes && (
               <div className="text-xs text-muted-foreground bg-muted/20 p-2.5 rounded-md">
-                <span className="font-semibold block mb-0.5 text-foreground">Terms / Notes:</span>
+                <span className="font-semibold block mb-0.5 text-foreground">{t('packages.termsNotesLabel')}</span>
                 {selectedPackageForView.notes}
               </div>
             )}
@@ -1118,7 +1150,7 @@ export function PackagesClient({
               size="sm"
               onClick={() => setIsViewDeliverablesOpen(false)}
             >
-              Close
+              {t('common.close')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1133,19 +1165,19 @@ export function PackagesClient({
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-emerald-600" />
-                <span>Create Offer Campaign</span>
+                <span>{t('packages.offerModalTitle')}</span>
               </DialogTitle>
               <DialogDescription>
-                Launch an exclusive promotional campaign and broadcast discount vouchers to confirmed clients.
+                {t('packages.offerModalDesc')}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-3">
               <div className="space-y-1.5">
-                <Label htmlFor="offer-title">Campaign Title *</Label>
+                <Label htmlFor="offer-title">{t('packages.offerTitleRequired')}</Label>
                 <Input
                   id="offer-title"
-                  placeholder="e.g. Festive Early-Bird 2026 Special"
+                  placeholder={t('packages.offerTitlePlaceholder')}
                   value={offerTitle}
                   onChange={(e) => setOfferTitle(e.target.value)}
                   required
@@ -1154,7 +1186,7 @@ export function PackagesClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="offer-type">Discount Type *</Label>
+                  <Label htmlFor="offer-type">{t('packages.discountTypeLabel')} *</Label>
                   <Select
                     value={offerDiscountType}
                     onValueChange={(val) => { if (val) setOfferDiscountType(val as DiscountType); }}
@@ -1163,14 +1195,14 @@ export function PackagesClient({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={DiscountType.PERCENTAGE}>Percentage (%)</SelectItem>
-                      <SelectItem value={DiscountType.FLAT}>Flat Cash (₹)</SelectItem>
+                      <SelectItem value={DiscountType.PERCENTAGE}>{t('packages.discountTypePercentage')} (%)</SelectItem>
+                      <SelectItem value={DiscountType.FLAT}>{t('packages.discountTypeFlat')} (₹)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="offer-val">Discount Value *</Label>
+                  <Label htmlFor="offer-val">{t('packages.discountValueRequired')}</Label>
                   <div className="relative">
                     <Input
                       id="offer-val"
@@ -1192,7 +1224,7 @@ export function PackagesClient({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="offer-expiry">Valid Until (Expiry Date) *</Label>
+                <Label htmlFor="offer-expiry">{t('packages.validUntilOptional')} *</Label>
                 <Input
                   id="offer-expiry"
                   type="date"
@@ -1203,10 +1235,10 @@ export function PackagesClient({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="offer-desc">Campaign Narrative / Message (Optional)</Label>
+                <Label htmlFor="offer-desc">{t('common.notes')}</Label>
                 <Textarea
                   id="offer-desc"
-                  placeholder="Enjoy an exclusive 15% discount on all premium wedding and pre-wedding packages booked before the festival..."
+                  placeholder={t('packages.offerDescPlaceholder')}
                   rows={3}
                   value={offerDescription}
                   onChange={(e) => setOfferDescription(e.target.value)}
@@ -1221,14 +1253,14 @@ export function PackagesClient({
                 onClick={() => setIsOfferModalOpen(false)}
                 disabled={isSubmittingOffer}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
                 disabled={isSubmittingOffer}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white"
               >
-                {isSubmittingOffer ? 'Creating...' : 'Launch Campaign'}
+                {isSubmittingOffer ? t('packages.launchingBtn') : t('packages.launchCampaignBtn')}
               </Button>
             </DialogFooter>
           </form>
@@ -1243,10 +1275,10 @@ export function PackagesClient({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
               <MessageSquare className="h-5 w-5" />
-              <span>WhatsApp Campaign Dispatched</span>
+              <span>{t('packages.dispatchModalTitle')}</span>
             </DialogTitle>
             <DialogDescription>
-              Campaign: &quot;{broadcastResult?.offerTitle}&quot;
+              {t('packages.campaignPrefix')} &quot;{broadcastResult?.offerTitle}&quot;
             </DialogDescription>
           </DialogHeader>
 
@@ -1254,23 +1286,25 @@ export function PackagesClient({
             {/* Stats Cards */}
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-muted/40 p-3 rounded-lg text-center">
-                <span className="text-xs text-muted-foreground block">Eligible Clients</span>
+                <span className="text-xs text-muted-foreground block">{t('packages.eligibleClientsLabel')}</span>
                 <span className="text-xl font-bold text-foreground">
                   {broadcastResult?.totalEligible ?? 0}
                 </span>
               </div>
               <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-3 rounded-lg text-center">
                 <span className="text-xs text-emerald-700 dark:text-emerald-300 block">
-                  Dispatched Contacts
+                  {t('packages.dispatchedContactsLabel')}
                 </span>
                 <span className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
                   {broadcastResult?.dispatchedCount ?? 0}
                 </span>
               </div>
               <div className="bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 p-3 rounded-lg text-center">
-                <span className="text-xs text-blue-700 dark:text-blue-300 block">Gateway</span>
+                <span className="text-xs text-blue-700 dark:text-blue-300 block">{t('packages.gatewayLabel')}</span>
                 <span className="text-xs font-semibold text-blue-700 dark:text-blue-300 block mt-1">
-                  {broadcastResult?.integrationConnected ? 'API Connected' : 'Direct Link Mode'}
+                  {broadcastResult?.integrationConnected
+                    ? t('packages.apiConnectedBadge')
+                    : t('packages.directLinkModeBadge')}
                 </span>
               </div>
             </div>
@@ -1278,12 +1312,12 @@ export function PackagesClient({
             {/* Recipient list with direct 1-click open */}
             <div className="space-y-2">
               <h5 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Client Contact Broadcast Links ({broadcastResult?.recipients.length || 0})
+                {t('packages.clientBroadcastLinksTitle')} ({broadcastResult?.recipients.length || 0})
               </h5>
 
               {(!broadcastResult?.recipients || broadcastResult.recipients.length === 0) ? (
                 <div className="text-xs text-muted-foreground bg-muted/20 p-4 rounded-md text-center">
-                  No confirmed clients with phone numbers found in the system yet.
+                  {t('packages.noBroadcastLinks')}
                 </div>
               ) : (
                 <div className="max-h-60 overflow-y-auto border rounded-md divide-y">
@@ -1319,7 +1353,7 @@ export function PackagesClient({
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition-colors"
                         >
-                          <span>Open Chat</span>
+                          <span>{t('packages.openChatBtn')}</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       </div>
@@ -1336,7 +1370,7 @@ export function PackagesClient({
               variant="outline"
               onClick={() => setIsBroadcastModalOpen(false)}
             >
-              Close
+              {t('common.close')}
             </Button>
           </DialogFooter>
         </DialogContent>

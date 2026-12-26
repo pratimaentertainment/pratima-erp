@@ -24,10 +24,6 @@ export default async function CreatePackagePage() {
 
   return (
     <div className="p-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Create Package</h1>
-        <p className="text-muted-foreground">Configure a new service package.</p>
-      </div>
       <PackageFormClient 
         categories={categories} 
         taxRates={taxRates} 

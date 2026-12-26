@@ -11,8 +11,10 @@ import { clonePackageAction, activatePackageAction, deactivatePackageAction, del
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useTranslation } from '@/providers/i18n-context';
 
 export function PackageClient({ initialData, total }: { initialData: any[], total: number }) {
+  const { t } = useTranslation();
   const [data, setData] = React.useState(initialData);
   const [search, setSearch] = React.useState('');
   const router = useRouter();
@@ -22,15 +24,15 @@ export function PackageClient({ initialData, total }: { initialData: any[], tota
   };
 
   const handleClone = async (id: string) => {
-    if (!confirm("Are you sure you want to clone this package?")) return;
+    if (!confirm(t('packages.tooltipClonePackage') + '?')) return;
     try {
       const res = await clonePackageAction(id);
       if (res) {
-        toast.success("Cloned successfully");
+        toast.success(t('packages.toastCloned', { name: res.name || '' }));
         router.refresh();
       }
     } catch (err: any) {
-      toast.error(err.message || "Failed to clone");
+      toast.error(err.message || t('packages.toastCloneFailed'));
     }
   };
 
@@ -38,25 +40,25 @@ export function PackageClient({ initialData, total }: { initialData: any[], tota
     try {
       if (isActive) {
         await deactivatePackageAction(id);
-        toast.success("Package deactivated");
+        toast.success(t('packages.toastUpdatedStatus'));
       } else {
         await activatePackageAction(id);
-        toast.success("Package activated");
+        toast.success(t('packages.toastUpdatedStatus'));
       }
       router.refresh();
     } catch (err: any) {
-      toast.error(err.message || "Failed to toggle status");
+      toast.error(err.message || t('packages.toastStatusFailed'));
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this package?")) return;
+    if (!confirm(t('packages.toastDeleteConfirm'))) return;
     try {
       await deletePackageAction(id);
-      toast.success("Deleted successfully");
+      toast.success(t('packages.toastDeleted'));
       router.refresh();
     } catch (err: any) {
-      toast.error(err.message || "Failed to delete");
+      toast.error(err.message || t('packages.toastStatusFailed'));
     }
   };
 
@@ -64,15 +66,15 @@ export function PackageClient({ initialData, total }: { initialData: any[], tota
     <div className="space-y-4">
       <div className="flex gap-2">
         <Input 
-          placeholder="Search packages by name, code, category..." 
+          placeholder={t('packages.searchSalesPlaceholder')} 
           className="max-w-sm" 
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
         />
-        <Button onClick={handleSearch}>Search</Button>
+        <Button onClick={handleSearch}>{t('common.search')}</Button>
         <Link href="/sales/packages/create">
-          <Button variant="default">Create Package</Button>
+          <Button variant="default">{t('packages.createPackageBtn')}</Button>
         </Link>
       </div>
 
@@ -80,20 +82,20 @@ export function PackageClient({ initialData, total }: { initialData: any[], tota
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Code</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Base Price</TableHead>
-              <TableHead>Items</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="w-[150px]">Actions</TableHead>
+              <TableHead>{t('reports.colCode')}</TableHead>
+              <TableHead>{t('packages.colName')}</TableHead>
+              <TableHead>{t('reports.colCategory')}</TableHead>
+              <TableHead>{t('packages.colBasePrice')}</TableHead>
+              <TableHead>{t('packages.colItems')}</TableHead>
+              <TableHead>{t('quotations.colStatus')}</TableHead>
+              <TableHead className="w-[150px]">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
-                  No packages found.
+                  {t('packages.noSalesPackagesFound')}
                 </TableCell>
               </TableRow>
             )}
@@ -107,25 +109,25 @@ export function PackageClient({ initialData, total }: { initialData: any[], tota
                 <TableCell className="font-medium">{item.name}</TableCell>
                 <TableCell>{item.category?.name}</TableCell>
                 <TableCell>₹{Number(item.basePrice).toFixed(2)}</TableCell>
-                <TableCell>{item._count?.items || 0} items</TableCell>
+                <TableCell>{t('packages.itemsCountLabel', { count: item._count?.items || 0 })}</TableCell>
                 <TableCell>
                   <span className={`px-2 py-1 rounded-full text-xs font-semibold ${item.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-                    {item.isActive ? 'Active' : 'Inactive'}
+                    {item.isActive ? t('common.status.active') : t('packages.statusInactive')}
                   </span>
                 </TableCell>
                 <TableCell className="flex gap-1">
                   <Link href={`/sales/packages/${item.id}`}>
-                    <Button variant="ghost" size="icon" title="View">
+                    <Button variant="ghost" size="icon" title={t('customers.viewBtn')}>
                       <Eye className="w-4 h-4 text-blue-500" />
                     </Button>
                   </Link>
-                  <Button variant="ghost" size="icon" onClick={() => handleClone(item.id)} title="Clone">
+                  <Button variant="ghost" size="icon" onClick={() => handleClone(item.id)} title={t('packages.tooltipClonePackage')}>
                     <Copy className="w-4 h-4 text-purple-500" />
                   </Button>
-                  <Button variant="ghost" size="icon" onClick={() => handleToggleActive(item.id, item.isActive)} title={item.isActive ? "Deactivate" : "Activate"}>
+                  <Button variant="ghost" size="icon" onClick={() => handleToggleActive(item.id, item.isActive)} title={item.isActive ? t('packages.tooltipDeactivate') : t('packages.tooltipActivate')}>
                     {item.isActive ? <PowerOff className="w-4 h-4 text-orange-500" /> : <Power className="w-4 h-4 text-green-500" />}
                   </Button>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)} title="Delete">
+                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)} title={t('common.delete')}>
                     <Trash2 className="w-4 h-4 text-red-500" />
                   </Button>
                 </TableCell>

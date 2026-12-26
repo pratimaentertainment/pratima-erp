@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Plus, Trash2 } from 'lucide-react';
 import { createPackageAction, updatePackageAction } from '@/actions/package.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 export function PackageFormClient({ 
   categories, 
@@ -22,6 +23,7 @@ export function PackageFormClient({
   serviceComponents: any[],
   initialData?: any 
 }) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
   const [formData, setFormData] = React.useState({
@@ -64,8 +66,12 @@ export function PackageFormClient({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.categoryId || formData.items.length === 0) {
-      toast.error('Please fill all required fields and add at least one item.');
+    if (!formData.name || !formData.categoryId) {
+      toast.error(t('packages.toastNeedPkgCategory'));
+      return;
+    }
+    if (formData.items.length === 0) {
+      toast.error(t('packages.toastNeedComponent'));
       return;
     }
 
@@ -86,26 +92,31 @@ export function PackageFormClient({
 
       if (initialData) {
         await updatePackageAction(initialData.id, payload);
-        toast.success("Package updated successfully");
+        toast.success(t('packages.toastUpdatedStatus'));
       } else {
         await createPackageAction(payload);
-        toast.success("Package created successfully");
+        toast.success(t('packages.toastPkgCreated'));
       }
       router.push('/sales/packages');
     } catch (err: any) {
-      toast.error(err.message || "Failed to save package");
+      toast.error(err.message || t('packages.toastCreateFailed'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-8">
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{t('packages.createPageTitle')}</h1>
+        <p className="text-muted-foreground">{t('packages.createPageSubtitle')}</p>
+      </div>
+      <form onSubmit={handleSave} className="space-y-8">
       <div className="grid grid-cols-2 gap-6">
         <div className="space-y-4 border p-4 rounded-md bg-white">
-          <h2 className="text-lg font-semibold">Basic Information</h2>
+          <h2 className="text-lg font-semibold">{t('packages.basicInfoTitle')}</h2>
           <div className="space-y-2">
-            <Label>Package Name <span className="text-red-500">*</span></Label>
+            <Label>{t('packages.pkgNameRequired')}</Label>
             <Input 
               value={formData.name}
               onChange={e => setFormData({ ...formData, name: e.target.value })}
@@ -114,9 +125,9 @@ export function PackageFormClient({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Category <span className="text-red-500">*</span></Label>
+              <Label>{t('packages.categoryRequired')}</Label>
               <Select value={formData.categoryId} onValueChange={v => setFormData({ ...formData, categoryId: v })}>
-                <SelectTrigger><SelectValue placeholder="Select Category" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={t('packages.selectCategory')} /></SelectTrigger>
                 <SelectContent>
                   {categories.map(c => (
                     <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
@@ -125,11 +136,11 @@ export function PackageFormClient({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Tax Rate</Label>
+              <Label>{t('packages.taxRateLabel')}</Label>
               <Select value={formData.taxRateId} onValueChange={v => setFormData({ ...formData, taxRateId: v })}>
-                <SelectTrigger><SelectValue placeholder="No Tax" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={t('packages.noTaxOption')} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No Tax</SelectItem>
+                  <SelectItem value="none">{t('packages.noTaxOption')}</SelectItem>
                   {taxRates.map(t => (
                     <SelectItem key={t.id} value={t.id}>{t.name} ({Number(t.rate)}%)</SelectItem>
                   ))}
@@ -138,7 +149,7 @@ export function PackageFormClient({
             </div>
           </div>
           <div className="space-y-2">
-            <Label>Base Price (₹) <span className="text-red-500">*</span></Label>
+            <Label>{t('packages.basePriceRequired')}</Label>
             <Input 
               type="number"
               min="0"
@@ -149,7 +160,7 @@ export function PackageFormClient({
             />
           </div>
           <div className="space-y-2">
-            <Label>Notes</Label>
+            <Label>{t('common.notes')}</Label>
             <Textarea 
               value={formData.notes}
               onChange={e => setFormData({ ...formData, notes: e.target.value })}
@@ -159,27 +170,27 @@ export function PackageFormClient({
 
         <div className="space-y-4 border p-4 rounded-md bg-white">
           <div className="flex justify-between items-center">
-            <h2 className="text-lg font-semibold">Service Components <span className="text-red-500">*</span></h2>
+            <h2 className="text-lg font-semibold">{t('packages.serviceComponentsRequired')}</h2>
             <Button type="button" size="sm" variant="outline" onClick={handleAddItem}>
-              <Plus className="w-4 h-4 mr-2" /> Add Item
+              <Plus className="w-4 h-4 mr-2" /> {t('packages.addItemBtn')}
             </Button>
           </div>
           
           <div className="space-y-4">
             {formData.items.length === 0 && (
               <div className="text-sm text-muted-foreground text-center py-4">
-                No items added. Click &apos;Add Item&apos; to configure package services.
+                {t('packages.noItemsAddedHint')}
               </div>
             )}
             {formData.items.map((item: any, index: number) => (
               <div key={index} className="grid grid-cols-12 gap-2 items-end border-b pb-4">
                 <div className="col-span-4 space-y-1">
-                  <Label className="text-xs">Component</Label>
+                  <Label className="text-xs">{t('packages.componentLabel')}</Label>
                   <Select 
                     value={item.serviceComponentId} 
                     onValueChange={v => handleItemChange(index, 'serviceComponentId', v)}
                   >
-                    <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select" /></SelectTrigger>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue placeholder={t('packages.selectItemPlaceholder')} /></SelectTrigger>
                     <SelectContent>
                       {serviceComponents.map(sc => (
                         <SelectItem key={sc.id} value={sc.id}>{sc.name}</SelectItem>
@@ -188,7 +199,7 @@ export function PackageFormClient({
                   </Select>
                 </div>
                 <div className="col-span-2 space-y-1">
-                  <Label className="text-xs">Qty</Label>
+                  <Label className="text-xs">{t('quotations.colQty')}</Label>
                   <Input 
                     type="number" min="1" className="h-8 text-xs"
                     value={item.quantity}
@@ -196,7 +207,7 @@ export function PackageFormClient({
                   />
                 </div>
                 <div className="col-span-2 space-y-1">
-                  <Label className="text-xs">Unit Px</Label>
+                  <Label className="text-xs">{t('packages.unitPxLabel')}</Label>
                   <Input 
                     type="number" min="0" step="0.01" className="h-8 text-xs"
                     value={item.unitPrice}
@@ -204,7 +215,7 @@ export function PackageFormClient({
                   />
                 </div>
                 <div className="col-span-3 space-y-1">
-                  <Label className="text-xs">Override Px (Opt)</Label>
+                  <Label className="text-xs">{t('packages.overridePxLabel')}</Label>
                   <Input 
                     type="number" min="0" step="0.01" className="h-8 text-xs"
                     value={item.priceOverride}
@@ -218,7 +229,7 @@ export function PackageFormClient({
                 </div>
                 <div className="col-span-12">
                   <Input 
-                    placeholder="Optional description for this component..." 
+                    placeholder={t('packages.optionalComponentDesc')} 
                     className="h-8 text-xs"
                     value={item.description}
                     onChange={e => handleItemChange(index, 'description', e.target.value)}
@@ -232,12 +243,13 @@ export function PackageFormClient({
 
       <div className="flex gap-4">
         <Button type="submit" disabled={loading}>
-          {loading ? 'Saving...' : 'Save Package'}
+          {loading ? t('common.saving') : t('packages.savePackageBtn')}
         </Button>
         <Button type="button" variant="outline" onClick={() => router.push('/sales/packages')}>
-          Cancel
+          {t('common.cancel')}
         </Button>
       </div>
-    </form>
+      </form>
+    </div>
   );
 }

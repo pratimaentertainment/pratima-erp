@@ -15,14 +15,17 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { createCustomer, updateCustomer, deleteCustomer } from '@/actions/customer.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 export function CustomerClient({ initialData, states, cities }: { initialData: any[], states: any[], cities: any[] }) {
+  const { t } = useTranslation();
   const [data, setData] = React.useState(initialData);
-  const [isDialogOpen, setIsDialogOpen] = React.useState(false);
-
-  React.useEffect(() => {
+  const [prevInitialData, setPrevInitialData] = React.useState(initialData);
+  if (initialData !== prevInitialData) {
+    setPrevInitialData(initialData);
     setData(initialData);
-  }, [initialData]);
+  }
+  const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [formData, setFormData] = React.useState<Record<string, any>>({});
   const [loading, setLoading] = React.useState(false);
@@ -51,18 +54,18 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
       if (editingId) {
         const res = await updateCustomer(editingId, formData);
         if (res.success) {
-          toast.success("Updated successfully");
+          toast.success(t('customers.toastUpdated'));
           setData(data.map(item => item.id === editingId ? res.data : item));
         } else {
-          toast.error(res.error || "Failed to update");
+          toast.error(res.error || t('customers.toastSaveFailed'));
         }
       } else {
         const res = await createCustomer(formData);
         if (res.success) {
-          toast.success("Created successfully");
+          toast.success(t('customers.toastCreated'));
           setData([res.data, ...data]);
         } else {
-          toast.error(res.error || "Failed to create");
+          toast.error(res.error || t('customers.toastSaveFailed'));
         }
       }
       setIsDialogOpen(false);
@@ -72,13 +75,13 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this customer?")) return;
+    if (!confirm(t('customers.confirmDelete'))) return;
     const res = await deleteCustomer(id);
     if (res.success) {
-      toast.success("Deleted successfully");
+      toast.success(t('customers.toastDeleted'));
       setData(data.filter(item => item.id !== id));
     } else {
-      toast.error(res.error || "Failed to delete");
+      toast.error(res.error || t('customers.toastDeleteFailed'));
     }
   };
 
@@ -88,10 +91,14 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
     : cities;
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">{t('customers.pageTitle')}</h1>
+          <p className="text-muted-foreground mt-2">{t('customers.pageSubtitle')}</p>
+        </div>
         <Button onClick={() => handleOpenDialog()}>
-          <Plus className="w-4 h-4 mr-2" /> Add Customer
+          <Plus className="w-4 h-4 mr-2" /> {t('customers.addCustomer')}
         </Button>
       </div>
 
@@ -99,20 +106,20 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Code</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead>Location</TableHead>
-              <TableHead>Portal Access</TableHead>
-              <TableHead className="w-[100px] text-right">Actions</TableHead>
+              <TableHead>{t('reports.colCode')}</TableHead>
+              <TableHead>{t('customers.colName')}</TableHead>
+              <TableHead>{t('common.email')}</TableHead>
+              <TableHead>{t('common.phone')}</TableHead>
+              <TableHead>{t('customers.colLocation')}</TableHead>
+              <TableHead>{t('customers.colPortalAccess')}</TableHead>
+              <TableHead className="w-[100px] text-right">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
-                  No confirmed customers found. Confirmed bookings will automatically appear here.
+                  {t('customers.noCustomersFound')}
                 </TableCell>
               </TableRow>
             )}
@@ -143,7 +150,7 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
                   {item.portalAccessGranted ? (
                     <div>
                       <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                        Active
+                        {t('common.status.active')}
                       </span>
                       {item.portalAccessCode && (
                         <div className="font-mono text-[10px] text-muted-foreground mt-0.5">
@@ -153,21 +160,21 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
                     </div>
                   ) : (
                     <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-muted text-muted-foreground">
-                      Pending
+                      {t('customers.portalPending')}
                     </span>
                   )}
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-1">
-                    <Link href={`/customers/${item.id}`} title="View 360 Profile">
+                    <Link href={`/customers/${item.id}`} title={t('customers.tooltipView360')}>
                       <Button variant="ghost" size="icon" type="button">
                         <Eye className="w-4 h-4 text-primary" />
                       </Button>
                     </Link>
-                    <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(item)} title="Edit Details">
+                    <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(item)} title={t('customers.tooltipEditDetails')}>
                       <Edit className="w-4 h-4 text-blue-500" />
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)} title="Delete Customer">
+                    <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)} title={t('customers.tooltipDeleteCustomer')}>
                       <Trash2 className="w-4 h-4 text-red-500" />
                     </Button>
                   </div>
@@ -181,11 +188,11 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingId ? 'Edit' : 'Add'} Customer</DialogTitle>
+            <DialogTitle>{editingId ? t('customers.modalEditTitle') : t('customers.modalAddTitle')}</DialogTitle>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="firstName">First Name <span className="text-red-500">*</span></Label>
+              <Label htmlFor="firstName">{t('customers.firstNameRequired')}</Label>
               <Input 
                 id="firstName"
                 value={formData.firstName || ''}
@@ -193,7 +200,7 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="lastName">Last Name <span className="text-red-500">*</span></Label>
+              <Label htmlFor="lastName">{t('customers.lastNameRequired')}</Label>
               <Input 
                 id="lastName"
                 value={formData.lastName || ''}
@@ -201,7 +208,7 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
               />
             </div>
             <div className="space-y-2 col-span-2">
-              <Label htmlFor="email">Email Address</Label>
+              <Label htmlFor="email">{t('customers.emailAddress')}</Label>
               <Input 
                 id="email"
                 type="email"
@@ -210,7 +217,7 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
               />
             </div>
             <div className="space-y-2 col-span-2">
-              <Label htmlFor="phone">Phone Number</Label>
+              <Label htmlFor="phone">{t('customers.phoneNumber')}</Label>
               <Input 
                 id="phone"
                 value={formData.phone || ''}
@@ -219,13 +226,13 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
             </div>
             
             <div className="space-y-2">
-              <Label>State</Label>
+              <Label>{t('customers.stateLabel')}</Label>
               <Select 
                 value={formData.stateId || ''} 
                 onValueChange={(val) => setFormData({...formData, stateId: val, cityId: ''})}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select State" />
+                  <SelectValue placeholder={t('customers.selectState')} />
                 </SelectTrigger>
                 <SelectContent>
                   {states.map(s => (
@@ -236,14 +243,14 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
             </div>
 
             <div className="space-y-2">
-              <Label>City</Label>
+              <Label>{t('customers.cityLabel')}</Label>
               <Select 
                 value={formData.cityId || ''} 
                 onValueChange={(val) => setFormData({...formData, cityId: val})}
                 disabled={!formData.stateId}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select City" />
+                  <SelectValue placeholder={t('customers.selectCity')} />
                 </SelectTrigger>
                 <SelectContent>
                   {availableCities.map(c => (
@@ -254,9 +261,9 @@ export function CustomerClient({ initialData, states, cities }: { initialData: a
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>{t('common.cancel')}</Button>
             <Button onClick={handleSave} disabled={loading || !formData.firstName || !formData.lastName}>
-              {loading ? 'Saving...' : 'Save'}
+              {loading ? t('common.saving') : t('common.save')}
             </Button>
           </DialogFooter>
         </DialogContent>

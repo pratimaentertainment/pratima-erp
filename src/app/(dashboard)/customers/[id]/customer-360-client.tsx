@@ -68,6 +68,7 @@ import { CustomerEventPanel } from '@/features/customers/components/CustomerEven
 import { UniversalUploaderModal } from '@/components/media/universal-uploader-modal';
 import { ByosFolderUploader } from '@/components/gallery/byos-folder-uploader';
 import { BookingMediaManager } from '@/components/features/crm/bookings/media/booking-media-manager';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface CustomerInvoiceItem {
   id: string;
@@ -261,7 +262,41 @@ export function Customer360Client({
   customer,
   staffList = [],
 }: Customer360ClientProps) {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('overview');
+
+  const trLeadStage = (s: string) =>
+    ({
+      NEW: t('leads.stages.newShort'),
+      QUALIFIED: t('leads.stages.qualified'),
+      QUOTATION_SENT: t('leads.stages.quotationSent'),
+      NEGOTIATION: t('leads.stages.negotiation'),
+      WON: t('leads.stages.wonShort'),
+      LOST: t('leads.stages.lost'),
+    }[s] ?? s);
+
+  const trQuoteStatus = (s: string) =>
+    ({
+      DRAFT: t('quotations.statuses.draft'),
+      SENT: t('quotations.statuses.sent'),
+      VIEWED: t('quotations.statuses.viewed'),
+      NEGOTIATION: t('quotations.statuses.negotiation'),
+      APPROVED: t('quotations.statuses.approved'),
+      ACCEPTED: t('quotations.statuses.accepted'),
+      REJECTED: t('quotations.statuses.rejected'),
+      EXPIRED: t('quotations.statuses.expired'),
+      CONVERTED: t('quotations.statuses.converted'),
+    }[s] ?? s);
+
+  const trBoardStatus = (s: string) =>
+    ({
+      DRAFT: t('customers.boardStatuses.DRAFT'),
+      OPEN: t('customers.boardStatuses.OPEN'),
+      SHARED: t('customers.boardStatuses.SHARED'),
+      SUBMITTED: t('customers.boardStatuses.SUBMITTED'),
+      LOCKED: t('customers.boardStatuses.LOCKED'),
+      COMPLETED: t('customers.boardStatuses.COMPLETED'),
+    }[s] ?? s);
 
   const fullName =
     [customer.firstName, customer.lastName].filter(Boolean).join(' ').trim() ||
@@ -287,7 +322,7 @@ export function Customer360Client({
     startPurgeTransition(async () => {
       const result = await purgeSelectionStorageAction(purgingSelection.id);
       if (!result.success || !result.data) {
-        toast.error(result.error || 'Failed to purge cloud storage.');
+        toast.error(result.error || t('customers.toastPurgeFailed'));
         return;
       }
 
@@ -305,9 +340,7 @@ export function Customer360Client({
       );
 
       const deletedCount = purgeData.deletedFilesCount ?? 0;
-      toast.success(
-        `Cloud storage for "${purgingSelection.title}" successfully purged. ${deletedCount} cloud asset(s) deleted permanently.`
-      );
+      toast.success(t('customers.toastPurgedCloud', { count: deletedCount }));
       setPurgingSelection(null);
       setPurgeConfirmationText('');
     });
@@ -339,12 +372,12 @@ export function Customer360Client({
         if (res.portalAccessCode) {
           setPortalAccessCode(res.portalAccessCode);
         }
-        toast.success(`Secure 6-Digit PIN generated: ${res.pin}`);
+        toast.success(t('customers.toastPinGenerated'));
       } else {
-        toast.error(res.error || 'Failed to generate PIN');
+        toast.error(res.error || t('customers.toastPinGenerateFailed'));
       }
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Error generating PIN');
+      toast.error((err as Error).message || t('customers.toastPinGenerateFailed'));
     } finally {
       setIsGeneratingPin(false);
     }
@@ -356,7 +389,7 @@ export function Customer360Client({
     const code = portalAccessCode || customer.portalAccessCode || customer.customerCode;
     const portalUrl = `${origin}/portal/${code}`;
     navigator.clipboard.writeText(portalUrl);
-    toast.success('Direct portal access link copied to clipboard!');
+    toast.success(t('customers.toastPortalLinkCopied'));
   };
 
   // Share portal credentials via WhatsApp
@@ -385,7 +418,7 @@ export function Customer360Client({
     const code = portalAccessCode || customer.portalAccessCode;
     if (code) {
       navigator.clipboard.writeText(code);
-      toast.success('Portal access code copied to clipboard!');
+      toast.success(t('customers.toastPortalLinkCopied'));
     }
   };
 
@@ -418,17 +451,17 @@ export function Customer360Client({
           className="inline-flex items-center text-sm font-medium text-muted-foreground hover:text-foreground transition-colors gap-1.5"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Customers
+          {t('customers.backToCustomers')}
         </Link>
         <div className="flex items-center gap-2">
           {customer.portalAccessGranted ? (
             <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 gap-1 font-medium">
               <ShieldCheck className="w-3 h-3" />
-              Client Portal Active
+              {t('customers.portalActiveBadge')}
             </Badge>
           ) : (
             <Badge variant="outline" className="text-muted-foreground">
-              Portal Pending
+              {t('customers.portalPendingBadge')}
             </Badge>
           )}
         </div>
@@ -451,7 +484,7 @@ export function Customer360Client({
               </Badge>
               {customer.isConfirmed && (
                 <Badge className="bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950 dark:text-blue-300 text-[10px]">
-                  Confirmed Client
+                  {t('customers.confirmedClient')}
                 </Badge>
               )}
             </div>
@@ -496,7 +529,7 @@ export function Customer360Client({
           <div className="flex items-center gap-6 bg-muted/40 p-3.5 rounded-xl border">
             <div>
               <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Total Invoiced
+                {t('invoices.kpiTotalInvoiced')}
               </div>
               <div
                 className="text-base font-bold font-mono text-foreground"
@@ -508,7 +541,7 @@ export function Customer360Client({
             <div className="w-px h-8 bg-border" />
             <div>
               <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Balance Due
+                {t('invoices.colBalanceDue')}
               </div>
               <div
                 className={`text-base font-bold font-mono ${
@@ -525,8 +558,8 @@ export function Customer360Client({
 
           <UniversalUploaderModal
             preSelectedCustomerId={customer.id}
-            title={`Upload Media for ${fullName}`}
-            description="Upload event photos, raw assets, or customer deliverable albums directly to your BYOS cloud bucket."
+            title={t('customers.uploadModalTitle', { name: fullName })}
+            description={t('customers.uploadModalDesc')}
           />
         </div>
       </div>
@@ -534,9 +567,9 @@ export function Customer360Client({
       {/* Main Tabs Navigation */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="grid w-full grid-cols-2 sm:grid-cols-6 max-w-[950px]">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="overview">{t('customers.tabOverview')}</TabsTrigger>
           <TabsTrigger value="financials" className="relative">
-            Financials
+            {t('customers.tabFinancials')}
             {invoices.length > 0 && (
               <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-primary/10 text-primary">
                 {invoices.length}
@@ -544,7 +577,7 @@ export function Customer360Client({
             )}
           </TabsTrigger>
           <TabsTrigger value="events" className="relative">
-            Events & Roster
+            {t('customers.tabEventsRoster')}
             {eventBookings.length > 0 && (
               <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                 {eventBookings.length}
@@ -552,7 +585,7 @@ export function Customer360Client({
             )}
           </TabsTrigger>
           <TabsTrigger value="leads" className="relative">
-            Leads & Quotes
+            {t('customers.tabLeadsQuotes')}
             {leads.length > 0 && (
               <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-muted text-muted-foreground">
                 {leads.length}
@@ -560,7 +593,7 @@ export function Customer360Client({
             )}
           </TabsTrigger>
           <TabsTrigger value="selections" className="relative">
-            Selections & Gallery
+            {t('customers.tabSelectionsGallery')}
             {selections.length > 0 && (
               <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300">
                 {selections.length}
@@ -568,7 +601,7 @@ export function Customer360Client({
             )}
           </TabsTrigger>
           <TabsTrigger value="media" className="relative">
-            Media & Proofs
+            {t('customers.tabMediaProofs')}
             {storageRecords.length > 0 && (
               <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
                 {storageRecords.length}
@@ -584,7 +617,7 @@ export function Customer360Client({
             <Card className="shadow-xs">
               <CardHeader className="pb-2">
                 <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-                  <span>Lifetime Revenue</span>
+                  <span>{t('customers.lifetimeRevenue')}</span>
                   <Receipt className="w-4 h-4 text-muted-foreground" />
                 </CardTitle>
               </CardHeader>
@@ -596,7 +629,9 @@ export function Customer360Client({
                   {formatMoney(totalInvoiced)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Across {invoices.length} commercial billings
+                  {invoices.length === 1
+                    ? t('customers.acrossBillingsSingle')
+                    : t('customers.acrossBillingsPlural', { count: invoices.length })}
                 </p>
               </CardContent>
             </Card>
@@ -604,7 +639,7 @@ export function Customer360Client({
             <Card className="shadow-xs">
               <CardHeader className="pb-2">
                 <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-                  <span>Collected / Advances</span>
+                  <span>{t('customers.collectedAdvances')}</span>
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 </CardTitle>
               </CardHeader>
@@ -616,7 +651,9 @@ export function Customer360Client({
                   {formatMoney(totalPaid)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {payments.length} verified transaction{payments.length === 1 ? '' : 's'}
+                  {payments.length === 1
+                    ? t('customers.verifiedTxnSingle')
+                    : t('customers.verifiedTxnPlural', { count: payments.length })}
                 </p>
               </CardContent>
             </Card>
@@ -624,7 +661,7 @@ export function Customer360Client({
             <Card className="shadow-xs">
               <CardHeader className="pb-2">
                 <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-                  <span>Outstanding Balance</span>
+                  <span>{t('financePanels.outstandingBalance')}</span>
                   <AlertCircle
                     className={`w-4 h-4 ${
                       totalBalanceDue > 0
@@ -647,8 +684,8 @@ export function Customer360Client({
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
                   {totalBalanceDue <= 0
-                    ? 'All dues settled in full'
-                    : 'Pending customer receivables'}
+                    ? t('customers.allDuesSettled')
+                    : t('customers.pendingReceivables')}
                 </p>
               </CardContent>
             </Card>
@@ -656,7 +693,7 @@ export function Customer360Client({
             <Card className="shadow-xs">
               <CardHeader className="pb-2">
                 <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-                  <span>Active Bookings</span>
+                  <span>{t('dashboard.activeBookings')}</span>
                   <CalendarCheck2 className="w-4 h-4 text-primary" />
                 </CardTitle>
               </CardHeader>
@@ -665,11 +702,12 @@ export function Customer360Client({
                   {eventBookings.length}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {eventBookings.reduce(
-                    (acc: number, b: CustomerEventBookingItem) => acc + (b.subEvents?.length || 0),
-                    0
-                  )}{' '}
-                  scheduled ceremonies
+                  {t('customers.scheduledCeremonies', {
+                    count: eventBookings.reduce(
+                      (acc: number, b: CustomerEventBookingItem) => acc + (b.subEvents?.length || 0),
+                      0
+                    ),
+                  })}
                 </p>
               </CardContent>
             </Card>
@@ -683,46 +721,46 @@ export function Customer360Client({
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base font-semibold flex items-center gap-2">
                     <User className="w-4 h-4 text-primary" />
-                    Customer Record
+                    {t('customers.customerRecordTitle')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs">
                   <div>
-                    <span className="text-muted-foreground block">Customer Code</span>
+                    <span className="text-muted-foreground block">{t('customers.colCustomerCode')}</span>
                     <span className="font-mono font-medium text-foreground">
                       {customer.customerCode}
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block">Client Name</span>
+                    <span className="text-muted-foreground block">{t('customers.clientNameLabel')}</span>
                     <span className="font-medium text-foreground">{fullName}</span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block">Phone</span>
+                    <span className="text-muted-foreground block">{t('common.phone')}</span>
                     <span className="font-medium text-foreground">
                       {customer.phone || 'N/A'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block">Email</span>
+                    <span className="text-muted-foreground block">{t('common.email')}</span>
                     <span className="font-medium text-foreground">
                       {customer.email || 'N/A'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block">WhatsApp</span>
+                    <span className="text-muted-foreground block">{t('common.whatsapp')}</span>
                     <span className="font-medium text-foreground">
                       {customer.whatsapp || customer.phone || 'N/A'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block">Branch</span>
+                    <span className="text-muted-foreground block">{t('customers.branchLabel')}</span>
                     <span className="font-medium text-foreground">
-                      {customer.branch?.name || 'Default Branch'}
+                      {customer.branch?.name || t('customers.defaultBranch')}
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block">Member Since</span>
+                    <span className="text-muted-foreground block">{t('customers.memberSince')}</span>
                     <span className="font-medium text-foreground" suppressHydrationWarning>
                       {customer.createdAt
                         ? format(new Date(customer.createdAt), 'PP')
@@ -738,56 +776,56 @@ export function Customer360Client({
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-sm font-semibold flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-primary" />
-                      <span>Client Portal Access (2FA)</span>
+                      <span>{t('customers.portal2faTitle')}</span>
                     </CardTitle>
                     {portalPin ? (
                       <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px]">
-                        2FA Active
+                        {t('customers.twoFaActiveBadge')}
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 text-[10px]">
-                        PIN Pending
+                        {t('customers.pinPendingBadge')}
                       </Badge>
                     )}
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3.5 text-xs">
                   <p className="text-muted-foreground leading-relaxed">
-                    Clients can securely log in using their registered mobile number and 6-digit PIN to review contracts, track milestones, and view invoices.
+                    {t('customers.portal2faDesc')}
                   </p>
 
                   {/* Credentials Box */}
                   <div className="space-y-2 p-3 rounded-xl bg-muted/30 border">
                     {/* Registered Mobile */}
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] text-muted-foreground">Mobile (Login ID):</span>
+                      <span className="text-[11px] text-muted-foreground">{t('customers.mobileLoginId')}:</span>
                       <span className="font-mono font-semibold text-foreground">
-                        {customer.phone || customer.whatsapp || 'No mobile set'}
+                        {customer.phone || customer.whatsapp || t('bookings.noPhone')}
                       </span>
                     </div>
 
                     {/* Secure PIN */}
                     <div className="flex items-center justify-between pt-1 border-t border-border/50">
-                      <span className="text-[11px] text-muted-foreground">Secure PIN:</span>
+                      <span className="text-[11px] text-muted-foreground">{t('customers.securePinLabel')}:</span>
                       {portalPin ? (
                         <span className="font-mono font-bold text-sm text-emerald-600 dark:text-emerald-400 tracking-widest">
                           {portalPin}
                         </span>
                       ) : (
-                        <span className="text-[11px] text-amber-600 italic">Not Generated</span>
+                        <span className="text-[11px] text-amber-600 italic">{t('customers.notGenerated')}</span>
                       )}
                     </div>
 
                     {/* Access Code */}
                     <div className="flex items-center justify-between pt-1 border-t border-border/50">
-                      <span className="text-[11px] text-muted-foreground">Direct Access Code:</span>
+                      <span className="text-[11px] text-muted-foreground">{t('customers.directAccessCode')}:</span>
                       <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-primary">
                         <span>{portalAccessCode || customer.portalAccessCode || customer.customerCode}</span>
                         <button
                           type="button"
                           onClick={handleCopyPortalLink}
                           className="hover:text-foreground p-0.5"
-                          title="Copy Direct Portal Link"
+                          title={t('bookings.copyClientLink')}
                         >
                           <Copy className="w-3 h-3" />
                         </button>
@@ -806,7 +844,7 @@ export function Customer360Client({
                       className="w-full h-8 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1.5 shadow-xs"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
-                      <span>Share on WhatsApp</span>
+                      <span>{t('bookings.shareOnWhatsapp')}</span>
                     </Button>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -824,7 +862,7 @@ export function Customer360Client({
                         ) : (
                           <KeyRound className="w-3 h-3" />
                         )}
-                        <span>{portalPin ? 'Reset PIN' : 'Generate PIN'}</span>
+                        <span>{portalPin ? t('customers.resetPinBtn') : t('customers.generatePinBtn')}</span>
                       </Button>
 
                       {/* Preview Portal Link */}
@@ -834,7 +872,7 @@ export function Customer360Client({
                         rel="noopener noreferrer"
                         className="h-8 text-[11px] inline-flex items-center justify-center gap-1 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground font-medium"
                       >
-                        <span>Preview</span>
+                        <span>{t('customers.previewPortalBtn')}</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
@@ -849,11 +887,10 @@ export function Customer360Client({
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base font-semibold flex items-center gap-2">
                     <Clock className="w-4 h-4 text-primary" />
-                    Customer Timeline & Activity Feed
+                    {t('customers.timelineFeedTitle')}
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Consolidated record of recent payments, bookings, and commercial
-                    milestones
+                    {t('customers.timelineFeedDesc')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -861,7 +898,7 @@ export function Customer360Client({
                   eventBookings.length === 0 &&
                   leads.length === 0 ? (
                     <div className="py-12 text-center text-muted-foreground text-sm">
-                      No recent activity recorded for this customer profile.
+                      {t('customers.noRecentActivity')}
                     </div>
                   ) : (
                     <div className="relative border-l border-border ml-3 space-y-6 py-2">
@@ -873,7 +910,10 @@ export function Customer360Client({
                           </span>
                           <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
                             <h4 className="text-sm font-semibold text-foreground">
-                              Payment of {formatMoney(Number(pmt.amount))} Received
+                              {t('customers.paymentReceivedLog', {
+                                method: pmt.paymentMethod,
+                                amount: formatMoney(Number(pmt.amount)),
+                              })}
                             </h4>
                             <span
                               className="text-xs text-muted-foreground"
@@ -885,8 +925,8 @@ export function Customer360Client({
                             </span>
                           </div>
                           <p className="text-xs text-muted-foreground mt-0.5 font-mono">
-                            Receipt #{pmt.receiptNumber} via {pmt.paymentMethod}
-                            {pmt.transactionRef ? ` • Ref: ${pmt.transactionRef}` : ''}
+                            {t('customers.receiptPrefix', { code: pmt.receiptNumber || '' })}
+                            {pmt.transactionRef ? ` • ${pmt.transactionRef}` : ''}
                           </p>
                         </div>
                       ))}
@@ -900,13 +940,13 @@ export function Customer360Client({
                           <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <h4 className="text-sm font-semibold text-foreground">
-                                Event Booking Confirmed: {b.title}
+                                {t('customers.bookingConfirmedLog', { code: b.title })}
                               </h4>
                               <Link
                                 href={`/operations/bookings/${b.id}`}
                                 className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                               >
-                                <span>Edit in Manage Project</span>
+                                <span>{t('customers.editInManageProject')}</span>
                                 <ExternalLink className="w-3 h-3" />
                               </Link>
                             </div>
@@ -918,15 +958,17 @@ export function Customer360Client({
                             </span>
                           </div>
                           <p className="text-xs text-muted-foreground mt-0.5">
-                            Booking #{b.bookingNumber} • Locked from{' '}
-                            {format(new Date(b.startDate), 'PP')} to{' '}
-                            {b.endDate ? format(new Date(b.endDate), 'PP') : 'N/A'}
+                            {t('customers.bookingLockedRange', {
+                              code: b.bookingNumber,
+                              start: format(new Date(b.startDate), 'PP'),
+                              end: b.endDate ? format(new Date(b.endDate), 'PP') : 'N/A',
+                            })}
                           </p>
 
                           {b.subEvents && b.subEvents.length > 0 && (
                             <div className="rounded-lg border bg-muted/20 p-2.5 space-y-2 mt-1.5">
                               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                Functions &amp; Venues ({b.subEvents.length})
+                                {t('customers.functionsVenuesCount', { count: b.subEvents.length })}
                               </div>
                               <div className="space-y-1.5">
                                 {b.subEvents.map((se) => {
@@ -955,7 +997,7 @@ export function Customer360Client({
                                           </span>
                                           {muhuratText && (
                                             <span className="text-[10px] px-1.5 py-0 rounded bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200/70">
-                                              Muhurat: {muhuratText}
+                                              {t('customers.muhuratPrefix')} {muhuratText}
                                             </span>
                                           )}
                                         </div>
@@ -977,7 +1019,7 @@ export function Customer360Client({
                                           className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline shrink-0"
                                         >
                                           <ExternalLink className="w-3 h-3" />
-                                          <span>{hasExplicitMapPin(se.googleMapsUrl) ? 'Open Map' : 'Search Venue'}</span>
+                                          <span>{hasExplicitMapPin(se.googleMapsUrl) ? t('customers.openMap') : t('customers.searchVenue')}</span>
                                         </a>
                                       )}
                                     </div>
@@ -997,7 +1039,7 @@ export function Customer360Client({
                           </span>
                           <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
                             <h4 className="text-sm font-semibold text-foreground">
-                              Lead Created: {ld.leadCode}
+                              {t('customers.leadCreatedLog', { code: ld.leadCode || '' })}
                             </h4>
                             <span
                               className="text-xs text-muted-foreground"
@@ -1007,8 +1049,8 @@ export function Customer360Client({
                             </span>
                           </div>
                           <p className="text-xs text-muted-foreground mt-0.5">
-                            Stage: <strong className="text-primary">{ld.status}</strong> •
-                            Assigned to: {ld.assignedTo?.name || 'Unassigned'}
+                            {t('customers.stagePrefix')} <strong className="text-primary">{trLeadStage(ld.status)}</strong> •{' '}
+                            {t('customers.assignedToPrefix')} {ld.assignedTo?.name || t('common.unassigned')}
                           </p>
                         </div>
                       ))}
@@ -1045,9 +1087,9 @@ export function Customer360Client({
         <TabsContent value="leads" className="space-y-6 mt-6">
           <div className="flex justify-between items-center">
             <div>
-              <h2 className="text-lg font-bold">Historical Leads & Quotations</h2>
+              <h2 className="text-lg font-bold">{t('customers.historicalLeadsQuotes')}</h2>
               <p className="text-xs text-muted-foreground">
-                All sales opportunities and commercial quotes linked to this client
+                {t('customers.historicalLeadsDesc')}
               </p>
             </div>
           </div>
@@ -1055,7 +1097,7 @@ export function Customer360Client({
           {leads.length === 0 ? (
             <Card className="border-dashed shadow-xs">
               <CardContent className="py-12 text-center text-muted-foreground text-sm">
-                No leads or commercial quotations found for this customer record.
+                {t('customers.noLeadsFound')}
               </CardContent>
             </Card>
           ) : (
@@ -1077,14 +1119,14 @@ export function Customer360Client({
                                 ld.status
                               )}`}
                             >
-                              {ld.status}
+                              {trLeadStage(ld.status)}
                             </span>
                           </div>
                           <div
                             className="text-xs text-muted-foreground"
                             suppressHydrationWarning
                           >
-                            Executive: {ld.assignedTo?.name || 'Unassigned'} • Created:{' '}
+                            {t('customers.executiveColon')} {ld.assignedTo?.name || t('common.unassigned')} • {t('customers.createdColon')}{' '}
                             {ld.createdAt ? format(new Date(ld.createdAt), 'PP') : ''}
                           </div>
                         </div>
@@ -1092,7 +1134,7 @@ export function Customer360Client({
                         <Link href={`/leads/${ld.id}`}>
                           <Button variant="outline" size="sm" className="gap-1 text-xs">
                             <Eye className="w-3.5 h-3.5" />
-                            View Lead Pipeline
+                            {t('customers.viewLeadPipeline')}
                           </Button>
                         </Link>
                       </div>
@@ -1100,12 +1142,12 @@ export function Customer360Client({
 
                     <CardContent className="p-4 space-y-3">
                       <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                        Quotations ({quotes.length})
+                        {t('customers.quotationsCountLabel', { count: quotes.length })}
                       </h4>
 
                       {quotes.length === 0 ? (
                         <p className="text-xs text-muted-foreground italic">
-                          No commercial quotations generated for this lead opportunity.
+                          {t('customers.noQuotesForLead')}
                         </p>
                       ) : (
                         <div className="space-y-2">
@@ -1133,10 +1175,10 @@ export function Customer360Client({
                                       }
                                       className="text-[10px]"
                                     >
-                                      {q.status}
+                                      {trQuoteStatus(q.status)}
                                     </Badge>
                                     <span className="text-muted-foreground">
-                                      Rev #{latestRev?.revisionNumber || 1}
+                                      {t('customers.revisionShort', { rev: latestRev?.revisionNumber || 1 })}
                                     </span>
                                   </div>
                                   <div
@@ -1151,7 +1193,7 @@ export function Customer360Client({
                                   <Link href={`/sales/quotations/${q.id}`}>
                                     <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
                                       <Eye className="w-3 h-3" />
-                                      View
+                                      {t('customers.viewBtn')}
                                     </Button>
                                   </Link>
                                   <Link
@@ -1160,7 +1202,7 @@ export function Customer360Client({
                                   >
                                     <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
                                       <Printer className="w-3 h-3" />
-                                      Print
+                                      {t('common.print')}
                                     </Button>
                                   </Link>
                                 </div>
@@ -1194,17 +1236,17 @@ export function Customer360Client({
             <div className="space-y-1">
               <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2">
                 <FolderUp className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                <span>Client Selection Galleries</span>
+                <span>{t('customers.clientSelectionGalleries')}</span>
               </h2>
               <p className="text-xs text-muted-foreground">
-                Manage online photo selection boards, BYOS cloud storage folders, and post-delivery storage purges.
+                {t('customers.clientSelectionsDesc')}
               </p>
             </div>
 
             <Link href="/operations/selections">
               <Button size="sm" variant="outline" className="flex items-center gap-1.5 text-xs">
                 <ExternalLink className="w-3.5 h-3.5" />
-                <span>All Operations Boards</span>
+                <span>{t('customers.allOperationsBoards')}</span>
               </Button>
             </Link>
           </div>
@@ -1216,14 +1258,14 @@ export function Customer360Client({
                   <FolderUp className="w-8 h-8" />
                 </div>
                 <div className="max-w-md space-y-1">
-                  <h3 className="text-base font-semibold">No Selection Boards Created Yet</h3>
+                  <h3 className="text-base font-semibold">{t('customers.noSelectionBoardsTitle')}</h3>
                   <p className="text-xs text-muted-foreground">
-                    Create photo selection galleries from the Operations → Selections dashboard to allow this client to pick their album photos online.
+                    {t('customers.noSelectionBoardsDesc', { name: fullName })}
                   </p>
                 </div>
                 <Link href="/operations/selections">
                   <Button size="sm" className="gap-1.5">
-                    <span>Go to Operations Selections</span>
+                    <span>{t('customers.goToPhotoSelections')}</span>
                   </Button>
                 </Link>
               </CardContent>
@@ -1252,11 +1294,11 @@ export function Customer360Client({
                               variant={board.status === 'COMPLETED' || board.status === 'SUBMITTED' ? 'default' : 'outline'}
                               className="text-[10px]"
                             >
-                              {board.status}
+                              {trBoardStatus(board.status)}
                             </Badge>
                             {board.isSelectionLocked && (
                               <Badge variant="destructive" className="text-[10px] flex items-center gap-1">
-                                <Lock className="w-2.5 h-2.5" /> Locked
+                                <Lock className="w-2.5 h-2.5" /> {t('customers.boardLocked')}
                               </Badge>
                             )}
                             {board.isStoragePurged && (
@@ -1265,14 +1307,14 @@ export function Customer360Client({
                                 className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-semibold flex items-center gap-1"
                               >
                                 <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                                <span>Storage Cleared ({board.purgedAt ? format(new Date(board.purgedAt), 'PP') : 'Purged'})</span>
+                                <span>{t('customers.storageCleared')} ({board.purgedAt ? format(new Date(board.purgedAt), 'PP') : ''})</span>
                               </Badge>
                             )}
                           </div>
                           <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-3">
                             {board.eventBooking && (
                               <span>
-                                Event: <strong>{board.eventBooking.title}</strong> ({board.eventBooking.bookingNumber})
+                                {t('customers.eventPrefix')} <strong>{board.eventBooking.title}</strong> ({board.eventBooking.bookingNumber})
                               </span>
                             )}
                             {board.pinCode && (
@@ -1281,7 +1323,7 @@ export function Customer360Client({
                               </span>
                             )}
                             {board.createdAt && (
-                              <span>Created: {format(new Date(board.createdAt), 'PP')}</span>
+                              <span>{t('customers.createdAtShort', { date: format(new Date(board.createdAt), 'PP') })}</span>
                             )}
                           </div>
                         </div>
@@ -1295,7 +1337,7 @@ export function Customer360Client({
                           >
                             <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs gap-1">
                               <ExternalLink className="w-3.5 h-3.5" />
-                              <span>Open Gallery</span>
+                              <span>{t('bookings.openGallery')}</span>
                             </Button>
                           </a>
 
@@ -1308,10 +1350,10 @@ export function Customer360Client({
                                 variant="outline"
                                 size="sm"
                                 className="h-8 px-2 text-xs flex items-center gap-1 border-violet-500/30 text-violet-600 dark:text-violet-400 hover:bg-violet-500/10"
-                                title="Auto-Mirror Local Folders (Haldi, Reception, Portraits, etc.)"
+                                title={t('customers.folderUploadBtn')}
                               >
                                 <FolderUp className="w-3.5 h-3.5" />
-                                <span>Folder Upload</span>
+                                <span>{t('customers.folderUploadBtn')}</span>
                               </Button>
                             }
                           />
@@ -1322,17 +1364,17 @@ export function Customer360Client({
                             preSelectedEventBookingId={board.eventBooking?.id}
                             preSelectedSelectionBoardId={board.id}
                             defaultGalleryMode="SELECTION"
-                            title={`Upload Photos: ${board.title}`}
-                            description="Photos will stream directly to your BYOS cloud storage and will be linked to this selection board."
+                            title={`${t('customers.uploadBtn')}: ${board.title}`}
+                            description={t('customers.uploadModalDesc')}
                             triggerButton={
                               <Button
                                 variant="outline"
                                 size="sm"
                                 className="h-8 px-2 text-xs flex items-center gap-1 border-primary/30 text-primary hover:bg-primary/10"
-                                title="Upload Photos directly to this Selection Board"
+                                title={t('customers.uploadBtn')}
                               >
                                 <UploadCloud className="w-3.5 h-3.5" />
-                                <span>Upload</span>
+                                <span>{t('customers.uploadBtn')}</span>
                               </Button>
                             }
                           />
@@ -1342,10 +1384,9 @@ export function Customer360Client({
                             <Badge
                               variant="outline"
                               className="h-8 px-2.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10 flex items-center gap-1.5 cursor-default shrink-0"
-                              title={`Cloud storage was permanently cleared on ${board.purgedAt ? format(new Date(board.purgedAt), 'PP') : 'recently'}.`}
                             >
                               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>Storage Cleared</span>
+                              <span>{t('customers.storageCleared')}</span>
                             </Badge>
                           ) : (
                             <Button
@@ -1357,10 +1398,10 @@ export function Customer360Client({
                               }}
                               disabled={isPendingPurge}
                               className="h-8 px-2.5 text-xs flex items-center gap-1.5 border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/50 shrink-0 font-medium"
-                              title="Permanently Delete Google Drive Photo Folders to Free Cloud Storage"
+                              title={t('customers.clearCloudStorageBtn')}
                             >
                               <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                              <span>🧹 Clear Cloud Storage</span>
+                              <span>🧹 {t('customers.clearCloudStorageBtn')}</span>
                             </Button>
                           )}
                         </div>
@@ -1370,25 +1411,25 @@ export function Customer360Client({
                     <CardContent className="p-4">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                         <div className="p-2.5 rounded-lg bg-muted/40 border">
-                          <span className="text-[11px] text-muted-foreground block">Total Photos</span>
-                          <span className="font-mono font-bold text-sm text-foreground">{totalPhotos} Assets</span>
+                          <span className="text-[11px] text-muted-foreground block">{t('customers.totalPhotosLabel')}</span>
+                          <span className="font-mono font-bold text-sm text-foreground">{totalPhotos} {t('customers.assetsUnit')}</span>
                         </div>
                         <div className="p-2.5 rounded-lg bg-muted/40 border">
-                          <span className="text-[11px] text-muted-foreground block">Folders Structure</span>
+                          <span className="text-[11px] text-muted-foreground block">{t('customers.foldersStructureLabel')}</span>
                           <span className="font-mono font-bold text-sm text-foreground">
-                            {board.galleryFolders?.length || 1} Folder(s)
+                            {board.galleryFolders?.length || 1} {t('customers.folderUnit')}
                           </span>
                         </div>
                         <div className="p-2.5 rounded-lg bg-muted/40 border">
-                          <span className="text-[11px] text-muted-foreground block">Client Selections</span>
+                          <span className="text-[11px] text-muted-foreground block">{t('customers.clientSelectionsLabel')}</span>
                           <span className="font-mono font-bold text-sm text-purple-600 dark:text-purple-400">
-                            {board._count?.items || 0} Picked
+                            {board._count?.items || 0} {t('customers.pickedUnit')}
                           </span>
                         </div>
                         <div className="p-2.5 rounded-lg bg-muted/40 border">
-                          <span className="text-[11px] text-muted-foreground block">Cloud Storage</span>
+                          <span className="text-[11px] text-muted-foreground block">{t('customers.cloudStorageLabel')}</span>
                           <span className={`font-semibold text-xs ${board.isStoragePurged ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                            {board.isStoragePurged ? 'Cleaned (0 GB)' : 'Active Cloud Files'}
+                            {board.isStoragePurged ? t('customers.cleanedStorageState') : t('customers.activeCloudFiles')}
                           </span>
                         </div>
                       </div>
@@ -1419,12 +1460,19 @@ export function Customer360Client({
               </div>
               <div>
                 <DialogTitle className="text-base font-bold text-rose-600 dark:text-rose-400">
-                  Permanently Clear Cloud Storage?
+                  {t('customers.purgeDialogTitle')}
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground whitespace-pre-line mt-1">
-                  This will permanently delete all high-resolution photos and folders for this project from your cloud storage to free up space.
-
-Your project details, client selection history, and billing records will remain 100% safe in the database. This action cannot be undone.
+                  {t('customers.purgeDialogWarn', {
+                    count:
+                      purgingSelection?.galleryFolders?.reduce(
+                        (acc: number, f: { _count?: { photos: number } }) => acc + (f._count?.photos || 0),
+                        0
+                      ) ||
+                      purgingSelection?._count?.items ||
+                      0,
+                    title: purgingSelection?.title || '',
+                  })}
                 </DialogDescription>
               </div>
             </div>
@@ -1435,17 +1483,17 @@ Your project details, client selection history, and billing records will remain 
               {/* Target Project Summary */}
               <div className="p-3 rounded-lg bg-muted/50 border text-xs space-y-1.5">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Selection Board:</span>
+                  <span className="text-muted-foreground">{t('customers.selectionBoardLabel')}</span>
                   <span className="font-semibold text-foreground">{purgingSelection.title}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Customer:</span>
+                  <span className="text-muted-foreground">{t('customers.customerLabel')}</span>
                   <span className="font-semibold text-foreground">
                     {fullName} ({customer.customerCode})
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Total Photos in Gallery:</span>
+                  <span className="text-muted-foreground">{t('customers.totalPhotosGalleryLabel')}</span>
                   <span className="font-mono font-bold text-foreground">
                     {purgingSelection.galleryFolders?.reduce(
                       (acc: number, f: { _count?: { photos: number } }) => acc + (f._count?.photos || 0),
@@ -1453,7 +1501,7 @@ Your project details, client selection history, and billing records will remain 
                     ) ||
                       purgingSelection._count?.items ||
                       0}{' '}
-                    Assets
+                    {t('customers.assetsUnit')}
                   </span>
                 </div>
               </div>
@@ -1462,26 +1510,26 @@ Your project details, client selection history, and billing records will remain 
               <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl space-y-2 text-xs">
                 <div className="flex items-start gap-2 text-rose-700 dark:text-rose-300 font-semibold">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>Important: This action cannot be undone</span>
+                  <span>{t('customers.importantUndoWarn')}</span>
                 </div>
                 <p className="text-[11px] text-rose-900/80 dark:text-rose-200/80 leading-relaxed pl-6">
-                  This will permanently delete all high-resolution photos and folders for this project from your cloud storage to free up space.
+                  {t('customers.purgeDialogNote')}
                 </p>
                 <div className="pt-1.5 border-t border-rose-500/20 text-[11px] text-emerald-800 dark:text-emerald-300 font-medium flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Your project details, client selection history, and billing records will remain 100% safe in the database.</span>
+                  <span>{t('customers.purgeDialogNote')}</span>
                 </div>
               </div>
 
               {/* Safety Confirmation Input */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-foreground">
-                  To confirm permanent deletion, type <strong className="font-mono text-rose-600 select-all">PURGE</strong> below:
+                  {t('customers.purgeConfirmPrompt')} (<strong className="font-mono text-rose-600 select-all">PURGE</strong>)
                 </Label>
                 <Input
                   value={purgeConfirmationText}
                   onChange={(e) => setPurgeConfirmationText(e.target.value)}
-                  placeholder="Type PURGE to confirm"
+                  placeholder={t('customers.purgePlaceholder')}
                   className="h-9 text-xs font-mono border-rose-500/30 focus-visible:ring-rose-500"
                 />
               </div>
@@ -1498,7 +1546,7 @@ Your project details, client selection history, and billing records will remain 
               }}
               disabled={isPendingPurge}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               size="sm"
@@ -1509,12 +1557,12 @@ Your project details, client selection history, and billing records will remain 
               {isPendingPurge ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Purging Cloud Files...</span>
+                  <span>{t('customers.purgingCloud')}</span>
                 </>
               ) : (
                 <>
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Permanently Delete Cloud Data</span>
+                  <span>{t('customers.permanentlyDeleteFiles')}</span>
                 </>
               )}
             </Button>
