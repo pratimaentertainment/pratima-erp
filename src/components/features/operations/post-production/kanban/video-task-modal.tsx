@@ -47,6 +47,7 @@ import {
 } from '@/actions/video-editing.actions';
 import { TaskStatus, WorkflowType } from '@prisma/client';
 import { KanbanCardTask } from './kanban-card';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface VideoTaskModalProps {
   isOpen: boolean;
@@ -77,6 +78,7 @@ export function VideoTaskModal({
   activeBookings,
   onSuccess,
 }: VideoTaskModalProps) {
+  const { t } = useTranslation();
   const isEditing = Boolean(task);
   const [isPending, startTransition] = useTransition();
 
@@ -104,55 +106,62 @@ export function VideoTaskModal({
 
   // Synchronize form on modal open or task change
   useEffect(() => {
-    if (task) {
-      setBookingId(task.eventBooking?.id || '');
-      setTaskType(task.taskType || '');
-      setWorkflowType((task.type as WorkflowType) || WorkflowType.VIDEO_EDITING);
-      
-      const isFreelanceEditor =
-        task.user?.employmentType === 'FREELANCE' ||
-        (!task.assignedTo && Boolean(task.editorToken));
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (task) {
+        setBookingId(task.eventBooking?.id || '');
+        setTaskType(task.taskType || '');
+        setWorkflowType((task.type as WorkflowType) || WorkflowType.VIDEO_EDITING);
 
-      if (isFreelanceEditor) {
-        setEditorType('FREELANCER');
-        setEditorId(task.assignedTo || '');
-        setFreelancerName(task.user?.name || '');
-        setFreelancerPhone(task.user?.phone || '');
+        const isFreelanceEditor =
+          task.user?.employmentType === 'FREELANCE' ||
+          (!task.assignedTo && Boolean(task.editorToken));
+
+        if (isFreelanceEditor) {
+          setEditorType('FREELANCER');
+          setEditorId(task.assignedTo || '');
+          setFreelancerName(task.user?.name || '');
+          setFreelancerPhone(task.user?.phone || '');
+        } else {
+          setEditorType('IN_HOUSE');
+          setEditorId(task.assignedTo || '');
+          setFreelancerName('');
+          setFreelancerPhone('');
+        }
+
+        setAssetsUrl(task.assetsUrl || '');
+        setPreviewUrl(task.previewUrl || '');
+        setDeliveryUrl(task.deliveryUrl || '');
+        setDirectorNotes(task.directorNotes || '');
+        setDueDate(
+          task.dueDate
+            ? new Date(task.dueDate).toISOString().split('T')[0]
+            : ''
+        );
+        setReferenceLinksText((task.referenceLinks || []).join('\n'));
+        setWhatsappResult(null);
       } else {
+        // New task default
+        setBookingId(activeBookings[0]?.id || '');
+        setTaskType('');
+        setWorkflowType(WorkflowType.VIDEO_EDITING);
         setEditorType('IN_HOUSE');
-        setEditorId(task.assignedTo || '');
+        setEditorId('');
         setFreelancerName('');
         setFreelancerPhone('');
+        setAssetsUrl('');
+        setPreviewUrl('');
+        setDeliveryUrl('');
+        setDirectorNotes('');
+        setDueDate('');
+        setReferenceLinksText('');
+        setWhatsappResult(null);
       }
-
-      setAssetsUrl(task.assetsUrl || '');
-      setPreviewUrl(task.previewUrl || '');
-      setDeliveryUrl(task.deliveryUrl || '');
-      setDirectorNotes(task.directorNotes || '');
-      setDueDate(
-        task.dueDate
-          ? new Date(task.dueDate).toISOString().split('T')[0]
-          : ''
-      );
-      setReferenceLinksText((task.referenceLinks || []).join('\n'));
-      setWhatsappResult(null);
-    } else {
-      // New task default
-      setBookingId(activeBookings[0]?.id || '');
-      setTaskType('');
-      setWorkflowType(WorkflowType.VIDEO_EDITING);
-      setEditorType('IN_HOUSE');
-      setEditorId('');
-      setFreelancerName('');
-      setFreelancerPhone('');
-      setAssetsUrl('');
-      setPreviewUrl('');
-      setDeliveryUrl('');
-      setDirectorNotes('');
-      setDueDate('');
-      setReferenceLinksText('');
-      setWhatsappResult(null);
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [task, isOpen, activeBookings]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -160,7 +169,7 @@ export function VideoTaskModal({
 
     const cleanTitle = taskType.trim();
     if (!cleanTitle) {
-      toast.error('Please enter a deliverable title or cut name.');
+      toast.error(t('postProduction.videoModalNeedTitleToast'));
       return;
     }
 
@@ -200,12 +209,12 @@ export function VideoTaskModal({
               onClose();
             }
           } else {
-            toast.error(res.error || 'Failed to update video deliverable.');
+            toast.error(res.error || t('postProduction.videoModalUpdateFailedToast'));
           }
         } else {
           // Creating brand new deliverable cut
           if (!bookingId) {
-            toast.error('Please select an active project booking.');
+            toast.error(t('postProduction.videoModalNeedBookingToast'));
             return;
           }
 
@@ -225,12 +234,12 @@ export function VideoTaskModal({
             onSuccess();
             onClose();
           } else {
-            toast.error(res.error || 'Failed to create deliverable cut.');
+            toast.error(res.error || t('postProduction.videoModalCreateFailedToast'));
           }
         }
       } catch (err: any) {
         console.error('Error submitting video task modal:', err);
-        toast.error(err?.message || 'Unexpected server error occurred.');
+        toast.error(err?.message || t('postProduction.videoModalUpdateFailedToast'));
       }
     });
   };
@@ -238,14 +247,14 @@ export function VideoTaskModal({
   const copyBriefToClipboard = () => {
     if (whatsappResult?.message) {
       navigator.clipboard.writeText(whatsappResult.message);
-      toast.success('Creative brief copied to clipboard!');
+      toast.success(t('postProduction.videoModalBriefCopiedToast'));
     }
   };
 
   const copyMagicLinkToClipboard = () => {
     if (whatsappResult?.magicPortalUrl) {
       navigator.clipboard.writeText(whatsappResult.magicPortalUrl);
-      toast.success('Freelancer magic link copied to clipboard!');
+      toast.success(t('postProduction.videoModalMagicCopiedToast'));
     }
   };
 
@@ -259,12 +268,12 @@ export function VideoTaskModal({
             </div>
             <div>
               <DialogTitle className="text-lg">
-                {isEditing ? 'Edit Video Deliverable & Creative Brief' : 'New Video Deliverable Cut'}
+                {isEditing ? t('postProduction.videoModalEditTitle') : t('postProduction.videoModalNewTitle')}
               </DialogTitle>
               <DialogDescription className="text-xs">
                 {isEditing
-                  ? 'Assign editors, manage RAW asset vaults, configure Magic Links, and generate creative briefs.'
-                  : 'Add a new video cut (Teaser, Highlight, Traditional Film) to the post-production pipeline.'}
+                  ? t('postProduction.videoModalEditDesc')
+                  : t('postProduction.videoModalNewDesc')}
               </DialogDescription>
             </div>
           </div>
@@ -277,11 +286,11 @@ export function VideoTaskModal({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-semibold text-sm">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  <span>Creative Brief Generated Successfully!</span>
+                  <span>{t('postProduction.videoModalBriefSuccessTitle')}</span>
                 </div>
                 {whatsappResult.magicPortalUrl && (
                   <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px]">
-                    Magic Link Active
+                    {t('postProduction.videoModalMagicLinkActive')}
                   </Badge>
                 )}
               </div>
@@ -291,7 +300,7 @@ export function VideoTaskModal({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                       <KeyRound className="h-3.5 w-3.5 text-amber-500" />
-                      Freelancer Magic Link (Zero Login Required):
+                      {t('postProduction.videoModalFreelancerMagicLink')}
                     </span>
                     <Button
                       size="sm"
@@ -300,7 +309,7 @@ export function VideoTaskModal({
                       onClick={copyMagicLinkToClipboard}
                     >
                       <Copy className="h-3 w-3 mr-1" />
-                      Copy Link
+                      {t('postProduction.videoModalCopyLink')}
                     </Button>
                   </div>
                   <p className="font-mono text-xs text-muted-foreground truncate select-all">
@@ -312,7 +321,7 @@ export function VideoTaskModal({
               {/* WhatsApp Brief Preview */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-foreground">WhatsApp Markdown Brief Preview:</span>
+                  <span className="text-xs font-medium text-foreground">{t('postProduction.videoModalPreviewLabel')}</span>
                   <Button
                     size="sm"
                     variant="outline"
@@ -320,7 +329,7 @@ export function VideoTaskModal({
                     onClick={copyBriefToClipboard}
                   >
                     <Copy className="h-3 w-3 mr-1" />
-                    Copy Text
+                    {t('postProduction.videoModalCopyText')}
                   </Button>
                 </div>
                 <pre className="text-[11px] font-mono bg-zinc-950 text-zinc-100 p-3 rounded-lg overflow-x-auto max-h-48 whitespace-pre-wrap leading-relaxed">
@@ -338,7 +347,7 @@ export function VideoTaskModal({
                     className="flex-1 inline-flex items-center justify-center gap-2 h-9 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs shadow-xs transition-colors"
                   >
                     <MessageSquare className="h-4 w-4" />
-                    <span>Send Directly via WhatsApp</span>
+                    <span>{t('postProduction.videoModalSendWhatsapp')}</span>
                   </a>
                 ) : (
                   <Button
@@ -347,7 +356,7 @@ export function VideoTaskModal({
                     onClick={copyBriefToClipboard}
                   >
                     <Copy className="h-4 w-4 mr-2" />
-                    Copy Brief to Clipboard
+                    {t('postProduction.videoModalCopyBrief')}
                   </Button>
                 )}
 
@@ -359,7 +368,7 @@ export function VideoTaskModal({
                     onClose();
                   }}
                 >
-                  Done
+                  {t('postProduction.videoModalDoneBtn')}
                 </Button>
               </div>
             </div>
@@ -368,7 +377,7 @@ export function VideoTaskModal({
           <form onSubmit={handleSubmit} className="space-y-4 py-2">
             {/* Booking / Project Context */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Event Project Booking</Label>
+              <Label className="text-xs font-semibold">{t('postProduction.videoModalEventBookingLabel')}</Label>
               {isEditing && task?.eventBooking ? (
                 <div className="p-2.5 rounded-lg bg-muted/60 border text-xs flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -377,13 +386,13 @@ export function VideoTaskModal({
                     <span className="font-mono text-muted-foreground">({task.eventBooking.bookingNumber})</span>
                   </div>
                   <Badge variant="outline" className="text-[10px]">
-                    Associated
+                    {t('postProduction.videoModalAssociatedBadge')}
                   </Badge>
                 </div>
               ) : (
                 <Select value={bookingId} onValueChange={(val) => setBookingId(val || '')}>
                   <SelectTrigger className="text-xs">
-                    <SelectValue placeholder="Select active booking" />
+                    <SelectValue placeholder={t('postProduction.videoModalSelectBookingPlaceholder')} />
                   </SelectTrigger>
                   <SelectContent>
                     {activeBookings.map((b) => (
@@ -400,11 +409,11 @@ export function VideoTaskModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="taskType" className="text-xs font-semibold">
-                  Deliverable Cut Name <span className="text-destructive">*</span>
+                  {t('postProduction.videoModalCutNameLabel')} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="taskType"
-                  placeholder="e.g. 60s Instagram Reel, Full Film"
+                  placeholder={t('postProduction.videoModalCutNamePlaceholder')}
                   value={taskType}
                   onChange={(e) => setTaskType(e.target.value)}
                   className="text-xs"
@@ -413,7 +422,7 @@ export function VideoTaskModal({
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Workflow Deliverable Type</Label>
+                <Label className="text-xs font-semibold">{t('postProduction.videoModalWorkflowTypeLabel')}</Label>
                 <Select
                   value={workflowType}
                   onValueChange={(val) => val && setWorkflowType(val as WorkflowType)}
@@ -423,16 +432,16 @@ export function VideoTaskModal({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={WorkflowType.VIDEO_EDITING} className="text-xs">
-                      Video Editing (General)
+                      {t('postProduction.videoModalWfEditing')}
                     </SelectItem>
                     <SelectItem value={WorkflowType.TEASER_REEL} className="text-xs">
-                      Teaser / Reel (Short Cut)
+                      {t('postProduction.videoModalWfTeaser')}
                     </SelectItem>
                     <SelectItem value={WorkflowType.CINEMATIC_FILM} className="text-xs">
-                      Cinematic Film (Full Cut)
+                      {t('postProduction.videoModalWfFilm')}
                     </SelectItem>
                     <SelectItem value={WorkflowType.COLOR_GRADING} className="text-xs">
-                      Color Grading / Finishing
+                      {t('postProduction.videoModalWfGrading')}
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -444,7 +453,7 @@ export function VideoTaskModal({
               <div className="flex items-center justify-between">
                 <Label className="text-xs font-semibold flex items-center gap-1.5">
                   <User className="h-3.5 w-3.5 text-primary" />
-                  <span>Editor Allocation & Dispatch Strategy</span>
+                  <span>{t('postProduction.videoModalAllocationLabel')}</span>
                 </Label>
                 <Tabs
                   value={editorType}
@@ -453,10 +462,10 @@ export function VideoTaskModal({
                 >
                   <TabsList className="h-7 p-0.5">
                     <TabsTrigger value="IN_HOUSE" className="text-[11px] px-2.5 h-6">
-                      In-House Staff
+                      {t('postProduction.videoModalTabInHouse')}
                     </TabsTrigger>
                     <TabsTrigger value="FREELANCER" className="text-[11px] px-2.5 h-6">
-                      External Freelancer (Magic Link)
+                      {t('postProduction.videoModalTabFreelancer')}
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
@@ -466,11 +475,11 @@ export function VideoTaskModal({
                 <div className="space-y-1.5">
                   <Select value={editorId} onValueChange={(val) => setEditorId(val === 'unassigned' ? '' : val || '')}>
                     <SelectTrigger className="text-xs">
-                      <SelectValue placeholder="Select an in-house editor" />
+                      <SelectValue placeholder={t('postProduction.videoModalSelectEditorPlaceholder')} />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="unassigned" className="text-xs italic text-muted-foreground">
-                        -- Leave Unassigned --
+                        {t('postProduction.videoModalLeaveUnassigned')}
                       </SelectItem>
                       {editors.map((ed) => (
                         <SelectItem key={ed.id} value={ed.id} className="text-xs">
@@ -480,18 +489,18 @@ export function VideoTaskModal({
                     </SelectContent>
                   </Select>
                   <p className="text-[11px] text-muted-foreground">
-                    In-house editors log in via their standard FRAMIQ user account.
+                    {t('postProduction.videoModalInHouseHint')}
                   </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div className="space-y-1">
                     <Label htmlFor="freelancerName" className="text-[11px] font-medium">
-                      Freelancer Name
+                      {t('postProduction.videoModalFreelancerName')}
                     </Label>
                     <Input
                       id="freelancerName"
-                      placeholder="e.g. Vikram Joshi"
+                      placeholder={t('postProduction.videoModalFreelancerNamePlaceholder')}
                       value={freelancerName}
                       onChange={(e) => setFreelancerName(e.target.value)}
                       className="text-xs h-8"
@@ -500,18 +509,18 @@ export function VideoTaskModal({
 
                   <div className="space-y-1">
                     <Label htmlFor="freelancerPhone" className="text-[11px] font-medium">
-                      WhatsApp Phone Number
+                      {t('postProduction.videoModalWhatsappPhone')}
                     </Label>
                     <Input
                       id="freelancerPhone"
-                      placeholder="e.g. 9876543210"
+                      placeholder={t('postProduction.videoModalWhatsappPhonePlaceholder')}
                       value={freelancerPhone}
                       onChange={(e) => setFreelancerPhone(e.target.value)}
                       className="text-xs h-8"
                     />
                   </div>
                   <p className="sm:col-span-2 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 p-2 rounded border border-amber-500/20">
-                    A secure UUID Magic Link will be generated and formatted into the WhatsApp brief. The freelancer can submit draft review links without an ERP login.
+                    {t('postProduction.videoModalMagicLinkHint')}
                   </p>
                 </div>
               )}
@@ -521,7 +530,7 @@ export function VideoTaskModal({
             <div className="space-y-1.5">
               <Label htmlFor="dueDate" className="text-xs font-semibold flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5 text-primary" />
-                <span>Target Due Date</span>
+                <span>{t('postProduction.targetDueDate')}</span>
               </Label>
               <Input
                 id="dueDate"
@@ -537,21 +546,21 @@ export function VideoTaskModal({
               <div className="flex items-center justify-between">
                 <Label htmlFor="assetsUrl" className="text-xs font-semibold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
                   <HardDrive className="h-3.5 w-3.5 text-blue-600" />
-                  <span>RAW Asset Vault URL (Editors Only)</span>
+                  <span>{t('postProduction.videoModalRawVaultLabel')}</span>
                 </Label>
                 <Badge variant="outline" className="text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-blue-300">
-                  Strictly Confidential
+                  {t('postProduction.videoModalConfidentialBadge')}
                 </Badge>
               </div>
               <Input
                 id="assetsUrl"
-                placeholder="https://drive.google.com/drive/folders/... or Dropbox link"
+                placeholder={t('postProduction.videoModalRawVaultPlaceholder')}
                 value={assetsUrl}
                 onChange={(e) => setAssetsUrl(e.target.value)}
                 className="text-xs"
               />
               <p className="text-[11px] text-muted-foreground">
-                Raw camera footage & audio stems. Strictly hidden from the client portal.
+                {t('postProduction.videoModalRawVaultHint')}
               </p>
             </div>
 
@@ -559,11 +568,11 @@ export function VideoTaskModal({
             <div className="space-y-1.5">
               <Label htmlFor="directorNotes" className="text-xs font-semibold flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5 text-primary" />
-                <span>Director&apos;s Creative Brief & Editing Guidelines</span>
+                <span>{t('postProduction.videoModalDirectorNotesLabel')}</span>
               </Label>
               <Textarea
                 id="directorNotes"
-                placeholder="Specify pacing, color LUTs, dual-system audio sync, key client moments, music instructions..."
+                placeholder={t('postProduction.videoModalDirectorNotesPlaceholder')}
                 value={directorNotes}
                 onChange={(e) => setDirectorNotes(e.target.value)}
                 rows={3}
@@ -575,7 +584,7 @@ export function VideoTaskModal({
             <div className="space-y-1.5">
               <Label htmlFor="referenceLinks" className="text-xs font-semibold flex items-center gap-1.5">
                 <LinkIcon className="h-3.5 w-3.5 text-primary" />
-                <span>Inspiration & Reference Links (One per line)</span>
+                <span>{t('postProduction.videoModalRefLinksLabel')}</span>
               </Label>
               <Textarea
                 id="referenceLinks"
@@ -593,34 +602,34 @@ export function VideoTaskModal({
                 <div className="space-y-1.5">
                   <Label htmlFor="previewUrl" className="text-xs font-semibold flex items-center gap-1.5">
                     <Eye className="h-3.5 w-3.5 text-purple-600" />
-                    <span>Client Review Preview URL</span>
+                    <span>{t('postProduction.videoModalPreviewUrlLabel')}</span>
                   </Label>
                   <Input
                     id="previewUrl"
-                    placeholder="https://vimeo.com/... or Frame.io"
+                    placeholder={t('postProduction.videoModalPreviewUrlPlaceholder')}
                     value={previewUrl}
                     onChange={(e) => setPreviewUrl(e.target.value)}
                     className="text-xs"
                   />
                   <p className="text-[10px] text-muted-foreground">
-                    Draft render streamed to client for feedback.
+                    {t('postProduction.videoModalPreviewUrlHint')}
                   </p>
                 </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="deliveryUrl" className="text-xs font-semibold flex items-center gap-1.5">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>Master HD Delivery URL</span>
+                    <span>{t('postProduction.videoModalDeliveryUrlLabel')}</span>
                   </Label>
                   <Input
                     id="deliveryUrl"
-                    placeholder="https://drive.google.com/... (Master 4K)"
+                    placeholder={t('postProduction.videoModalDeliveryUrlPlaceholder')}
                     value={deliveryUrl}
                     onChange={(e) => setDeliveryUrl(e.target.value)}
                     className="text-xs"
                   />
                   <p className="text-[10px] text-muted-foreground">
-                    Unlocked for client download once approved.
+                    {t('postProduction.videoModalDeliveryUrlHint')}
                   </p>
                 </div>
               </div>
@@ -628,10 +637,14 @@ export function VideoTaskModal({
 
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isPending}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" size="sm" disabled={isPending} className="bg-primary text-primary-foreground">
-                {isPending ? 'Saving...' : isEditing ? 'Save & Generate Brief' : 'Create Deliverable Cut'}
+                {isPending
+                  ? t('common.saving')
+                  : isEditing
+                  ? t('postProduction.videoModalSaveBriefBtn')
+                  : t('postProduction.videoModalCreateCutBtn')}
               </Button>
             </DialogFooter>
           </form>

@@ -16,7 +16,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { TaskWithRelations, columns } from './task-columns';
+import { TaskWithRelations, useTaskColumns } from './task-columns';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface TaskTableProps {
   data: TaskWithRelations[];
@@ -24,6 +25,8 @@ interface TaskTableProps {
 }
 
 export function TaskTable({ data, total }: TaskTableProps) {
+  const { t } = useTranslation();
+  const columns = useTaskColumns();
   const [pagination, setPagination] = useState({
     pageIndex: 0,
     pageSize: 10,
@@ -85,7 +88,7 @@ export function TaskTable({ data, total }: TaskTableProps) {
                   colSpan={columns.length}
                   className="h-24 text-center"
                 >
-                  No tasks found.
+                  {t('opsHub.tasks.noTasksFound')}
                 </TableCell>
               </TableRow>
             )}
@@ -95,7 +98,10 @@ export function TaskTable({ data, total }: TaskTableProps) {
 
       <div className="flex items-center justify-end space-x-2 py-4">
         <div className="flex-1 text-sm text-muted-foreground">
-          Showing {table.getRowModel().rows.length} of {total} tasks
+          {t('opsHub.tasks.showingTasksSummary', {
+            shown: table.getRowModel().rows.length,
+            total,
+          })}
         </div>
         <div className="space-x-2">
           <Button
@@ -104,7 +110,7 @@ export function TaskTable({ data, total }: TaskTableProps) {
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
-            Previous
+            {t('opsHub.tasks.previousBtn')}
           </Button>
           <Button
             variant="outline"
@@ -112,7 +118,7 @@ export function TaskTable({ data, total }: TaskTableProps) {
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
-            Next
+            {t('opsHub.tasks.nextBtn')}
           </Button>
         </div>
       </div>

@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { formatDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface ShootSummaryItem {
   id: string;
@@ -59,6 +60,7 @@ export function ShootSelectorStrip({
   onSelectShoot,
   className,
 }: ShootSelectorStripProps) {
+  const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredShoots = useMemo(() => {
@@ -79,10 +81,10 @@ export function ShootSelectorStrip({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Upcoming Shoots & Productions
+            {t('dispatch.upcomingShootsStrip')}
           </span>
           <Badge variant="secondary" className="text-xs font-semibold px-2 py-0">
-            {shoots.length} Active
+            {t('dispatch.activeCountBadge', { count: shoots.length })}
           </Badge>
         </div>
 
@@ -91,7 +93,7 @@ export function ShootSelectorStrip({
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search shoot, code, client, venue..."
+            placeholder={t('dispatch.searchStripPlaceholder')}
             className="h-8 pl-8 text-xs bg-card/60"
           />
         </div>
@@ -101,7 +103,7 @@ export function ShootSelectorStrip({
       <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-thin">
         {filteredShoots.length === 0 ? (
           <div className="w-full text-center py-6 border border-dashed rounded-xl bg-muted/20 text-xs text-muted-foreground">
-            No matching shoots found.
+            {t('dispatch.noMatchingShoots')}
           </div>
         ) : (
           filteredShoots.map((shoot) => {
@@ -153,7 +155,7 @@ export function ShootSelectorStrip({
                     {shoot.title}
                   </h4>
                   <p className="text-xs text-muted-foreground truncate">
-                    {clientName} • {shoot.location || 'Venue TBD'}
+                    {clientName} • {shoot.location || t('dispatch.venueTbd')}
                   </p>
                 </div>
 
@@ -169,7 +171,11 @@ export function ShootSelectorStrip({
                     )}
                   >
                     <Users className="w-2.5 h-2.5" />
-                    <span>{crewCount > 0 ? `${crewCount} Crew` : 'No Crew'}</span>
+                    <span>
+                      {crewCount > 0
+                        ? t('dispatch.crewCountPill', { count: crewCount })
+                        : t('dispatch.noCrewPill')}
+                    </span>
                   </span>
 
                   {/* Gear pill */}
@@ -182,7 +188,11 @@ export function ShootSelectorStrip({
                     )}
                   >
                     <Package className="w-2.5 h-2.5" />
-                    <span>{gearCount > 0 ? `${gearCount} Gear` : 'No Gear'}</span>
+                    <span>
+                      {gearCount > 0
+                        ? t('dispatch.gearCountPill', { count: gearCount })
+                        : t('dispatch.noGearPill')}
+                    </span>
                   </span>
 
                   {/* Call sheet pill */}
@@ -195,7 +205,7 @@ export function ShootSelectorStrip({
                     )}
                   >
                     <FileText className="w-2.5 h-2.5" />
-                    <span>{hasCallSheet ? 'Ready' : 'Draft'}</span>
+                    <span>{hasCallSheet ? t('dispatch.readyPill') : t('dispatch.draftPill')}</span>
                   </span>
                 </div>
 

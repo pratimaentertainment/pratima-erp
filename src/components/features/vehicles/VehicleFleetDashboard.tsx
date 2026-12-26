@@ -41,6 +41,7 @@ import {
 import { toast } from 'sonner';
 import { AssetStatus } from '@prisma/client';
 import { formatDate } from '@/lib/date';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface VehicleFleetDashboardProps {
   initialVehicles: any[];
@@ -64,6 +65,7 @@ export function VehicleFleetDashboard({
   isAllBranches,
   activeBranchName,
 }: VehicleFleetDashboardProps) {
+  const { t } = useTranslation();
   const router = useRouter();
 
   const [vehicles, setVehicles] = React.useState<any[]>(initialVehicles);
@@ -99,14 +101,21 @@ export function VehicleFleetDashboard({
         setDispatches(dispRes.data);
       }
     } catch (err: any) {
-      toast.error('Failed to refresh fleet data.');
+      toast.error(t('opsHub.vehicles.toastRefreshFailed'));
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleDelete = async (vehicle: any) => {
-    if (!confirm(`Are you sure you want to retire and remove vehicle "${vehicle.plateNumber}" (${vehicle.makeModel}) from the active fleet?`)) {
+    if (
+      !confirm(
+        t('opsHub.vehicles.confirmDeleteVehicle', {
+          plate: vehicle.plateNumber,
+          model: vehicle.makeModel,
+        })
+      )
+    ) {
       return;
     }
 
@@ -117,10 +126,10 @@ export function VehicleFleetDashboard({
         toast.success(res.message);
         refreshData();
       } else {
-        toast.error(res.error || 'Failed to remove vehicle');
+        toast.error(res.error || t('opsHub.vehicles.toastRemoveFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'Error occurred');
+      toast.error(err.message || t('hr.toastUnexpectedErr'));
     } finally {
       setActionLoadingId(null);
     }
@@ -138,20 +147,24 @@ export function VehicleFleetDashboard({
     try {
       const res = await toggleVehicleStatusAction(vehicleId, nextStatus);
       if (res.success) {
-        toast.success(`Vehicle status changed to ${nextStatus}`);
+        toast.success(
+          t('opsHub.vehicles.toastStatusChanged', {
+            status: t(`dispatch.assetStatuses.${nextStatus}`, { defaultValue: nextStatus }),
+          })
+        );
         refreshData();
       } else {
-        toast.error(res.error || 'Failed to update status');
+        toast.error(res.error || t('opsHub.vehicles.toastStatusFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'Error occurred');
+      toast.error(err.message || t('hr.toastUnexpectedErr'));
     } finally {
       setActionLoadingId(null);
     }
   };
 
   const handleCancelDispatch = async (dispatchId: string, plateNumber: string) => {
-    if (!confirm(`Deallocate vehicle "${plateNumber}" from this shoot?`)) {
+    if (!confirm(t('opsHub.vehicles.confirmCancelDispatch', { plate: plateNumber }))) {
       return;
     }
 
@@ -162,10 +175,10 @@ export function VehicleFleetDashboard({
         toast.success(res.message);
         refreshData();
       } else {
-        toast.error(res.error || 'Failed to deallocate vehicle');
+        toast.error(res.error || t('opsHub.vehicles.toastDeallocFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'Error occurred');
+      toast.error(err.message || t('hr.toastUnexpectedErr'));
     } finally {
       setActionLoadingId(null);
     }
@@ -190,16 +203,17 @@ export function VehicleFleetDashboard({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-primary mb-1">
-            <span>Operations</span>
+            <span>{t('opsHub.vehicles.breadcrumbOps')}</span>
             <span>/</span>
-            <span>Vehicle Fleet</span>
+            <span>{t('opsHub.vehicles.breadcrumbFleet')}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black font-heading text-foreground tracking-tight">
-            Vehicle Fleet &amp; Transport Hub
+            {t('opsHub.vehicles.title')}
           </h1>
           <p className="text-muted-foreground text-xs sm:text-sm mt-0.5">
-            Production vans, SUVs, and equipment transport vehicles for on-site shoot dispatches
-            {isAllBranches ? ' (Consolidated across all studio branches)' : ` for ${activeBranchName}`}.
+            {isAllBranches
+              ? t('opsHub.vehicles.descAllBranches')
+              : t('opsHub.vehicles.descBranch', { branch: activeBranchName })}
           </p>
         </div>
 
@@ -210,10 +224,10 @@ export function VehicleFleetDashboard({
             onClick={refreshData}
             disabled={isLoading}
             className="text-xs h-9 gap-1.5"
-            title="Refresh fleet records"
+            title={t('opsHub.ingestion.refreshBtn')}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Refresh</span>
+            <span className="hidden sm:inline">{t('opsHub.ingestion.refreshBtn')}</span>
           </Button>
 
           <Button
@@ -225,7 +239,7 @@ export function VehicleFleetDashboard({
             className="text-xs h-9 gap-1.5 font-semibold"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Vehicle</span>
+            <span>{t('opsHub.vehicles.addVehicleBtn')}</span>
           </Button>
         </div>
       </div>
@@ -235,20 +249,20 @@ export function VehicleFleetDashboard({
         <Card className="shadow-2xs">
           <CardHeader className="pb-1.5 pt-4 px-4 flex flex-row items-center justify-between space-y-0">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Total Fleet
+              {t('opsHub.vehicles.kpiTotalFleet')}
             </span>
             <Car className="w-4 h-4 text-primary" />
           </CardHeader>
           <CardContent className="px-4 pb-4">
             <div className="text-2xl font-bold font-heading text-foreground">{stats.total}</div>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Registered vehicles</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">{t('opsHub.vehicles.kpiTotalFleetSub')}</p>
           </CardContent>
         </Card>
 
         <Card className="shadow-2xs">
           <CardHeader className="pb-1.5 pt-4 px-4 flex flex-row items-center justify-between space-y-0">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Ready to Dispatch
+              {t('opsHub.vehicles.kpiReadyDispatch')}
             </span>
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           </CardHeader>
@@ -256,14 +270,14 @@ export function VehicleFleetDashboard({
             <div className="text-2xl font-bold font-heading text-emerald-600 dark:text-emerald-400">
               {stats.available}
             </div>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Available for reservation</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">{t('opsHub.vehicles.kpiReadyDispatchSub')}</p>
           </CardContent>
         </Card>
 
         <Card className="shadow-2xs">
           <CardHeader className="pb-1.5 pt-4 px-4 flex flex-row items-center justify-between space-y-0">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Assigned / In-Field
+              {t('opsHub.vehicles.kpiInField')}
             </span>
             <Clock className="w-4 h-4 text-blue-500" />
           </CardHeader>
@@ -271,14 +285,14 @@ export function VehicleFleetDashboard({
             <div className="text-2xl font-bold font-heading text-blue-600 dark:text-blue-400">
               {stats.inUse}
             </div>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Active shoot duties</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">{t('opsHub.vehicles.kpiInFieldSub')}</p>
           </CardContent>
         </Card>
 
         <Card className="shadow-2xs">
           <CardHeader className="pb-1.5 pt-4 px-4 flex flex-row items-center justify-between space-y-0">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              In Maintenance
+              {t('dispatch.inMaintenanceStat')}
             </span>
             <Wrench className="w-4 h-4 text-amber-500" />
           </CardHeader>
@@ -286,7 +300,7 @@ export function VehicleFleetDashboard({
             <div className="text-2xl font-bold font-heading text-amber-600 dark:text-amber-400">
               {stats.maintenance}
             </div>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Servicing &amp; repairs</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">{t('opsHub.vehicles.kpiMaintSub')}</p>
           </CardContent>
         </Card>
       </div>
@@ -300,7 +314,7 @@ export function VehicleFleetDashboard({
               className="data-[state=active]:bg-background text-xs py-2 px-3.5 rounded-lg font-medium flex items-center gap-1.5 shadow-2xs"
             >
               <Car className="w-3.5 h-3.5" />
-              <span>Fleet Registry ({vehicles.length})</span>
+              <span>{t('opsHub.vehicles.tabFleetRegistry', { count: vehicles.length })}</span>
             </TabsTrigger>
 
             <TabsTrigger
@@ -308,7 +322,7 @@ export function VehicleFleetDashboard({
               className="data-[state=active]:bg-background text-xs py-2 px-3.5 rounded-lg font-medium flex items-center gap-1.5 shadow-2xs"
             >
               <CalendarDays className="w-3.5 h-3.5" />
-              <span>Upcoming Shoot Schedule ({dispatches.length})</span>
+              <span>{t('opsHub.vehicles.tabUpcomingSchedule', { count: dispatches.length })}</span>
             </TabsTrigger>
           </TabsList>
         </div>
@@ -321,7 +335,7 @@ export function VehicleFleetDashboard({
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <input
                 type="text"
-                placeholder="Search by plate number, make/model, or driver..."
+                placeholder={t('opsHub.vehicles.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border bg-background text-foreground focus:ring-1 focus:ring-primary"
@@ -336,7 +350,7 @@ export function VehicleFleetDashboard({
                   onChange={(e) => setBranchFilter(e.target.value)}
                   className="text-xs h-9 px-2.5 rounded-lg border bg-background text-foreground"
                 >
-                  <option value="ALL">All Branches</option>
+                  <option value="ALL">{t('opsHub.vehicles.allBranchesOpt')}</option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -358,7 +372,9 @@ export function VehicleFleetDashboard({
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
-                    {st === 'ALL' ? 'All' : st.replace(/_/g, ' ')}
+                    {st === 'ALL'
+                      ? t('opsHub.vehicles.allFilterPill')
+                      : t(`dispatch.assetStatuses.${st}`, { defaultValue: st })}
                   </button>
                 ))}
               </div>
@@ -373,11 +389,11 @@ export function VehicleFleetDashboard({
                   <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center text-primary mx-auto">
                     <Car className="w-6 h-6" />
                   </div>
-                  <h3 className="font-semibold text-base text-foreground">No vehicles found</h3>
+                  <h3 className="font-semibold text-base text-foreground">{t('opsHub.vehicles.noVehiclesTitle')}</h3>
                   <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                     {searchQuery || statusFilter !== 'ALL'
-                      ? 'No fleet records match your active search and filter criteria.'
-                      : 'Add your first production van or SUV to enable automatic collision-free shoot transport dispatch.'}
+                      ? t('opsHub.vehicles.noVehiclesFiltered')
+                      : t('opsHub.vehicles.noVehiclesEmpty')}
                   </p>
                   <Button
                     size="sm"
@@ -388,7 +404,7 @@ export function VehicleFleetDashboard({
                     className="text-xs font-semibold gap-1.5 mt-2"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Register First Vehicle</span>
+                    <span>{t('opsHub.vehicles.registerFirstBtn')}</span>
                   </Button>
                 </div>
               ) : (
@@ -396,12 +412,12 @@ export function VehicleFleetDashboard({
                   <table className="w-full text-xs text-left">
                     <thead className="bg-muted/40 text-muted-foreground font-semibold border-b">
                       <tr>
-                        <th className="py-3 px-4">Plate Number</th>
-                        <th className="py-3 px-4">Vehicle Details</th>
-                        <th className="py-3 px-4">Stationed Branch</th>
-                        <th className="py-3 px-4">Default Driver</th>
-                        <th className="py-3 px-4">Status &amp; Availability</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colPlateNumber')}</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colVehicleDetails')}</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colStationedBranch')}</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colDefaultDriver')}</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colStatusAvailability')}</th>
+                        <th className="py-3 px-4 text-right">{t('common.actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
@@ -436,7 +452,7 @@ export function VehicleFleetDashboard({
                                     variant="secondary"
                                     className="text-[9px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20"
                                   >
-                                    In-Field Today
+                                    {t('opsHub.vehicles.inFieldTodayBadge')}
                                   </Badge>
                                 )}
                               </div>
@@ -450,7 +466,7 @@ export function VehicleFleetDashboard({
                                 <Badge variant="outline" className="text-[9px] px-1 py-0 font-medium">
                                   {vehicle.type || 'VAN'}
                                 </Badge>
-                                <span>• {vehicle.capacity || 5} Seater</span>
+                                <span>• {t('opsHub.vehicles.seaterLabel', { count: vehicle.capacity || 5 })}</span>
                                 <span>• {vehicle.fuelType || 'DIESEL'}</span>
                               </div>
                             </td>
@@ -458,7 +474,7 @@ export function VehicleFleetDashboard({
                             <td className="py-3.5 px-4">
                               <div className="flex items-center gap-1.5 font-medium text-foreground">
                                 <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
-                                <span>{vehicle.branch?.name || 'Main Branch'}</span>
+                                <span>{vehicle.branch?.name || t('opsHub.vehicles.mainBranchFallback')}</span>
                               </div>
                             </td>
 
@@ -480,7 +496,7 @@ export function VehicleFleetDashboard({
                                 </div>
                               ) : (
                                 <span className="text-muted-foreground italic text-[11px]">
-                                  Unassigned
+                                  {t('common.unassigned')}
                                 </span>
                               )}
                             </td>
@@ -491,18 +507,19 @@ export function VehicleFleetDashboard({
                                   variant="outline"
                                   className={`text-[10px] font-bold px-2 py-0.5 ${statusBadgeClass}`}
                                 >
-                                  {vehicle.status}
+                                  {t(`dispatch.assetStatuses.${vehicle.status}`, {
+                                    defaultValue: vehicle.status,
+                                  })}
                                 </Badge>
                                 <button
                                   type="button"
                                   onClick={() => handleStatusToggle(vehicle.id, vehicle.status)}
                                   disabled={isActionLoading}
                                   className="text-[10px] text-muted-foreground hover:text-foreground underline"
-                                  title="Toggle between Available and Maintenance"
                                 >
                                   {vehicle.status === AssetStatus.AVAILABLE
-                                    ? 'Set Maintenance'
-                                    : 'Set Available'}
+                                    ? t('opsHub.vehicles.setMaintAction')
+                                    : t('opsHub.vehicles.setAvailAction')}
                                 </button>
                               </div>
                             </td>
@@ -517,7 +534,7 @@ export function VehicleFleetDashboard({
                                     setModalOpen(true);
                                   }}
                                   className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                                  title="Edit vehicle details"
+                                  title={t('opsHub.vehicles.editVehicleTitle')}
                                 >
                                   <Edit2 className="w-3.5 h-3.5" />
                                 </Button>
@@ -528,7 +545,7 @@ export function VehicleFleetDashboard({
                                   disabled={isActionLoading}
                                   onClick={() => handleDelete(vehicle)}
                                   className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                                  title="Retire/delete vehicle"
+                                  title={t('opsHub.vehicles.retireVehicleTitle')}
                                 >
                                   {isActionLoading ? (
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -555,19 +572,19 @@ export function VehicleFleetDashboard({
             <CardHeader className="pb-3 border-b">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <CalendarDays className="w-4 h-4 text-primary" />
-                <span>Confirmed Shoot Vehicle Reservations</span>
+                <span>{t('opsHub.vehicles.schedTitle')}</span>
               </CardTitle>
               <CardDescription className="text-xs">
-                Real-time transport schedule across all wedding events and multi-day shoots.
+                {t('opsHub.vehicles.schedDesc')}
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
               {dispatches.length === 0 ? (
                 <div className="p-12 text-center space-y-2">
                   <Calendar className="w-8 h-8 mx-auto text-muted-foreground/60 mb-1" />
-                  <p className="text-xs font-semibold text-foreground">No upcoming vehicle dispatches</p>
+                  <p className="text-xs font-semibold text-foreground">{t('opsHub.vehicles.noDispatchesTitle')}</p>
                   <p className="text-[11px] text-muted-foreground max-w-sm mx-auto">
-                    When you assign a fleet vehicle to a shoot in the Booking Command Center, it will appear here in chronological order.
+                    {t('opsHub.vehicles.noDispatchesDesc')}
                   </p>
                 </div>
               ) : (
@@ -575,12 +592,12 @@ export function VehicleFleetDashboard({
                   <table className="w-full text-xs text-left">
                     <thead className="bg-muted/40 text-muted-foreground font-semibold border-b">
                       <tr>
-                        <th className="py-3 px-4">Shoot Date &amp; Function</th>
-                        <th className="py-3 px-4">Booking Title &amp; Client</th>
-                        <th className="py-3 px-4">Assigned Vehicle</th>
-                        <th className="py-3 px-4">Driver On-Duty</th>
-                        <th className="py-3 px-4">Destination / Venue</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colDateFunction')}</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colBookingClient')}</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colAssignedVehicle')}</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colDriverOnDuty')}</th>
+                        <th className="py-3 px-4">{t('opsHub.vehicles.colDestinationVenue')}</th>
+                        <th className="py-3 px-4 text-right">{t('common.actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
@@ -591,7 +608,7 @@ export function VehicleFleetDashboard({
                           disp.eventBooking?.customer?.lastName,
                         ]
                           .filter(Boolean)
-                          .join(' ') || 'Client';
+                          .join(' ') || t('customers.clientLabel');
 
                         return (
                           <tr key={disp.id} className="hover:bg-muted/30 transition-colors">
@@ -634,7 +651,7 @@ export function VehicleFleetDashboard({
 
                             <td className="py-3.5 px-4">
                               <div className="font-medium text-foreground">
-                                {disp.driverName || disp.vehicle?.driverName || 'Studio Driver'}
+                                {disp.driverName || disp.vehicle?.driverName || t('opsHub.vehicles.studioDriverFallback')}
                               </div>
                               {(disp.driverPhone || disp.vehicle?.driverPhone) && (
                                 <div className="text-[11px] text-muted-foreground">
@@ -652,7 +669,7 @@ export function VehicleFleetDashboard({
                                   </span>
                                 </div>
                               ) : (
-                                <span className="italic text-[11px]">Unspecified</span>
+                                <span className="italic text-[11px]">{t('opsHub.vehicles.unspecifiedVenue')}</span>
                               )}
                             </td>
 
@@ -663,12 +680,12 @@ export function VehicleFleetDashboard({
                                 disabled={isCancelling}
                                 onClick={() => handleCancelDispatch(disp.id, disp.vehicle?.plateNumber)}
                                 className="text-xs h-7 px-2 text-destructive border-destructive/20 hover:bg-destructive/10"
-                                title="Cancel this vehicle dispatch"
+                                title={t('opsHub.vehicles.deallocateBtn')}
                               >
                                 {isCancelling ? (
                                   <Loader2 className="w-3 h-3 animate-spin" />
                                 ) : (
-                                  <span>Deallocate</span>
+                                  <span>{t('opsHub.vehicles.deallocateBtn')}</span>
                                 )}
                               </Button>
                             </td>

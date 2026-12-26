@@ -18,6 +18,7 @@ import { PlusCircle, Loader2, QrCode } from 'lucide-react';
 import { createEquipmentAssetAction } from '@/actions/inventory.actions';
 import { EquipmentCategory } from '@prisma/client';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface AddEquipmentModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ interface AddEquipmentModalProps {
 }
 
 export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentModalProps) {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [category, setCategory] = useState<EquipmentCategory>(EquipmentCategory.CAMERA);
   const [brand, setBrand] = useState('');
@@ -43,7 +45,7 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
     e.preventDefault();
 
     if (!name.trim()) {
-      toast.error('Equipment name is required.');
+      toast.error(t('inventory.toastEquipNameReq'));
       return;
     }
 
@@ -65,15 +67,15 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
       });
 
       if (!res.success) {
-        toast.error(res.error || 'Failed to register equipment.');
+        toast.error(res.error || t('inventory.toastRegEquipFailed'));
         return;
       }
 
-      toast.success(res.message || 'Equipment registered successfully.');
+      toast.success(res.message || t('inventory.toastRegEquipSuccess'));
       onClose();
       if (onSuccess) onSuccess();
     } catch (err: any) {
-      toast.error(err?.message || 'Error occurred while creating equipment.');
+      toast.error(err?.message || t('inventory.toastRegEquipFailed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -89,10 +91,10 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
             </div>
             <div>
               <DialogTitle className="text-xl font-bold tracking-tight">
-                Register New Equipment & Asset Tag
+                {t('inventory.addModalTitle')}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Add camera bodies, specialty lenses, drones, or audio hardware with tracking tags.
+                {t('inventory.addModalDesc')}
               </DialogDescription>
             </div>
           </div>
@@ -103,11 +105,11 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="name" className="text-xs font-semibold">
-                Equipment Name <span className="text-red-500">*</span>
+                {t('inventory.equipNameStar')} <span className="text-red-500">*</span>
               </Label>
               <Input
                 id="name"
-                placeholder="e.g. Sony Alpha 7 IV Body"
+                placeholder={t('inventory.equipNamePlaceholder')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="text-xs"
@@ -117,7 +119,7 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
 
             <div className="space-y-1.5">
               <Label htmlFor="category" className="text-xs font-semibold">
-                Category <span className="text-red-500">*</span>
+                {t('reports.colCategory')} <span className="text-red-500">*</span>
               </Label>
               <select
                 id="category"
@@ -125,12 +127,12 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
                 value={category}
                 onChange={(e) => setCategory(e.target.value as EquipmentCategory)}
               >
-                <option value={EquipmentCategory.CAMERA}>CAMERA (Body)</option>
-                <option value={EquipmentCategory.LENS}>LENS (Prime / Zoom)</option>
-                <option value={EquipmentCategory.DRONE}>DRONE (Aerial)</option>
-                <option value={EquipmentCategory.LIGHTING}>LIGHTING (Flash / Strobe / LED)</option>
-                <option value={EquipmentCategory.AUDIO}>AUDIO (Mics / Wireless Kit)</option>
-                <option value={EquipmentCategory.ACCESSORY}>ACCESSORY (Gimbal / Tripod / Rig)</option>
+                <option value={EquipmentCategory.CAMERA}>{t('inventory.catOptCamera')}</option>
+                <option value={EquipmentCategory.LENS}>{t('inventory.catOptLens')}</option>
+                <option value={EquipmentCategory.DRONE}>{t('inventory.catOptDrone')}</option>
+                <option value={EquipmentCategory.LIGHTING}>{t('inventory.catOptLighting')}</option>
+                <option value={EquipmentCategory.AUDIO}>{t('inventory.catOptAudio')}</option>
+                <option value={EquipmentCategory.ACCESSORY}>{t('inventory.catOptAccessory')}</option>
               </select>
             </div>
           </div>
@@ -139,11 +141,11 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="brand" className="text-xs font-semibold">
-                Brand / Manufacturer
+                {t('inventory.brandMfgLabel')}
               </Label>
               <Input
                 id="brand"
-                placeholder="e.g. Sony, Canon, DJI, Godox"
+                placeholder={t('inventory.brandPlaceholder')}
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
                 className="text-xs"
@@ -152,11 +154,11 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
 
             <div className="space-y-1.5">
               <Label htmlFor="model" className="text-xs font-semibold">
-                Model Number
+                {t('dispatch.modelNumberLabel')}
               </Label>
               <Input
                 id="model"
-                placeholder="e.g. ILCE-7M4, RF 70-200mm"
+                placeholder={t('inventory.modelPlaceholder')}
                 value={modelNumber}
                 onChange={(e) => setModelNumber(e.target.value)}
                 className="text-xs"
@@ -169,21 +171,21 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
             <div className="space-y-1.5">
               <Label htmlFor="assetTag" className="text-xs font-bold flex items-center gap-1 text-primary">
                 <QrCode className="w-3.5 h-3.5" />
-                Asset Tag (QR / Barcode)
+                {t('inventory.assetTagLabel')}
               </Label>
               <Input
                 id="assetTag"
-                placeholder="Leave blank to auto-generate"
+                placeholder={t('inventory.assetTagPlaceholder')}
                 value={assetTag}
                 onChange={(e) => setAssetTag(e.target.value.toUpperCase())}
                 className="text-xs font-mono font-bold tracking-wider"
               />
-              <p className="text-[10px] text-muted-foreground">e.g. CAM-001, LENS-85-02</p>
+              <p className="text-[10px] text-muted-foreground">{t('inventory.assetTagHint')}</p>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="serial" className="text-xs font-semibold">
-                Manufacturer Serial Number
+                {t('inventory.mfgSerialLabel')}
               </Label>
               <Input
                 id="serial"
@@ -192,7 +194,7 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
                 onChange={(e) => setSerialNumber(e.target.value)}
                 className="text-xs font-mono"
               />
-              <p className="text-[10px] text-muted-foreground">Engraved factory serial #</p>
+              <p className="text-[10px] text-muted-foreground">{t('inventory.mfgSerialHint')}</p>
             </div>
           </div>
 
@@ -200,7 +202,7 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
           {category === EquipmentCategory.CAMERA && (
             <div className="space-y-1.5">
               <Label htmlFor="shutter" className="text-xs font-semibold">
-                Current Shutter Count / Actuations
+                {t('inventory.shutterActuationsLabel')}
               </Label>
               <Input
                 id="shutter"
@@ -218,7 +220,7 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="price" className="text-xs font-semibold">
-                Purchase Price (₹)
+                {t('inventory.purchasePriceLabel')}
               </Label>
               <Input
                 id="price"
@@ -233,7 +235,7 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
 
             <div className="space-y-1.5">
               <Label htmlFor="pDate" className="text-xs font-semibold">
-                Purchase Date
+                {t('inventory.purchaseDateLabel')}
               </Label>
               <Input
                 id="pDate"
@@ -246,7 +248,7 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
 
             <div className="space-y-1.5">
               <Label htmlFor="wDate" className="text-xs font-semibold">
-                Warranty Expiry Date
+                {t('inventory.warrantyExpiryLabel')}
               </Label>
               <Input
                 id="wDate"
@@ -260,11 +262,11 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
 
           <div className="space-y-1.5">
             <Label htmlFor="notes" className="text-xs font-semibold">
-              Notes & Technical Specs
+              {t('inventory.notesSpecsLabel')}
             </Label>
             <Textarea
               id="notes"
-              placeholder="e.g. Bought from authorized dealer with extended 3-year warranty..."
+              placeholder={t('inventory.notesSpecsPlaceholder')}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="text-xs min-h-[60px]"
@@ -273,16 +275,16 @@ export function AddEquipmentModal({ isOpen, onClose, onSuccess }: AddEquipmentMo
 
           <DialogFooter className="pt-2 border-t gap-2 sm:gap-0">
             <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" size="sm" disabled={isSubmitting} className="font-semibold">
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                  Saving...
+                  {t('common.saving')}
                 </>
               ) : (
-                'Register Equipment Item'
+                t('inventory.registerEquipSubmitBtn')
               )}
             </Button>
           </DialogFooter>

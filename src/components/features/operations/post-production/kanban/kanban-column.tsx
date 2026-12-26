@@ -5,6 +5,7 @@ import { Droppable } from '@hello-pangea/dnd';
 import { KanbanCard, KanbanCardTask } from './kanban-card';
 import { Badge } from '@/components/ui/badge';
 import { Film } from 'lucide-react';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface KanbanColumnDefinition {
   id: string;
@@ -23,6 +24,7 @@ interface KanbanColumnProps {
 }
 
 export function KanbanColumn({ column, tasks, onEditTask, onQuickWhatsApp }: KanbanColumnProps) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col flex-1 min-w-[280px] max-w-[340px] rounded-xl bg-muted/40 border border-border/60 shadow-xs">
       {/* Column Header */}
@@ -73,9 +75,9 @@ export function KanbanColumn({ column, tasks, onEditTask, onQuickWhatsApp }: Kan
             {tasks.length === 0 && !snapshot.isDraggingOver && (
               <div className="h-44 border-2 border-dashed border-border/60 rounded-lg flex flex-col items-center justify-center text-center p-4 text-muted-foreground/60">
                 <Film className="h-6 w-6 mb-2 stroke-1" />
-                <p className="text-xs font-medium">No cuts in this stage</p>
+                <p className="text-xs font-medium">{t('postProduction.kanbanNoCutsStage')}</p>
                 <p className="text-[10px] text-muted-foreground/50 mt-0.5">
-                  Drag items here to advance workflow
+                  {t('postProduction.kanbanDragHint')}
                 </p>
               </div>
             )}

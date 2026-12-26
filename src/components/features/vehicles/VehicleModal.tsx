@@ -14,6 +14,7 @@ import { createVehicleAction, updateVehicleAction } from '@/actions/vehicle.acti
 import { toast } from 'sonner';
 import { Loader2, Car, ShieldAlert } from 'lucide-react';
 import { AssetStatus } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface VehicleModalProps {
   open: boolean;
@@ -30,6 +31,7 @@ export function VehicleModal({
   branches,
   onSuccess,
 }: VehicleModalProps) {
+  const { t } = useTranslation();
   const isEditing = Boolean(vehicle?.id);
 
   const [plateNumber, setPlateNumber] = React.useState('');
@@ -46,30 +48,37 @@ export function VehicleModal({
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (vehicle) {
-      setPlateNumber(vehicle.plateNumber || '');
-      setMakeModel(vehicle.makeModel || '');
-      setType(vehicle.type || 'VAN');
-      setCapacity(vehicle.capacity || 5);
-      setFuelType(vehicle.fuelType || 'DIESEL');
-      setDriverName(vehicle.driverName || '');
-      setDriverPhone(vehicle.driverPhone || '');
-      setStatus(vehicle.status || AssetStatus.AVAILABLE);
-      setBranchId(vehicle.branchId || (branches[0]?.id || ''));
-      setNotes(vehicle.notes || '');
-    } else {
-      setPlateNumber('');
-      setMakeModel('');
-      setType('VAN');
-      setCapacity(5);
-      setFuelType('DIESEL');
-      setDriverName('');
-      setDriverPhone('');
-      setStatus(AssetStatus.AVAILABLE);
-      setBranchId(branches[0]?.id || '');
-      setNotes('');
-    }
-    setErrorMsg(null);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (vehicle) {
+        setPlateNumber(vehicle.plateNumber || '');
+        setMakeModel(vehicle.makeModel || '');
+        setType(vehicle.type || 'VAN');
+        setCapacity(vehicle.capacity || 5);
+        setFuelType(vehicle.fuelType || 'DIESEL');
+        setDriverName(vehicle.driverName || '');
+        setDriverPhone(vehicle.driverPhone || '');
+        setStatus(vehicle.status || AssetStatus.AVAILABLE);
+        setBranchId(vehicle.branchId || (branches[0]?.id || ''));
+        setNotes(vehicle.notes || '');
+      } else {
+        setPlateNumber('');
+        setMakeModel('');
+        setType('VAN');
+        setCapacity(5);
+        setFuelType('DIESEL');
+        setDriverName('');
+        setDriverPhone('');
+        setStatus(AssetStatus.AVAILABLE);
+        setBranchId(branches[0]?.id || '');
+        setNotes('');
+      }
+      setErrorMsg(null);
+    });
+    return () => {
+      active = false;
+    };
   }, [vehicle, branches, open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -77,11 +86,11 @@ export function VehicleModal({
     setErrorMsg(null);
 
     if (!plateNumber.trim()) {
-      setErrorMsg('License Plate Number is required (e.g. MH12AB1234).');
+      setErrorMsg(t('opsHub.vehicles.errPlateReq'));
       return;
     }
     if (!makeModel.trim()) {
-      setErrorMsg('Vehicle Make & Model is required (e.g. Toyota Innova Crysta).');
+      setErrorMsg(t('opsHub.vehicles.errMakeModelReq'));
       return;
     }
 
@@ -103,12 +112,12 @@ export function VehicleModal({
         });
 
         if (res.success) {
-          toast.success(res.message || 'Vehicle updated successfully');
+          toast.success(res.message || t('opsHub.vehicles.toastVehUpdated'));
           onSuccess();
           onOpenChange(false);
         } else {
-          setErrorMsg(res.error || 'Failed to update vehicle');
-          toast.error(res.error || 'Failed to update vehicle');
+          setErrorMsg(res.error || t('opsHub.vehicles.toastStatusFailed'));
+          toast.error(res.error || t('opsHub.vehicles.toastStatusFailed'));
         }
       } else {
         const res = await createVehicleAction({
@@ -125,17 +134,17 @@ export function VehicleModal({
         });
 
         if (res.success) {
-          toast.success(res.message || 'Vehicle added to fleet successfully');
+          toast.success(res.message || t('opsHub.vehicles.toastVehAdded'));
           onSuccess();
           onOpenChange(false);
         } else {
-          setErrorMsg(res.error || 'Failed to add vehicle');
-          toast.error(res.error || 'Failed to add vehicle');
+          setErrorMsg(res.error || t('opsHub.vehicles.toastStatusFailed'));
+          toast.error(res.error || t('opsHub.vehicles.toastStatusFailed'));
         }
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'An unexpected error occurred');
-      toast.error(err.message || 'An unexpected error occurred');
+      setErrorMsg(err.message || t('hr.toastUnexpectedErr'));
+      toast.error(err.message || t('hr.toastUnexpectedErr'));
     } finally {
       setIsSubmitting(false);
     }
@@ -151,12 +160,14 @@ export function VehicleModal({
             </div>
             <div>
               <DialogTitle className="text-base font-bold font-heading">
-                {isEditing ? `Edit Vehicle: ${vehicle.plateNumber}` : 'Add Vehicle to Fleet'}
+                {isEditing
+                  ? t('opsHub.vehicles.modalEditTitle', { plate: vehicle.plateNumber })
+                  : t('opsHub.vehicles.modalAddTitle')}
               </DialogTitle>
               <DialogDescription className="text-xs">
                 {isEditing
-                  ? 'Update vehicle parameters, default driver, or operational status.'
-                  : 'Register a production van, SUV, or equipment transport vehicle into the fleet.'}
+                  ? t('opsHub.vehicles.modalEditDesc')
+                  : t('opsHub.vehicles.modalAddDesc')}
               </DialogDescription>
             </div>
           </div>
@@ -174,7 +185,7 @@ export function VehicleModal({
             {/* Plate Number */}
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">
-                Plate / Registration Number *
+                {t('opsHub.vehicles.plateNumberStar')}
               </label>
               <input
                 type="text"
@@ -188,7 +199,9 @@ export function VehicleModal({
 
             {/* Make & Model */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Make &amp; Model *</label>
+              <label className="text-xs font-semibold text-foreground">
+                {t('opsHub.vehicles.makeModelStar')}
+              </label>
               <input
                 type="text"
                 required
@@ -203,23 +216,27 @@ export function VehicleModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {/* Vehicle Type */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Vehicle Category</label>
+              <label className="text-xs font-semibold text-foreground">
+                {t('opsHub.vehicles.vehicleCategoryLabel')}
+              </label>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as any)}
                 className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground focus:ring-1 focus:ring-primary"
               >
-                <option value="VAN">Production Van</option>
-                <option value="SUV">SUV (Innova/Fortuner)</option>
-                <option value="SEDAN">Sedan</option>
-                <option value="TEMPO">Tempo / Mini-Bus</option>
-                <option value="TRUCK">Equipment Truck</option>
+                <option value="VAN">{t('opsHub.vehicles.types.VAN')}</option>
+                <option value="SUV">{t('opsHub.vehicles.types.SUV')}</option>
+                <option value="SEDAN">{t('opsHub.vehicles.types.SEDAN')}</option>
+                <option value="TEMPO">{t('opsHub.vehicles.types.TEMPO')}</option>
+                <option value="TRUCK">{t('opsHub.vehicles.types.TRUCK')}</option>
               </select>
             </div>
 
             {/* Passenger Capacity */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Passenger Capacity</label>
+              <label className="text-xs font-semibold text-foreground">
+                {t('opsHub.vehicles.passengerCapacityLabel')}
+              </label>
               <input
                 type="number"
                 min={1}
@@ -232,17 +249,19 @@ export function VehicleModal({
 
             {/* Fuel Type */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Fuel Type</label>
+              <label className="text-xs font-semibold text-foreground">
+                {t('opsHub.vehicles.fuelTypeLabel')}
+              </label>
               <select
                 value={fuelType}
                 onChange={(e) => setFuelType(e.target.value as any)}
                 className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground focus:ring-1 focus:ring-primary"
               >
-                <option value="DIESEL">Diesel</option>
-                <option value="PETROL">Petrol</option>
-                <option value="CNG">CNG</option>
-                <option value="ELECTRIC">Electric (EV)</option>
-                <option value="HYBRID">Hybrid</option>
+                <option value="DIESEL">{t('opsHub.vehicles.fuels.DIESEL')}</option>
+                <option value="PETROL">{t('opsHub.vehicles.fuels.PETROL')}</option>
+                <option value="CNG">{t('opsHub.vehicles.fuels.CNG')}</option>
+                <option value="ELECTRIC">{t('opsHub.vehicles.fuels.ELECTRIC')}</option>
+                <option value="HYBRID">{t('opsHub.vehicles.fuels.HYBRID')}</option>
               </select>
             </div>
           </div>
@@ -250,7 +269,9 @@ export function VehicleModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Driver Name */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Default Driver Name</label>
+              <label className="text-xs font-semibold text-foreground">
+                {t('opsHub.vehicles.defaultDriverLabel')}
+              </label>
               <input
                 type="text"
                 placeholder="e.g. Ramesh Patil"
@@ -262,7 +283,9 @@ export function VehicleModal({
 
             {/* Driver Phone */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Driver Phone Number</label>
+              <label className="text-xs font-semibold text-foreground">
+                {t('opsHub.vehicles.driverPhoneLabel')}
+              </label>
               <input
                 type="tel"
                 placeholder="e.g. +91 98765 43210"
@@ -276,7 +299,9 @@ export function VehicleModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Branch Assignment */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Stationed Branch</label>
+              <label className="text-xs font-semibold text-foreground">
+                {t('opsHub.vehicles.stationedBranchLabel')}
+              </label>
               <select
                 value={branchId}
                 onChange={(e) => setBranchId(e.target.value)}
@@ -292,26 +317,30 @@ export function VehicleModal({
 
             {/* Operational Status */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Operational Status</label>
+              <label className="text-xs font-semibold text-foreground">
+                {t('opsHub.vehicles.operationalStatusLabel')}
+              </label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as AssetStatus)}
                 className="w-full text-xs h-9 px-2.5 rounded-md border bg-background text-foreground focus:ring-1 focus:ring-primary"
               >
-                <option value={AssetStatus.AVAILABLE}>AVAILABLE (Ready to dispatch)</option>
-                <option value={AssetStatus.IN_USE}>IN USE (On shoot)</option>
-                <option value={AssetStatus.MAINTENANCE}>MAINTENANCE (Servicing/Repairs)</option>
-                <option value={AssetStatus.RETIRED}>RETIRED (Out of service)</option>
+                <option value={AssetStatus.AVAILABLE}>{t('opsHub.vehicles.statusOpts.AVAILABLE')}</option>
+                <option value={AssetStatus.IN_USE}>{t('opsHub.vehicles.statusOpts.IN_USE')}</option>
+                <option value={AssetStatus.MAINTENANCE}>{t('opsHub.vehicles.statusOpts.MAINTENANCE')}</option>
+                <option value={AssetStatus.RETIRED}>{t('opsHub.vehicles.statusOpts.RETIRED')}</option>
               </select>
             </div>
           </div>
 
           {/* Notes */}
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-foreground">Fleet Notes / PUC Expiry</label>
+            <label className="text-xs font-semibold text-foreground">
+              {t('opsHub.vehicles.fleetNotesLabel')}
+            </label>
             <input
               type="text"
-              placeholder="e.g. Insurance valid till Dec 2026, roof carrier installed"
+              placeholder={t('opsHub.vehicles.fleetNotesPlaceholder')}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full text-xs h-9 px-3 rounded-md border bg-background text-foreground focus:ring-1 focus:ring-primary"
@@ -326,7 +355,7 @@ export function VehicleModal({
               onClick={() => onOpenChange(false)}
               disabled={isSubmitting}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -335,7 +364,7 @@ export function VehicleModal({
               className="gap-1.5 font-semibold"
             >
               {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-              <span>{isEditing ? 'Save Changes' : 'Register Vehicle'}</span>
+              <span>{isEditing ? t('common.saveChanges') : t('opsHub.vehicles.registerVehicleBtn')}</span>
             </Button>
           </DialogFooter>
         </form>

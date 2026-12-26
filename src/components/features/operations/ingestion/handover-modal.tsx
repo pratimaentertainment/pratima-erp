@@ -37,6 +37,7 @@ import {
 import { toast } from 'sonner';
 import { logDataHandoverAction } from '@/actions/data-ingestion.actions';
 import { formatDate } from '@/lib/date';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface HandoverModalProps {
   open: boolean;
@@ -55,6 +56,7 @@ export function HandoverModal({
   preselectedBookingId = null,
   onSuccess,
 }: HandoverModalProps) {
+  const { t } = useTranslation();
   const [selectedBookingId, setSelectedBookingId] = useState<string>(
     preselectedBookingId || (bookings.length > 0 ? bookings[0].id : '')
   );
@@ -68,11 +70,18 @@ export function HandoverModal({
 
   // Sync selectedBookingId if preselectedBookingId changes
   React.useEffect(() => {
-    if (preselectedBookingId) {
-      setSelectedBookingId(preselectedBookingId);
-    } else if (bookings.length > 0 && !selectedBookingId) {
-      setSelectedBookingId(bookings[0].id);
-    }
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (preselectedBookingId) {
+        setSelectedBookingId(preselectedBookingId);
+      } else if (bookings.length > 0 && !selectedBookingId) {
+        setSelectedBookingId(bookings[0].id);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [preselectedBookingId, bookings, selectedBookingId]);
 
   // Find active booking
@@ -85,16 +94,23 @@ export function HandoverModal({
 
   // Suggest default primary path based on booking title & booking number
   React.useEffect(() => {
-    if (currentBooking) {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active || !currentBooking) return;
       const sanitizedTitle = (currentBooking.title || 'SHOOT')
         .replace(/[^a-zA-Z0-9-_]/g, '_')
         .toUpperCase();
       const code = currentBooking.bookingNumber || 'BK';
       const year = new Date().getFullYear();
-      if (!primaryPath || primaryPath.startsWith('NAS-01/')) {
-        setPrimaryPath(`NAS-01/${year}/${code}_${sanitizedTitle}/RAW`);
-      }
-    }
+      setPrimaryPath((prev) =>
+        !prev || prev.startsWith('NAS-01/')
+          ? `NAS-01/${year}/${code}_${sanitizedTitle}/RAW`
+          : prev
+      );
+    });
+    return () => {
+      active = false;
+    };
   }, [currentBooking]);
 
   // Extract crew members assigned to this specific booking / sub-event
@@ -131,15 +147,15 @@ export function HandoverModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBookingId) {
-      toast.error('Please select an event booking');
+      toast.error(t('opsHub.ingestion.toastNeedBooking'));
       return;
     }
     if (!handedOverById) {
-      toast.error('Please select who handed over the raw media/cards');
+      toast.error(t('opsHub.ingestion.toastNeedCrew'));
       return;
     }
     if (!primaryPath.trim()) {
-      toast.error('Please provide the primary NAS / storage folder path');
+      toast.error(t('opsHub.ingestion.toastNeedPath'));
       return;
     }
 
@@ -156,15 +172,15 @@ export function HandoverModal({
       });
 
       if (!res.success) {
-        toast.error(res.error || 'Failed to log media handover');
+        toast.error(res.error || t('opsHub.ingestion.toastHandoverFailed'));
         return;
       }
 
-      toast.success(res.message || 'Media handover recorded successfully!');
+      toast.success(res.message || t('opsHub.ingestion.toastHandoverSuccess'));
       onOpenChange(false);
       onSuccess();
     } catch (err: any) {
-      toast.error(err?.message || 'Error recording media handover');
+      toast.error(err?.message || t('opsHub.ingestion.toastHandoverFailed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -176,17 +192,17 @@ export function HandoverModal({
         <DialogHeader>
           <DialogTitle className="text-base font-bold flex items-center gap-2">
             <HardDrive className="w-4 h-4 text-primary" />
-            <span>Log Raw Media Handover & Ingestion</span>
+            <span>{t('opsHub.ingestion.modalTitle')}</span>
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Record physical memory cards or external hard drives received from shoot crew and freelancers.
+            {t('opsHub.ingestion.modalDesc')}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
           {/* Target Shoot Booking */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Select Event Shoot *</Label>
+            <Label className="text-xs font-semibold">{t('opsHub.ingestion.selectShootStar')}</Label>
             <Select
               value={selectedBookingId}
               onValueChange={(val) => {
@@ -195,7 +211,7 @@ export function HandoverModal({
               }}
             >
               <SelectTrigger className="h-9 text-xs">
-                <SelectValue placeholder="Choose shoot..." />
+                <SelectValue placeholder={t('opsHub.ingestion.chooseShootPlaceholder')} />
               </SelectTrigger>
               <SelectContent className="max-h-56">
                 {bookings.map((b) => (
@@ -211,17 +227,17 @@ export function HandoverModal({
           {/* Sub-Event Function (Optional) */}
           {subEvents.length > 0 && (
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Target Sub-Event / Function</Label>
+              <Label className="text-xs font-semibold">{t('opsHub.ingestion.targetSubEventLabel')}</Label>
               <Select
                 value={selectedSubEventId}
                 onValueChange={(val) => setSelectedSubEventId(val || 'all')}
               >
                 <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Entire Event (All Functions)" />
+                  <SelectValue placeholder={t('opsHub.ingestion.entireEventCombined')} />
                 </SelectTrigger>
                 <SelectContent className="max-h-52">
                   <SelectItem value="all" className="text-xs">
-                    Entire Event (All Functions Combined)
+                    {t('opsHub.ingestion.entireEventCombined')}
                   </SelectItem>
                   {subEvents.map((s: any) => (
                     <SelectItem key={s.id} value={s.id} className="text-xs">
@@ -236,21 +252,25 @@ export function HandoverModal({
           {/* Who handed over the media */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label className="text-xs font-semibold">Handed Over By (Crew / Freelancer) *</Label>
-              <span className="text-[10px] text-muted-foreground">Authorizes Payout Upon Verification</span>
+              <Label className="text-xs font-semibold">{t('opsHub.ingestion.handedOverByStar')}</Label>
+              <span className="text-[10px] text-muted-foreground">
+                {t('opsHub.ingestion.authorizesPayoutHint')}
+              </span>
             </div>
             <Select
               value={handedOverById}
               onValueChange={(val) => setHandedOverById(val || '')}
             >
               <SelectTrigger className="h-9 text-xs">
-                <SelectValue placeholder="Select crew member..." />
+                <SelectValue placeholder={t('opsHub.ingestion.selectCrewPlaceholder')} />
               </SelectTrigger>
               <SelectContent className="max-h-60">
                 {assignedCrewForBooking.length > 0 && (
                   <SelectGroup>
                     <SelectLabel className="text-[10px] uppercase font-bold text-primary tracking-wider px-2 py-1">
-                      Assigned Shoot Crew ({assignedCrewForBooking.length})
+                      {t('opsHub.ingestion.assignedShootCrewGroup', {
+                        count: assignedCrewForBooking.length,
+                      })}
                     </SelectLabel>
                     {assignedCrewForBooking.map((c) => (
                       <SelectItem key={c.id} value={c.id} className="text-xs">
@@ -265,7 +285,7 @@ export function HandoverModal({
 
                 <SelectGroup>
                   <SelectLabel className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider px-2 py-1 border-t mt-1 pt-1">
-                    All Studio Team & Freelancers
+                    {t('opsHub.ingestion.allStudioCrewGroup')}
                   </SelectLabel>
                   {teamMembers.map((m) => (
                     <SelectItem key={m.id} value={m.id} className="text-xs">
@@ -282,7 +302,7 @@ export function HandoverModal({
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold flex items-center gap-1.5">
                 <FolderInput className="w-3.5 h-3.5 text-primary" />
-                <span>Primary NAS / Local Path *</span>
+                <span>{t('opsHub.ingestion.primaryPathStar')}</span>
               </Label>
               <Input
                 value={primaryPath}
@@ -296,7 +316,7 @@ export function HandoverModal({
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium flex items-center gap-1.5">
                   <Database className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Backup / Mirror Path (Optional)</span>
+                  <span>{t('opsHub.ingestion.backupPathLabel')}</span>
                 </Label>
                 <Input
                   value={backupPath}
@@ -307,7 +327,7 @@ export function HandoverModal({
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Estimated Volume (GB)</Label>
+                <Label className="text-xs font-medium">{t('opsHub.ingestion.estimatedVolLabel')}</Label>
                 <Input
                   type="number"
                   min="0"
@@ -323,11 +343,11 @@ export function HandoverModal({
 
           {/* Ingestion Notes */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium">Card Numbers / Physical Notes</Label>
+            <Label className="text-xs font-medium">{t('opsHub.ingestion.cardNotesLabel')}</Label>
             <Input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., Received 3x SanDisk 128GB SD Cards (CAM-A, Drone micro-SD)"
+              placeholder={t('opsHub.ingestion.cardNotesPlaceholder')}
               className="h-9 text-xs"
             />
           </div>
@@ -340,7 +360,7 @@ export function HandoverModal({
               onClick={() => onOpenChange(false)}
               className="text-xs"
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -349,7 +369,11 @@ export function HandoverModal({
               className="text-xs font-bold gap-1.5"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{isSubmitting ? 'Logging...' : 'Record Media Handover'}</span>
+              <span>
+                {isSubmitting
+                  ? t('opsHub.ingestion.submittingHandover')
+                  : t('opsHub.ingestion.submitHandoverBtn')}
+              </span>
             </Button>
           </DialogFooter>
         </form>

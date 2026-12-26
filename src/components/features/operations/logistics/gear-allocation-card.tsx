@@ -43,6 +43,7 @@ import {
   allocateGearToShootAction,
   deallocateGearFromShootAction,
 } from '@/actions/shoot-logistics.actions';
+import { useTranslation } from '@/providers/i18n-context';
 
 const CATEGORIES = [
   'ALL',
@@ -70,6 +71,16 @@ export function GearAllocationCard({
   onRefresh,
   className,
 }: GearAllocationCardProps) {
+  const { t } = useTranslation();
+
+  const trCat = (cat: string) => {
+    if (cat === 'ALL') return t('dispatch.catAll');
+    if (cat === 'STABILIZER') return t('dispatch.catStabilizer');
+    const known = ['CAMERA', 'LENS', 'LIGHTING', 'DRONE', 'AUDIO', 'ACCESSORY'];
+    return known.includes(cat)
+      ? t(`dispatch.equipmentCategories.${cat}` as Parameters<typeof t>[0])
+      : cat;
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -175,7 +186,7 @@ export function GearAllocationCard({
   const handleAllocateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedEquipmentIds.length === 0) {
-      toast.error('Please select at least one equipment item to allocate');
+      toast.error(t('dispatch.toastSelectOneGear'));
       return;
     }
 
@@ -190,34 +201,34 @@ export function GearAllocationCard({
       });
 
       if (!res.success) {
-        toast.error(res.error || 'Failed to allocate equipment');
+        toast.error(res.error || t('dispatch.toastAllocFailed'));
         return;
       }
 
-      toast.success(`Successfully allocated ${selectedEquipmentIds.length} equipment items!`);
+      toast.success(t('dispatch.toastAllocSuccess', { count: selectedEquipmentIds.length }));
       setModalOpen(false);
       onRefresh();
     } catch (err: any) {
-      toast.error(err?.message || 'Error allocating equipment');
+      toast.error(err?.message || t('dispatch.toastAllocFailed'));
     } finally {
       setIsAllocating(false);
     }
   };
 
   const handleDeallocate = async (allocationId: string) => {
-    if (!confirm('Remove this equipment from the shoot allocation?')) return;
+    if (!confirm(t('dispatch.confirmDeallocateGear'))) return;
 
     setIsDeallocating(allocationId);
     try {
       const res = await deallocateGearFromShootAction(allocationId);
       if (!res.success) {
-        toast.error(res.error || 'Failed to deallocate equipment');
+        toast.error(res.error || t('dispatch.toastDeallocFailed'));
         return;
       }
-      toast.success('Equipment released back to inventory');
+      toast.success(t('dispatch.toastDeallocSuccess'));
       onRefresh();
     } catch (err: any) {
-      toast.error(err?.message || 'Error deallocating equipment');
+      toast.error(err?.message || t('dispatch.toastDeallocFailed'));
     } finally {
       setIsDeallocating(null);
     }
@@ -230,10 +241,10 @@ export function GearAllocationCard({
           <div className="space-y-1">
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <Package className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Gear & Kit Allocation</span>
+              <span>{t('dispatch.gearCardTitle')}</span>
             </CardTitle>
             <CardDescription className="text-xs">
-              Check out cameras, lenses, drones, and audio gear for this shoot.
+              {t('dispatch.gearCardDesc')}
             </CardDescription>
           </div>
 
@@ -243,7 +254,7 @@ export function GearAllocationCard({
             className="h-8 text-xs font-bold gap-1.5 shrink-0 self-start sm:self-auto bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Allocate Gear</span>
+            <span>{t('dispatch.allocateGearBtn')}</span>
           </Button>
         </div>
 
@@ -262,7 +273,7 @@ export function GearAllocationCard({
                     : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
                 )}
               >
-                {cat}
+                {trCat(cat)}
               </button>
             ))}
           </div>
@@ -272,7 +283,7 @@ export function GearAllocationCard({
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter gear..."
+              placeholder={t('dispatch.filterGearPlaceholder')}
               className="h-7 pl-7 text-[11px]"
             />
           </div>
@@ -286,13 +297,17 @@ export function GearAllocationCard({
             <Briefcase className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div className="space-y-0.5 min-w-0 flex-1">
               <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300 text-[11px]">
-                <span>Contractor BYOG Active ({byogCrewMembers.length} Freelancer{byogCrewMembers.length > 1 ? 's' : ''})</span>
+                <span>
+                  {byogCrewMembers.length === 1
+                    ? t('dispatch.byogActiveSingle')
+                    : t('dispatch.byogActivePlural', { count: byogCrewMembers.length })}
+                </span>
                 <Badge variant="outline" className="text-[9px] bg-amber-500/10 text-amber-600 border-amber-300">
-                  Self-Equipped
+                  {t('dispatch.selfEquippedBadge')}
                 </Badge>
               </div>
               <p className="text-[10px] text-muted-foreground leading-normal">
-                External contractors bring their contracted equipment without checking out studio inventory. Studio gear below is reserved for internal crew & supplemental production.
+                {t('dispatch.byogNoticeDesc')}
               </p>
             </div>
           </div>
@@ -301,9 +316,9 @@ export function GearAllocationCard({
         {filteredAllocations.length === 0 ? (
           <div className="p-8 text-center border border-dashed rounded-xl space-y-2 bg-muted/20">
             <Package className="w-6 h-6 text-muted-foreground mx-auto" />
-            <p className="text-xs font-semibold text-foreground">No Equipment Allocated Yet</p>
+            <p className="text-xs font-semibold text-foreground">{t('dispatch.noEquipmentAllocated')}</p>
             <p className="text-[11px] text-muted-foreground">
-              Click &quot;Allocate Gear&quot; to check out cameras, lenses, and lighting kits.
+              {t('dispatch.noEquipmentAllocatedHint')}
             </p>
           </div>
         ) : (
@@ -325,7 +340,7 @@ export function GearAllocationCard({
                       variant="outline"
                       className="text-[9px] px-1.5 py-0 uppercase font-semibold text-muted-foreground"
                     >
-                      {eq.category}
+                      {trCat(eq.category)}
                     </Badge>
                     <Badge
                       variant="secondary"
@@ -349,7 +364,7 @@ export function GearAllocationCard({
                     {item.assignedTo && (
                       <span className="flex items-center gap-1 text-primary font-medium">
                         <User className="w-2.5 h-2.5" />
-                        Custodian: {item.assignedTo.name}
+                        {t('dispatch.custodianPrefix', { name: item.assignedTo.name })}
                       </span>
                     )}
                     {item.subEvent && (
@@ -367,7 +382,7 @@ export function GearAllocationCard({
                   onClick={() => handleDeallocate(item.id)}
                   disabled={isDeallocating === item.id}
                   className="h-7 w-7 text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10 shrink-0"
-                  title="Deallocate gear"
+                  title={t('dispatch.deallocateGearTitle')}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </Button>
@@ -383,10 +398,10 @@ export function GearAllocationCard({
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <Package className="w-4 h-4 text-emerald-600" />
-              <span>Allocate Equipment from Inventory</span>
+              <span>{t('dispatch.allocModalTitle')}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Select available cameras, lenses, and accessories with conflict detection.
+              {t('dispatch.allocModalDesc')}
             </DialogDescription>
           </DialogHeader>
 
@@ -398,19 +413,19 @@ export function GearAllocationCard({
                 <Input
                   value={modalSearch}
                   onChange={(e) => setModalSearch(e.target.value)}
-                  placeholder="Search available equipment or S/N..."
+                  placeholder={t('dispatch.searchAvailEquipPlaceholder')}
                   className="h-8 pl-7 text-xs"
                 />
               </div>
 
               <Select value={modalCatFilter} onValueChange={(val) => setModalCatFilter(val || 'ALL')}>
                 <SelectTrigger className="h-8 text-xs w-full sm:w-36">
-                  <SelectValue placeholder="Category" />
+                  <SelectValue placeholder={t('reports.colCategory')} />
                 </SelectTrigger>
                 <SelectContent className="max-h-56">
                   {CATEGORIES.map((cat) => (
                     <SelectItem key={cat} value={cat} className="text-xs">
-                      {cat}
+                      {trCat(cat)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -421,7 +436,7 @@ export function GearAllocationCard({
             <div className="flex-1 overflow-y-auto border rounded-xl divide-y divide-border/40 p-1 max-h-52 min-h-36">
               {modalEquipmentList.length === 0 ? (
                 <div className="p-6 text-center text-xs text-muted-foreground italic">
-                  No available equipment matches your search.
+                  {t('dispatch.noAvailEquipMatch')}
                 </div>
               ) : (
                 modalEquipmentList.map((eq: any) => {
@@ -457,7 +472,7 @@ export function GearAllocationCard({
                         variant="secondary"
                         className="text-[9px] px-1.5 py-0 uppercase shrink-0 font-semibold"
                       >
-                        {eq.category}
+                        {trCat(eq.category)}
                       </Badge>
                     </label>
                   );
@@ -468,18 +483,18 @@ export function GearAllocationCard({
             {/* Custodian & Function Assignment Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="space-y-1">
-                <Label className="text-xs font-medium">Assign Custodian (Crew Member)</Label>
+                <Label className="text-xs font-medium">{t('dispatch.assignCustodianLabel')}</Label>
                 <Select value={assignedUserId} onValueChange={(val) => setAssignedUserId(val || 'unassigned')}>
                   <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Unassigned (Studio Desk)" />
+                    <SelectValue placeholder={t('dispatch.unassignedStudioDesk')} />
                   </SelectTrigger>
                   <SelectContent className="max-h-56">
                     <SelectItem value="unassigned" className="text-xs">
-                      Unassigned (General Studio Kit)
+                      {t('dispatch.unassignedStudioKit')}
                     </SelectItem>
                     {teamMembers.map((m) => (
                       <SelectItem key={m.id} value={m.id} className="text-xs">
-                        {m.name} ({m.designation || 'Crew'})
+                        {m.name} ({m.designation || t('dispatch.crewUnit')})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -487,14 +502,14 @@ export function GearAllocationCard({
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-medium">Assign to Sub-Event Function</Label>
+                <Label className="text-xs font-medium">{t('dispatch.assignSubEventLabel')}</Label>
                 <Select value={targetSubEventId} onValueChange={(val) => setTargetSubEventId(val || 'all')}>
                   <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Entire Event" />
+                    <SelectValue placeholder={t('dispatch.entireEventLabel')} />
                   </SelectTrigger>
                   <SelectContent className="max-h-56">
                     <SelectItem value="all" className="text-xs">
-                      Entire Event (All Functions)
+                      {t('dispatch.entireEventAllFuncs')}
                     </SelectItem>
                     {subEvents.map((sub: any) => (
                       <SelectItem key={sub.id} value={sub.id} className="text-xs">
@@ -508,9 +523,9 @@ export function GearAllocationCard({
 
             {/* Notes */}
             <div className="space-y-1">
-              <Label className="text-xs font-medium">Kit / Checkout Notes (Optional)</Label>
+              <Label className="text-xs font-medium">{t('dispatch.kitNotesLabel')}</Label>
               <Input
-                placeholder="e.g., Include 2 extra batteries and dual chargers"
+                placeholder={t('dispatch.kitNotesPlaceholder')}
                 value={checkoutNotes}
                 onChange={(e) => setCheckoutNotes(e.target.value)}
                 className="h-8 text-xs"
@@ -525,7 +540,7 @@ export function GearAllocationCard({
                 onClick={() => setModalOpen(false)}
                 className="text-xs"
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -536,8 +551,8 @@ export function GearAllocationCard({
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>
                   {isAllocating
-                    ? 'Allocating...'
-                    : `Allocate (${selectedEquipmentIds.length}) Items`}
+                    ? t('dispatch.allocatingBtn')
+                    : t('dispatch.allocateItemsBtn', { count: selectedEquipmentIds.length })}
                 </span>
               </Button>
             </DialogFooter>

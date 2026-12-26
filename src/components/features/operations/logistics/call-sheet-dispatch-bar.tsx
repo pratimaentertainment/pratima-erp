@@ -41,6 +41,7 @@ import { toast } from 'sonner';
 import { formatDate, formatDateTime } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { generateAndDispatchCallSheetAction } from '@/actions/shoot-logistics.actions';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface CallSheetDispatchBarProps {
   booking: any;
@@ -55,6 +56,7 @@ export function CallSheetDispatchBar({
   onRefresh,
   className,
 }: CallSheetDispatchBarProps) {
+  const { t } = useTranslation();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [reportingVenue, setReportingVenue] = useState('');
   const [callTime, setCallTime] = useState('');
@@ -225,14 +227,14 @@ _Generated via FRAMIQ Shoot Logistics_`;
   const handleCopyPreview = () => {
     navigator.clipboard.writeText(livePreview);
     setCopied(true);
-    toast.success('Call sheet markdown copied to clipboard!');
+    toast.success(t('dispatch.toastCallSheetCopied'));
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDispatchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportingVenue || !callTime) {
-      toast.error('Reporting venue and call time are required');
+      toast.error(t('dispatch.toastNeedVenueCallTime'));
       return;
     }
 
@@ -251,17 +253,17 @@ _Generated via FRAMIQ Shoot Logistics_`;
       });
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to dispatch call sheet');
+        toast.error(res.error || t('dispatch.toastCallSheetFailed'));
         return;
       }
 
       setDispatchedUrls(res.data.directWhatsAppUrls || []);
       toast.success(
-        `Call sheet generated! Dispatched to ${res.data.dispatchesCount} crew members via WhatsApp audit log.`
+        t('dispatch.toastCallSheetSuccess', { count: res.data.dispatchesCount })
       );
       onRefresh();
     } catch (err: any) {
-      toast.error(err?.message || 'Error dispatching call sheet');
+      toast.error(err?.message || t('dispatch.toastCallSheetFailed'));
     } finally {
       setIsDispatching(false);
     }
@@ -283,12 +285,14 @@ _Generated via FRAMIQ Shoot Logistics_`;
             </div>
             <div>
               <span className="font-bold text-foreground block">
-                {existingCallSheet ? 'Call Sheet Configured' : 'Call Sheet Pending'}
+                {existingCallSheet ? t('dispatch.callSheetConfigured') : t('dispatch.callSheetPending')}
               </span>
               <span className="text-[11px] text-muted-foreground block">
                 {existingCallSheet
-                  ? `Call Time: ${formatDateTime(existingCallSheet.callTime, 'hh:mm a (dd/MM)')}`
-                  : 'Configure venue call time, dress code & packing list'}
+                  ? t('dispatch.callTimePrefix', {
+                      time: formatDateTime(existingCallSheet.callTime, 'hh:mm a (dd/MM)'),
+                    })
+                  : t('dispatch.callSheetSetupHint')}
               </span>
             </div>
           </div>
@@ -299,19 +303,19 @@ _Generated via FRAMIQ Shoot Logistics_`;
           <div className="flex items-center gap-3 text-muted-foreground">
             <span className="flex items-center gap-1 font-medium text-foreground">
               <Users className="w-3.5 h-3.5 text-blue-500" />
-              <span>{uniqueCrew.length} Crew Ready</span>
+              <span>{t('dispatch.crewReadyCount', { count: uniqueCrew.length })}</span>
             </span>
             <span>•</span>
             <span className="flex items-center gap-1 font-medium text-foreground">
               <Package className="w-3.5 h-3.5 text-emerald-500" />
-              <span>{gearAllocations.length} Gear Items Ready</span>
+              <span>{t('dispatch.gearReadyCount', { count: gearAllocations.length })}</span>
             </span>
             {dispatchLogs.length > 0 && (
               <>
                 <span>•</span>
                 <span className="flex items-center gap-1 text-purple-600 dark:text-purple-400 font-medium">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{dispatchLogs.length} Dispatched</span>
+                  <span>{t('dispatch.dispatchedCount', { count: dispatchLogs.length })}</span>
                 </span>
               </>
             )}
@@ -324,7 +328,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
           className="font-bold text-xs gap-2 px-5 rounded-xl shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
         >
           <MessageCircle className="w-4 h-4" />
-          <span>Call Sheet & WhatsApp Dispatch</span>
+          <span>{t('dispatch.callSheetWhatsappBtn')}</span>
         </Button>
       </div>
 
@@ -334,10 +338,10 @@ _Generated via FRAMIQ Shoot Logistics_`;
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <MessageCircle className="w-5 h-5 text-emerald-600" />
-              <span>Shoot Call Sheet & WhatsApp Dispatch</span>
+              <span>{t('dispatch.callSheetBuilderTitle')}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Generate formatted call sheets with venue GPS, crew rosters, and gear checklists.
+              {t('dispatch.callSheetBuilderDesc')}
             </DialogDescription>
           </DialogHeader>
 
@@ -347,12 +351,12 @@ _Generated via FRAMIQ Shoot Logistics_`;
               <div className="space-y-3.5 text-xs">
                 {/* Reporting Venue */}
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Reporting Venue / Location *</Label>
+                  <Label className="text-xs font-semibold">{t('dispatch.reportingVenueStar')}</Label>
                   <Input
                     required
                     value={reportingVenue}
                     onChange={(e) => setReportingVenue(e.target.value)}
-                    placeholder="e.g., Grand Hyatt Ball Room, Santacruz East, Mumbai"
+                    placeholder={t('dispatch.reportingVenuePlaceholder')}
                     className="h-8 text-xs"
                   />
                 </div>
@@ -360,7 +364,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
                 {/* Call Time */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label className="text-xs font-semibold">Exact Call Time *</Label>
+                    <Label className="text-xs font-semibold">{t('dispatch.exactCallTimeStar')}</Label>
                     <Input
                       required
                       type="datetime-local"
@@ -371,14 +375,14 @@ _Generated via FRAMIQ Shoot Logistics_`;
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="text-xs font-semibold">Lead Shoot Director</Label>
+                    <Label className="text-xs font-semibold">{t('dispatch.leadDirectorLabel')}</Label>
                     <Select value={leadDirectorId} onValueChange={(val) => setLeadDirectorId(val || 'none')}>
                       <SelectTrigger className="h-8 text-xs">
-                        <SelectValue placeholder="Select director..." />
+                        <SelectValue placeholder={t('dispatch.selectDirectorPlaceholder')} />
                       </SelectTrigger>
                       <SelectContent className="max-h-52">
                         <SelectItem value="none" className="text-xs">
-                          Studio Production Desk
+                          {t('dispatch.studioProductionDesk')}
                         </SelectItem>
                         {teamMembers.map((m) => (
                           <SelectItem key={m.id} value={m.id} className="text-xs">
@@ -392,7 +396,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
 
                 {/* GPS Navigation Link */}
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Google Maps GPS Navigation Link</Label>
+                  <Label className="text-xs font-semibold">{t('dispatch.gpsNavLinkLabel')}</Label>
                   <Input
                     type="url"
                     value={googleMapsLink}
@@ -405,24 +409,24 @@ _Generated via FRAMIQ Shoot Logistics_`;
                 {/* Dress Code & Sub-Event */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label className="text-xs font-semibold">Crew Dress Code</Label>
+                    <Label className="text-xs font-semibold">{t('dispatch.crewDressCodeLabel')}</Label>
                     <Input
                       value={dressCode}
                       onChange={(e) => setDressCode(e.target.value)}
-                      placeholder="e.g., All Black Professional"
+                      placeholder={t('dispatch.dressCodePlaceholder')}
                       className="h-8 text-xs"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="text-xs font-semibold">Target Sub-Event</Label>
+                    <Label className="text-xs font-semibold">{t('dispatch.targetSubEventLabel')}</Label>
                     <Select value={selectedSubEventId} onValueChange={(val) => setSelectedSubEventId(val || 'all')}>
                       <SelectTrigger className="h-8 text-xs">
-                        <SelectValue placeholder="All Functions" />
+                        <SelectValue placeholder={t('dispatch.entireEventLabel')} />
                       </SelectTrigger>
                       <SelectContent className="max-h-52">
                         <SelectItem value="all" className="text-xs">
-                          Overall Event (All Functions)
+                          {t('dispatch.overallEventFunctions')}
                         </SelectItem>
                         {subEvents.map((s: any) => (
                           <SelectItem key={s.id} value={s.id} className="text-xs">
@@ -436,23 +440,23 @@ _Generated via FRAMIQ Shoot Logistics_`;
 
                 {/* Special Instructions */}
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Special Instructions & Guidelines</Label>
+                  <Label className="text-xs font-semibold">{t('dispatch.specialInstrLabel')}</Label>
                   <Textarea
                     rows={2}
                     value={specialNotes}
                     onChange={(e) => setSpecialNotes(e.target.value)}
-                    placeholder="e.g., Drone flights allowed after 07:00 PM. Dual card recording mandatory."
+                    placeholder={t('dispatch.specialInstrPlaceholder')}
                     className="text-xs resize-none"
                   />
                 </div>
 
                 {/* Target Recipients Checklist */}
                 <div className="space-y-1.5 pt-1">
-                  <Label className="text-xs font-semibold">Select WhatsApp Recipients</Label>
+                  <Label className="text-xs font-semibold">{t('dispatch.selectWhatsappRecipients')}</Label>
                   <div className="max-h-32 overflow-y-auto border rounded-xl p-2 space-y-1 bg-muted/20">
                     {uniqueCrew.length === 0 ? (
                       <div className="text-center py-2 text-xs text-muted-foreground italic">
-                        No assigned crew members found.
+                        {t('dispatch.noAssignedCrewFound')}
                       </div>
                     ) : (
                       uniqueCrew.map((c) => {
@@ -481,7 +485,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
                               )}
                             </span>
                             <span className="text-[10px] text-muted-foreground font-mono">
-                              {c.phone || 'No Phone'}
+                              {c.phone || '—'}
                             </span>
                           </label>
                         );
@@ -496,7 +500,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
                 <div className="flex items-center justify-between">
                   <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                     <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Live WhatsApp Call Sheet Preview</span>
+                    <span>{t('dispatch.livePreviewLabel')}</span>
                   </Label>
 
                   <Button
@@ -507,7 +511,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
                     className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground"
                   >
                     {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                    <span>{copied ? t('dispatch.copiedBtn') : t('dispatch.copyBtn')}</span>
                   </Button>
                 </div>
 
@@ -523,10 +527,10 @@ _Generated via FRAMIQ Shoot Logistics_`;
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Direct WhatsApp Click-to-Chat Links Ready:</span>
+                    <span>{t('dispatch.directLinksReady')}</span>
                   </span>
                   <Badge variant="secondary" className="bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px]">
-                    {dispatchedUrls.length} Dispatched
+                    {t('dispatch.dispatchedCount', { count: dispatchedUrls.length })}
                   </Badge>
                 </div>
 
@@ -540,7 +544,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors shadow-2xs"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      <span>Send to {item.name}</span>
+                      <span>{t('dispatch.sendToPersonBtn', { name: item.name })}</span>
                       <ExternalLink className="w-3 h-3 opacity-80" />
                     </a>
                   ))}
@@ -556,7 +560,7 @@ _Generated via FRAMIQ Shoot Logistics_`;
                 onClick={() => setDialogOpen(false)}
                 className="text-xs"
               >
-                Close
+                {t('common.close')}
               </Button>
               <Button
                 type="submit"
@@ -565,7 +569,9 @@ _Generated via FRAMIQ Shoot Logistics_`;
                 className="text-xs font-bold gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{isDispatching ? 'Dispatching...' : 'Dispatch Call Sheet via WhatsApp'}</span>
+                <span>
+                  {isDispatching ? t('dispatch.dispatchingCallSheet') : t('dispatch.dispatchViaWhatsappBtn')}
+                </span>
               </Button>
             </DialogFooter>
           </form>

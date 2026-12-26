@@ -52,6 +52,7 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { WhatsAppButton } from '@/components/ui/whatsapp-button';
 import { buildGuestLeadPromoMessage } from '@/utils/whatsapp.utils';
 import type { MarketingGuestLeadItem } from '@/actions/marketing.actions';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface GuestLeadsClientProps {
   initialLeads: MarketingGuestLeadItem[];
@@ -66,6 +67,7 @@ export function GuestLeadsClient({
   tenantSlug,
   universalQrCode,
 }: GuestLeadsClientProps) {
+  const { t } = useTranslation();
   const [leads, setLeads] = React.useState<MarketingGuestLeadItem[]>(initialLeads);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<'ALL' | 'MATCHED' | 'PENDING'>('ALL');
@@ -150,7 +152,7 @@ export function GuestLeadsClient({
   const handleCopyPhone = (leadId: string, phone: string) => {
     navigator.clipboard.writeText(phone);
     setCopiedId(leadId);
-    toast.success(`Copied +${phone} to clipboard`);
+    toast.success(t('marketing.toastPhoneCopied', { phone }));
     setTimeout(() => {
       setCopiedId(null);
     }, 2000);
@@ -190,7 +192,7 @@ export function GuestLeadsClient({
   const handleCopyQrLink = () => {
     if (!universalQrUrl) return;
     navigator.clipboard.writeText(universalQrUrl);
-    toast.success('Universal Studio QR Link copied to clipboard');
+    toast.success(t('marketing.toastQrLinkCopied'));
   };
 
   return (
@@ -200,15 +202,14 @@ export function GuestLeadsClient({
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-foreground font-heading">
-              AI Leads &amp; Marketing Hub
+              {t('marketing.pageTitle')}
             </h1>
             <Badge variant="outline" className="text-primary border-primary/30 text-xs">
-              Phase 11 CRM
+              {t('marketing.phaseBadge')}
             </Badge>
           </div>
           <p className="text-muted-foreground text-sm mt-1">
-            Review guest leads captured via Universal Studio QR, track AI face matching status, and dispatch
-            Click-to-WhatsApp promotional campaigns with zero Meta API costs.
+            {t('marketing.pageDesc')}
           </p>
         </div>
 
@@ -219,10 +220,10 @@ export function GuestLeadsClient({
               size="sm"
               onClick={handleCopyQrLink}
               className="gap-1.5 shrink-0"
-              title="Copy public QR link to test or generate acrylic standees"
+              title={t('marketing.copyGuestQrBtn')}
             >
               <QrCode className="h-4 w-4 text-primary" />
-              <span>Copy Guest QR Link</span>
+              <span>{t('marketing.copyGuestQrBtn')}</span>
             </Button>
             <Button
               variant="default"
@@ -231,7 +232,7 @@ export function GuestLeadsClient({
               className="gap-1.5 shrink-0"
             >
               <ExternalLink className="h-4 w-4" />
-              <span>Open Public Portal</span>
+              <span>{t('marketing.openPublicPortalBtn')}</span>
             </Button>
           </div>
         )}
@@ -242,7 +243,7 @@ export function GuestLeadsClient({
         <Card className="border-border/60 shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Guest Leads
+              {t('marketing.kpiTotalLeads')}
             </CardTitle>
             <div className="h-8 w-8 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <Users className="h-4 w-4" />
@@ -251,7 +252,9 @@ export function GuestLeadsClient({
           <CardContent>
             <div className="text-2xl font-bold font-heading">{kpis.total}</div>
             <p className="text-xs text-muted-foreground mt-1">
-              Captured across {kpis.eventsCovered} event{kpis.eventsCovered === 1 ? '' : 's'}
+              {kpis.eventsCovered === 1
+                ? t('marketing.kpiAcrossEventsSingle')
+                : t('marketing.kpiAcrossEventsPlural', { count: kpis.eventsCovered })}
             </p>
           </CardContent>
         </Card>
@@ -259,7 +262,7 @@ export function GuestLeadsClient({
         <Card className="border-border/60 shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              AI Face Matched
+              {t('marketing.kpiAiMatched')}
             </CardTitle>
             <div className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <Sparkles className="h-4 w-4" />
@@ -270,7 +273,9 @@ export function GuestLeadsClient({
               {kpis.matched}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              {kpis.total > 0 ? Math.round((kpis.matched / kpis.total) * 100) : 0}% recognition rate
+              {t('marketing.kpiRecognitionRate', {
+                rate: kpis.total > 0 ? Math.round((kpis.matched / kpis.total) * 100) : 0,
+              })}
             </p>
           </CardContent>
         </Card>
@@ -278,7 +283,7 @@ export function GuestLeadsClient({
         <Card className="border-border/60 shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Pending AI Matching
+              {t('marketing.kpiPendingMatching')}
             </CardTitle>
             <div className="h-8 w-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <Clock className="h-4 w-4" />
@@ -289,7 +294,7 @@ export function GuestLeadsClient({
               {kpis.pending}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Awaiting gallery upload / Rekognition
+              {t('marketing.kpiPendingSub')}
             </p>
           </CardContent>
         </Card>
@@ -297,7 +302,7 @@ export function GuestLeadsClient({
         <Card className="border-border/60 shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              WhatsApp Reachable
+              {t('marketing.kpiWhatsappReachable')}
             </CardTitle>
             <div className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <MessageSquare className="h-4 w-4" />
@@ -308,7 +313,7 @@ export function GuestLeadsClient({
               {leads.filter((l) => l.whatsappNumber).length}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              100% verified Indian mobile numbers
+              {t('marketing.kpiWhatsappSub')}
             </p>
           </CardContent>
         </Card>
@@ -319,7 +324,7 @@ export function GuestLeadsClient({
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search by guest name, phone, or event..."
+            placeholder={t('marketing.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-9 h-9"
@@ -333,12 +338,12 @@ export function GuestLeadsClient({
             onValueChange={(val) => setStatusFilter((val as 'ALL' | 'MATCHED' | 'PENDING') || 'ALL')}
           >
             <SelectTrigger className="w-[140px] h-9 text-xs">
-              <SelectValue placeholder="All Status" />
+              <SelectValue placeholder={t('marketing.allStatusOpt')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Status</SelectItem>
-              <SelectItem value="MATCHED">✓ Matched</SelectItem>
-              <SelectItem value="PENDING">⏳ Pending</SelectItem>
+              <SelectItem value="ALL">{t('marketing.allStatusOpt')}</SelectItem>
+              <SelectItem value="MATCHED">{t('marketing.matchedOpt')}</SelectItem>
+              <SelectItem value="PENDING">{t('marketing.pendingOpt')}</SelectItem>
             </SelectContent>
           </Select>
 
@@ -346,10 +351,10 @@ export function GuestLeadsClient({
           {uniqueEvents.length > 0 && (
             <Select value={eventFilter} onValueChange={(val) => setEventFilter(val || 'ALL')}>
               <SelectTrigger className="w-[160px] h-9 text-xs truncate">
-                <SelectValue placeholder="All Events" />
+                <SelectValue placeholder={t('marketing.allEventsOpt')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ALL">All Events</SelectItem>
+                <SelectItem value="ALL">{t('marketing.allEventsOpt')}</SelectItem>
                 {uniqueEvents.map((evt) => (
                   <SelectItem key={evt.id} value={evt.id} className="text-xs truncate">
                     {evt.title}
@@ -365,12 +370,12 @@ export function GuestLeadsClient({
             onValueChange={(val) => setSortBy((val as 'NEWEST' | 'OLDEST' | 'NAME_ASC') || 'NEWEST')}
           >
             <SelectTrigger className="w-[130px] h-9 text-xs">
-              <SelectValue placeholder="Sort" />
+              <SelectValue placeholder={t('marketing.sortNewest')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="NEWEST">Newest First</SelectItem>
-              <SelectItem value="OLDEST">Oldest First</SelectItem>
-              <SelectItem value="NAME_ASC">Name (A-Z)</SelectItem>
+              <SelectItem value="NEWEST">{t('marketing.sortNewest')}</SelectItem>
+              <SelectItem value="OLDEST">{t('marketing.sortOldest')}</SelectItem>
+              <SelectItem value="NAME_ASC">{t('marketing.sortNameAsc')}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -382,12 +387,20 @@ export function GuestLeadsClient({
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
-                <TableHead className="w-[260px] font-semibold text-foreground">Guest</TableHead>
-                <TableHead className="w-[190px] font-semibold text-foreground">WhatsApp Number</TableHead>
-                <TableHead className="w-[240px] font-semibold text-foreground">Source Event</TableHead>
-                <TableHead className="w-[180px] font-semibold text-foreground">Match Status</TableHead>
+                <TableHead className="w-[260px] font-semibold text-foreground">
+                  {t('marketing.colGuest')}
+                </TableHead>
+                <TableHead className="w-[190px] font-semibold text-foreground">
+                  {t('marketing.colWhatsappNumber')}
+                </TableHead>
+                <TableHead className="w-[240px] font-semibold text-foreground">
+                  {t('marketing.colSourceEvent')}
+                </TableHead>
+                <TableHead className="w-[180px] font-semibold text-foreground">
+                  {t('marketing.colMatchStatus')}
+                </TableHead>
                 <TableHead className="w-[220px] text-right font-semibold text-foreground pr-6">
-                  Actions
+                  {t('common.actions')}
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -400,11 +413,13 @@ export function GuestLeadsClient({
                         <Users className="h-6 w-6" />
                       </div>
                       <div className="space-y-1">
-                        <p className="text-base font-medium text-foreground">No guest leads found</p>
+                        <p className="text-base font-medium text-foreground">
+                          {t('marketing.emptyTitle')}
+                        </p>
                         <p className="text-sm text-muted-foreground max-w-sm">
                           {searchQuery || statusFilter !== 'ALL' || eventFilter !== 'ALL'
-                            ? 'Try clearing your search filters to view all leads.'
-                            : 'Place your Universal Studio QR acrylic standee at event entrance desks to collect leads.'}
+                            ? t('marketing.emptyFilteredDesc')
+                            : t('marketing.emptyStandeeDesc')}
                         </p>
                       </div>
                       {universalQrUrl && !searchQuery && (
@@ -415,7 +430,7 @@ export function GuestLeadsClient({
                           className="mt-2 gap-1.5"
                         >
                           <QrCode className="h-4 w-4" />
-                          <span>Copy Standee QR Link</span>
+                          <span>{t('marketing.copyStandeeQrBtn')}</span>
                         </Button>
                       )}
                     </div>
@@ -519,7 +534,7 @@ export function GuestLeadsClient({
                           </div>
                         ) : (
                           <span className="inline-flex items-center text-xs text-muted-foreground italic">
-                            Universal Studio Walk-in
+                            {t('marketing.walkInSource')}
                           </span>
                         )}
                       </TableCell>
@@ -530,7 +545,7 @@ export function GuestLeadsClient({
                           <div className="space-y-1">
                             <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 gap-1 text-[11px] font-medium">
                               <Sparkles className="h-3 w-3" />
-                              <span>Matched ({lead.matchedPhotosCount} photos)</span>
+                              <span>{t('marketing.matchedPhotosBadge', { count: lead.matchedPhotosCount })}</span>
                             </Badge>
                           </div>
                         ) : (
@@ -539,7 +554,7 @@ export function GuestLeadsClient({
                             className="text-amber-600 dark:text-amber-400 border-amber-500/30 gap-1 text-[11px] font-normal"
                           >
                             <Clock className="h-3 w-3" />
-                            <span>Pending Matching</span>
+                            <span>{t('marketing.pendingMatchingBadge')}</span>
                           </Badge>
                         )}
                       </TableCell>
@@ -550,9 +565,9 @@ export function GuestLeadsClient({
                           <WhatsAppButton
                             phone={lead.whatsappNumber}
                             messageText={defaultPromoText}
-                            label="Send Promo"
+                            label={t('marketing.sendPromoBtn')}
                             size="sm"
-                            title={`Send 10% promo to ${lead.guestName}`}
+                            title={`${t('marketing.sendPromoBtn')} — ${lead.guestName}`}
                           />
 
                           <Button
@@ -560,9 +575,9 @@ export function GuestLeadsClient({
                             size="sm"
                             onClick={() => handleOpenPromoModal(lead)}
                             className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                            title="Customize promotional message & discount"
+                            title={t('marketing.promoModalTitle')}
                           >
-                            Customize
+                            {t('marketing.customizeBtn')}
                           </Button>
                         </div>
                       </TableCell>
@@ -581,10 +596,10 @@ export function GuestLeadsClient({
           <DialogContent className="max-w-md p-6">
             <DialogHeader>
               <DialogTitle className="text-lg font-heading">
-                {previewLead.guestName}&apos;s Reference Selfie
+                {t('marketing.selfieModalTitle', { name: previewLead.guestName })}
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Captured for biometric face indexing.
+                {t('marketing.selfieModalDesc')}
               </DialogDescription>
             </DialogHeader>
 
@@ -600,28 +615,28 @@ export function GuestLeadsClient({
                 ) : (
                   <div className="text-center text-muted-foreground text-sm">
                     <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                    No image available
+                    {t('marketing.noImageAvail')}
                   </div>
                 )}
               </div>
 
               <div className="bg-muted/40 rounded-lg p-3 text-xs space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">WhatsApp:</span>
+                  <span className="text-muted-foreground">{t('common.whatsapp')}:</span>
                   <span className="font-mono font-medium">+{previewLead.whatsappNumber}</span>
                 </div>
                 {previewLead.booking && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Event:</span>
+                    <span className="text-muted-foreground">{t('marketing.colSourceEvent')}:</span>
                     <span className="font-medium text-right">{previewLead.booking.title}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Status:</span>
+                  <span className="text-muted-foreground">{t('quotations.colStatus')}:</span>
                   <span className="font-medium">
                     {previewLead.isMatched
-                      ? `Matched (${previewLead.matchedPhotosCount} photos)`
-                      : 'Pending AI Rekognition Indexing'}
+                      ? t('marketing.matchedPhotosBadge', { count: previewLead.matchedPhotosCount })
+                      : t('marketing.pendingIndexingText')}
                   </span>
                 </div>
               </div>
@@ -629,7 +644,7 @@ export function GuestLeadsClient({
 
             <DialogFooter className="flex sm:justify-between items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setPreviewLead(null)}>
-                Close
+                {t('common.close')}
               </Button>
               <WhatsAppButton
                 phone={previewLead.whatsappNumber}
@@ -638,7 +653,7 @@ export function GuestLeadsClient({
                   studioName,
                   discountPercentage: 10,
                 })}
-                label="Send WhatsApp"
+                label={t('marketing.sendWhatsappBtn')}
                 size="sm"
               />
             </DialogFooter>
@@ -652,17 +667,17 @@ export function GuestLeadsClient({
           <DialogContent className="max-w-lg p-6">
             <DialogHeader>
               <DialogTitle className="text-lg font-heading">
-                Customize WhatsApp Message
+                {t('marketing.promoModalTitle')}
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Fine-tune the promotional offer before launching Click-to-WhatsApp.
+                {t('marketing.promoModalDesc')}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 my-2">
               <div>
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Discount Percentage
+                  {t('marketing.discountPctLabel')}
                 </label>
                 <div className="flex items-center gap-2 mt-1.5">
                   {[10, 15, 20, 25].map((discount) => (
@@ -674,7 +689,7 @@ export function GuestLeadsClient({
                       onClick={() => handleDiscountChange(discount)}
                       className="h-8 text-xs font-semibold"
                     >
-                      {discount}% OFF
+                      {t('marketing.discountOffPill', { pct: discount })}
                     </Button>
                   ))}
                 </div>
@@ -682,7 +697,7 @@ export function GuestLeadsClient({
 
               <div>
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Message Preview
+                  {t('marketing.messagePreviewLabel')}
                 </label>
                 <textarea
                   rows={4}
@@ -695,20 +710,19 @@ export function GuestLeadsClient({
               <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
                 <span>
-                  Clicking <strong>Launch WhatsApp</strong> opens WhatsApp Web or the WhatsApp Desktop/Mobile app
-                  with the recipient and message pre-filled. No Meta API credits are consumed.
+                  {t('marketing.zeroCostBanner')}
                 </span>
               </div>
             </div>
 
             <DialogFooter className="flex sm:justify-between items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setPromoLead(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <WhatsAppButton
                 phone={promoLead.whatsappNumber}
                 messageText={customMessage}
-                label="Launch WhatsApp"
+                label={t('marketing.launchWhatsappBtn')}
                 size="sm"
                 onClick={() => setPromoLead(null)}
               />

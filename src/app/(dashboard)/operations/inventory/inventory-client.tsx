@@ -39,6 +39,7 @@ import { AddEquipmentModal } from '@/components/features/operations/inventory/ad
 import { toggleAdvancedInventoryAction } from '@/actions/inventory.actions';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface EquipmentRecord {
   id: string;
@@ -105,6 +106,7 @@ export function InventoryClient({
   initialActiveAllocations,
   initialMaintenanceRecords,
 }: InventoryClientProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -150,11 +152,11 @@ export function InventoryClient({
         startTransition(() => router.refresh());
       } else {
         setIsAdvancedEnabled(!checked);
-        toast.error(res.error || 'Failed to update setting');
+        toast.error(res.error || t('inventory.toastSettingFailed'));
       }
     } catch {
       setIsAdvancedEnabled(!checked);
-      toast.error('Failed to communicate with server');
+      toast.error(t('inventory.toastServerErr'));
     }
   };
 
@@ -178,25 +180,25 @@ export function InventoryClient({
       case 'AVAILABLE':
         return (
           <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 font-semibold text-[11px]">
-            Available
+            {t('dispatch.assetStatuses.AVAILABLE')}
           </Badge>
         );
       case 'IN_USE':
         return (
           <Badge variant="outline" className="bg-blue-500/10 text-blue-600 border-blue-500/20 font-semibold text-[11px]">
-            In Use on Shoot
+            {t('inventory.inUseOnShootBadge')}
           </Badge>
         );
       case 'MAINTENANCE':
         return (
           <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/20 font-semibold text-[11px]">
-            In Maintenance
+            {t('inventory.inMaintenanceBadge')}
           </Badge>
         );
       case 'RETIRED':
         return (
           <Badge variant="outline" className="bg-muted text-muted-foreground border-border text-[11px]">
-            Retired
+            {t('dispatch.assetStatuses.RETIRED')}
           </Badge>
         );
       default:
@@ -230,10 +232,10 @@ export function InventoryClient({
             </div>
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                Warehouse Operations & Asset Inventory
+                {t('inventory.pageTitle')}
               </h1>
               <p className="text-xs text-muted-foreground">
-                Enterprise barcode dispatch, digital checklists, camera telemetry, and vendor maintenance.
+                {t('inventory.pageDesc')}
               </p>
             </div>
           </div>
@@ -246,10 +248,10 @@ export function InventoryClient({
             <QrCode className="w-4 h-4 text-primary" />
             <div className="text-left">
               <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Enterprise QR Mode
+                {t('inventory.enterpriseQrMode')}
               </div>
               <div className="text-xs font-semibold text-foreground">
-                {isAdvancedEnabled ? 'Strict Verification' : 'Simple Frictionless'}
+                {isAdvancedEnabled ? t('inventory.strictVerification') : t('inventory.simpleFrictionless')}
               </div>
             </div>
             <Switch
@@ -270,7 +272,7 @@ export function InventoryClient({
             className="font-semibold text-xs border-primary/30 text-primary hover:bg-primary/5"
           >
             <Scan className="w-3.5 h-3.5 mr-1.5" />
-            QR Dispatch / Return
+            {t('inventory.qrDispatchReturnBtn')}
           </Button>
 
           <Button
@@ -284,7 +286,7 @@ export function InventoryClient({
             className="font-semibold text-xs border-amber-500/30 text-amber-600 hover:bg-amber-500/10"
           >
             <Wrench className="w-3.5 h-3.5 mr-1.5" />
-            Log Maintenance
+            {t('inventory.logMaintenanceBtn')}
           </Button>
 
           <Button
@@ -293,7 +295,7 @@ export function InventoryClient({
             className="font-semibold text-xs bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="w-3.5 h-3.5 mr-1.5" />
-            Register Asset
+            {t('inventory.registerAssetBtn')}
           </Button>
         </div>
       </div>
@@ -304,10 +306,10 @@ export function InventoryClient({
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                Total Assets
+                {t('inventory.kpiTotalAssets')}
               </span>
               <div className="text-2xl font-black text-foreground">{totalAssets}</div>
-              <p className="text-[10px] text-muted-foreground">Active studio hardware</p>
+              <p className="text-[10px] text-muted-foreground">{t('inventory.kpiTotalAssetsSub')}</p>
             </div>
             <div className="p-3 rounded-2xl bg-primary/10 text-primary">
               <Boxes className="w-5 h-5" />
@@ -319,12 +321,12 @@ export function InventoryClient({
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                In Field / Shoot
+                {t('inventory.kpiInField')}
               </span>
               <div className="text-2xl font-black text-blue-600 dark:text-blue-400">
                 {inUseCount}
               </div>
-              <p className="text-[10px] text-muted-foreground">Dispatched to crew</p>
+              <p className="text-[10px] text-muted-foreground">{t('inventory.kpiInFieldSub')}</p>
             </div>
             <div className="p-3 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
               <ArrowUpRight className="w-5 h-5" />
@@ -336,12 +338,12 @@ export function InventoryClient({
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                In Maintenance
+                {t('dispatch.inMaintenanceStat')}
               </span>
               <div className="text-2xl font-black text-amber-600 dark:text-amber-400">
                 {inMaintenanceCount}
               </div>
-              <p className="text-[10px] text-muted-foreground">Vendor repairs & service</p>
+              <p className="text-[10px] text-muted-foreground">{t('inventory.kpiInMaintenanceSub')}</p>
             </div>
             <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
               <Wrench className="w-5 h-5" />
@@ -353,12 +355,12 @@ export function InventoryClient({
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                High Shutter Wear
+                {t('inventory.kpiHighShutter')}
               </span>
               <div className="text-2xl font-black text-red-600 dark:text-red-400">
                 {highShutterCount}
               </div>
-              <p className="text-[10px] text-muted-foreground">&gt;100k shutter clicks</p>
+              <p className="text-[10px] text-muted-foreground">{t('inventory.kpiHighShutterSub')}</p>
             </div>
             <div className="p-3 rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400">
               <AlertTriangle className="w-5 h-5" />
@@ -372,15 +374,15 @@ export function InventoryClient({
         <TabsList className="bg-muted/70 p-1 rounded-xl">
           <TabsTrigger value="registry" className="text-xs font-semibold px-4 py-1.5">
             <Boxes className="w-3.5 h-3.5 mr-1.5" />
-            Asset Registry ({initialEquipments.length})
+            {t('inventory.tabRegistry', { count: initialEquipments.length })}
           </TabsTrigger>
           <TabsTrigger value="allocations" className="text-xs font-semibold px-4 py-1.5">
             <ArrowUpRight className="w-3.5 h-3.5 mr-1.5" />
-            Shoot Allocations ({initialActiveAllocations.length})
+            {t('inventory.tabAllocations', { count: initialActiveAllocations.length })}
           </TabsTrigger>
           <TabsTrigger value="maintenance" className="text-xs font-semibold px-4 py-1.5">
             <Wrench className="w-3.5 h-3.5 mr-1.5" />
-            Maintenance & Repairs ({initialMaintenanceRecords.length})
+            {t('inventory.tabMaintenance', { count: initialMaintenanceRecords.length })}
           </TabsTrigger>
         </TabsList>
 
@@ -391,7 +393,7 @@ export function InventoryClient({
             <div className="relative flex-1 max-w-sm">
               <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-muted-foreground" />
               <Input
-                placeholder="Search by name, brand, serial #, asset tag..."
+                placeholder={t('inventory.searchToolbarPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-8 text-xs h-8"
@@ -404,13 +406,13 @@ export function InventoryClient({
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
               >
-                <option value="ALL">All Categories</option>
-                <option value="CAMERA">Cameras</option>
-                <option value="LENS">Lenses</option>
-                <option value="DRONE">Drones</option>
-                <option value="LIGHTING">Lighting</option>
-                <option value="AUDIO">Audio</option>
-                <option value="ACCESSORY">Accessories</option>
+                <option value="ALL">{t('dispatch.allCategories')}</option>
+                <option value="CAMERA">{t('dispatch.equipmentCategories.CAMERA')}</option>
+                <option value="LENS">{t('dispatch.equipmentCategories.LENS')}</option>
+                <option value="DRONE">{t('dispatch.equipmentCategories.DRONE')}</option>
+                <option value="LIGHTING">{t('dispatch.equipmentCategories.LIGHTING')}</option>
+                <option value="AUDIO">{t('dispatch.equipmentCategories.AUDIO')}</option>
+                <option value="ACCESSORY">{t('dispatch.equipmentCategories.ACCESSORY')}</option>
               </select>
 
               <select
@@ -418,11 +420,11 @@ export function InventoryClient({
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
-                <option value="ALL">All Statuses</option>
-                <option value="AVAILABLE">Available</option>
-                <option value="IN_USE">In Use</option>
-                <option value="MAINTENANCE">Maintenance</option>
-                <option value="RETIRED">Retired</option>
+                <option value="ALL">{t('dispatch.allStatuses')}</option>
+                <option value="AVAILABLE">{t('dispatch.assetStatuses.AVAILABLE')}</option>
+                <option value="IN_USE">{t('dispatch.assetStatuses.IN_USE')}</option>
+                <option value="MAINTENANCE">{t('dispatch.assetStatuses.MAINTENANCE')}</option>
+                <option value="RETIRED">{t('dispatch.assetStatuses.RETIRED')}</option>
               </select>
             </div>
           </div>
@@ -433,20 +435,20 @@ export function InventoryClient({
               <table className="w-full text-left text-xs">
                 <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border/60">
                   <tr>
-                    <th className="py-3 px-4">Asset Tag / QR</th>
-                    <th className="py-3 px-4">Equipment & Model</th>
-                    <th className="py-3 px-4">Category</th>
-                    <th className="py-3 px-4">Serial Number</th>
-                    <th className="py-3 px-4">Shutter Count</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Quick Actions</th>
+                    <th className="py-3 px-4">{t('inventory.colAssetTagQr')}</th>
+                    <th className="py-3 px-4">{t('inventory.colEquipModel')}</th>
+                    <th className="py-3 px-4">{t('reports.colCategory')}</th>
+                    <th className="py-3 px-4">{t('dispatch.colSerialNumber')}</th>
+                    <th className="py-3 px-4">{t('inventory.colShutterCount')}</th>
+                    <th className="py-3 px-4">{t('quotations.colStatus')}</th>
+                    <th className="py-3 px-4 text-right">{t('inventory.colQuickActions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {filteredEquipments.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-8 text-center text-muted-foreground">
-                        No equipment found matching criteria.
+                        {t('inventory.noEquipMatch')}
                       </td>
                     </tr>
                   ) : (
@@ -461,10 +463,10 @@ export function InventoryClient({
                               type="button"
                               onClick={() => setViewingQrItem(item)}
                               className="group flex items-center gap-1.5 font-mono font-bold text-xs bg-muted/60 hover:bg-primary/10 hover:text-primary px-2 py-1 rounded-md transition-colors"
-                              title="Click to view QR Standee"
+                              title={t('inventory.clickViewQrTitle')}
                             >
                               <QrCode className="w-3.5 h-3.5 text-muted-foreground group-hover:text-primary" />
-                              <span>{item.assetTag || 'UNTAGGED'}</span>
+                              <span>{item.assetTag || t('inventory.untagged')}</span>
                             </button>
                           </td>
 
@@ -480,7 +482,11 @@ export function InventoryClient({
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-1.5">
                               {getCategoryIcon(item.category)}
-                              <span className="capitalize">{item.category.toLowerCase()}</span>
+                              <span>
+                                {t(`dispatch.equipmentCategories.${item.category}`, {
+                                  defaultValue: item.category,
+                                })}
+                              </span>
                             </div>
                           </td>
 
@@ -504,7 +510,7 @@ export function InventoryClient({
                                       variant="outline"
                                       className="text-[9px] px-1 py-0 bg-red-500/10 text-red-500 border-red-500/20"
                                     >
-                                      High Wear
+                                      {t('inventory.highWearBadge')}
                                     </Badge>
                                   )}
                                 </div>
@@ -532,7 +538,9 @@ export function InventoryClient({
                             {getStatusBadge(item.status)}
                             {item.status === 'IN_USE' && activeAlloc && (
                               <div className="text-[10px] text-muted-foreground truncate max-w-[140px] pt-0.5">
-                                Crew: {activeAlloc.assignedTo?.name || 'Assigned'}
+                                {t('inventory.crewPrefix', {
+                                  name: activeAlloc.assignedTo?.name || t('inventory.assignedFallback'),
+                                })}
                               </div>
                             )}
                           </td>
@@ -549,10 +557,10 @@ export function InventoryClient({
                                     setMaintenanceModalMode('SEND');
                                     setIsMaintenanceModalOpen(true);
                                   }}
-                                  title="Send to Maintenance"
+                                  title={t('inventory.sendToMaintenanceTitle')}
                                 >
                                   <Wrench className="w-3.5 h-3.5 mr-1" />
-                                  Service
+                                  {t('inventory.serviceBtn')}
                                 </Button>
                               )}
 
@@ -585,7 +593,7 @@ export function InventoryClient({
                                   }}
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                                  Resolve
+                                  {t('inventory.resolveBtn')}
                                 </Button>
                               )}
                             </div>
@@ -607,19 +615,19 @@ export function InventoryClient({
               <table className="w-full text-left text-xs">
                 <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border/60">
                   <tr>
-                    <th className="py-3 px-4">Equipment</th>
-                    <th className="py-3 px-4">Asset Tag</th>
-                    <th className="py-3 px-4">Shoot Booking</th>
-                    <th className="py-3 px-4">Assigned Crew Member</th>
-                    <th className="py-3 px-4">Allocation Status</th>
-                    <th className="py-3 px-4 text-right">Dispatch Action</th>
+                    <th className="py-3 px-4">{t('inventory.colEquipment')}</th>
+                    <th className="py-3 px-4">{t('inventory.colAssetTag')}</th>
+                    <th className="py-3 px-4">{t('inventory.colShootBooking')}</th>
+                    <th className="py-3 px-4">{t('inventory.colAssignedCrew')}</th>
+                    <th className="py-3 px-4">{t('inventory.colAllocStatus')}</th>
+                    <th className="py-3 px-4 text-right">{t('inventory.colDispatchAction')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {initialActiveAllocations.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-muted-foreground">
-                        No active gear allocations for shoots.
+                        {t('inventory.noActiveAllocs')}
                       </td>
                     </tr>
                   ) : (
@@ -629,7 +637,7 @@ export function InventoryClient({
                           {alloc.equipment.name}
                         </td>
                         <td className="py-3 px-4 font-mono font-bold text-xs">
-                          {alloc.equipment.assetTag || 'NO TAG'}
+                          {alloc.equipment.assetTag || t('inventory.noTag')}
                         </td>
                         <td className="py-3 px-4">
                           <div className="font-semibold text-foreground">
@@ -641,7 +649,7 @@ export function InventoryClient({
                         </td>
                         <td className="py-3 px-4">
                           <div className="font-medium text-foreground">
-                            {alloc.assignedTo?.name || 'Unassigned Freelancer'}
+                            {alloc.assignedTo?.name || t('inventory.unassignedFreelancer')}
                           </div>
                           {alloc.assignedTo?.phone && (
                             <div className="text-[10px] text-muted-foreground">
@@ -652,12 +660,12 @@ export function InventoryClient({
                         <td className="py-3 px-4">
                           {alloc.status === 'ALLOCATED' && (
                             <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/20 text-[10px] font-bold">
-                              Ready for Dispatch
+                              {t('inventory.readyForDispatchBadge')}
                             </Badge>
                           )}
                           {alloc.status === 'CHECKED_OUT' && (
                             <Badge variant="outline" className="bg-blue-500/10 text-blue-600 border-blue-500/20 text-[10px] font-bold">
-                              In Field
+                              {t('inventory.inFieldBadge')}
                             </Badge>
                           )}
                         </td>
@@ -673,7 +681,7 @@ export function InventoryClient({
                               }}
                             >
                               <ArrowUpRight className="w-3.5 h-3.5 mr-1" />
-                              Scan Out
+                              {t('inventory.scanOutBtn')}
                             </Button>
                           ) : (
                             <Button
@@ -686,7 +694,7 @@ export function InventoryClient({
                               }}
                             >
                               <ArrowDownLeft className="w-3.5 h-3.5 mr-1" />
-                              Check In
+                              {t('inventory.checkInBtn')}
                             </Button>
                           )}
                         </td>
@@ -706,20 +714,20 @@ export function InventoryClient({
               <table className="w-full text-left text-xs">
                 <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border/60">
                   <tr>
-                    <th className="py-3 px-4">Equipment Item</th>
-                    <th className="py-3 px-4">Vendor / Repair Center</th>
-                    <th className="py-3 px-4">Issue Category</th>
-                    <th className="py-3 px-4">Sent Date</th>
-                    <th className="py-3 px-4">Estimated/Actual Cost</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+                    <th className="py-3 px-4">{t('dispatch.colEquipmentItem')}</th>
+                    <th className="py-3 px-4">{t('inventory.colVendorCenter')}</th>
+                    <th className="py-3 px-4">{t('inventory.colIssueCategory')}</th>
+                    <th className="py-3 px-4">{t('inventory.colSentDate')}</th>
+                    <th className="py-3 px-4">{t('inventory.colEstActualCost')}</th>
+                    <th className="py-3 px-4">{t('quotations.colStatus')}</th>
+                    <th className="py-3 px-4 text-right">{t('common.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {initialMaintenanceRecords.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-8 text-center text-muted-foreground">
-                        No active or past maintenance records logged.
+                        {t('inventory.noMaintRecords')}
                       </td>
                     </tr>
                   ) : (
@@ -728,7 +736,7 @@ export function InventoryClient({
                         <td className="py-3 px-4">
                           <div className="font-semibold text-foreground">{m.equipment.name}</div>
                           <div className="text-[10px] font-mono text-muted-foreground">
-                            {m.equipment.assetTag || 'NO TAG'}
+                            {m.equipment.assetTag || t('inventory.noTag')}
                           </div>
                         </td>
                         <td className="py-3 px-4 font-medium text-foreground">{m.vendorName}</td>
@@ -750,11 +758,11 @@ export function InventoryClient({
                         <td className="py-3 px-4">
                           {m.status === 'OPEN' ? (
                             <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/20 font-bold text-[10px]">
-                              In Repair (Open)
+                              {t('inventory.inRepairOpenBadge')}
                             </Badge>
                           ) : (
                             <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 font-bold text-[10px]">
-                              Resolved
+                              {t('inventory.resolvedBadge')}
                             </Badge>
                           )}
                         </td>
@@ -771,7 +779,7 @@ export function InventoryClient({
                               }}
                             >
                               <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                              Resolve
+                              {t('inventory.resolveBtn')}
                             </Button>
                           )}
                         </td>
@@ -832,14 +840,14 @@ export function InventoryClient({
           >
             <div className="flex items-center justify-between pb-2 border-b">
               <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Equipment Asset Tag
+                {t('inventory.qrModalTitle')}
               </span>
               <button
                 type="button"
                 onClick={() => setViewingQrItem(null)}
                 className="text-xs text-muted-foreground hover:text-foreground"
               >
-                Close ✕
+                {t('common.close')} ✕
               </button>
             </div>
 
@@ -854,15 +862,20 @@ export function InventoryClient({
 
             <div>
               <h3 className="font-bold text-base text-foreground">{viewingQrItem.name}</h3>
-              <p className="font-mono text-xs text-primary font-bold">{viewingQrItem.assetTag || 'NO TAG'}</p>
+              <p className="font-mono text-xs text-primary font-bold">
+                {viewingQrItem.assetTag || t('inventory.noTag')}
+              </p>
               <p className="text-[11px] text-muted-foreground mt-1">
-                Serial: {viewingQrItem.serialNumber || 'N/A'} | Shutter: {viewingQrItem.currentShutterCount.toLocaleString()}
+                {t('inventory.qrModalSerialShutter', {
+                  serial: viewingQrItem.serialNumber || 'N/A',
+                  shutter: viewingQrItem.currentShutterCount.toLocaleString(),
+                })}
               </p>
             </div>
 
             <div className="pt-2 border-t flex justify-end">
               <Button size="sm" variant="outline" className="text-xs w-full" onClick={() => window.print()}>
-                Print Barcode / Asset Tag Sticker
+                {t('inventory.printBarcodeBtn')}
               </Button>
             </div>
           </div>

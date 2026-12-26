@@ -18,6 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Wrench, AlertOctagon, CheckCircle2, Loader2, IndianRupee, Calendar } from 'lucide-react';
 import { sendToMaintenanceAction, resolveMaintenanceAction } from '@/actions/inventory.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface EquipmentItemForMaintenance {
   id: string;
@@ -60,12 +61,12 @@ interface MaintenanceModalProps {
 }
 
 const ISSUE_CATEGORIES = [
-  { value: 'FUNGUS', label: 'Fungus & Moisture Cleaning (Optics)' },
-  { value: 'SENSOR', label: 'Sensor Cleaning & Calibration (Hot Pixels/Dust)' },
-  { value: 'SHUTTER', label: 'Shutter Unit Replacement & Recalibration' },
-  { value: 'PHYSICAL_DAMAGE', label: 'Physical Impact / Mount / Chassis Repair' },
-  { value: 'ELECTRONIC', label: 'Autofocus / Motherboard / Port Failure' },
-  { value: 'GENERAL_SERVICE', label: 'Preventative Studio Maintenance & Firmware' },
+  { value: 'FUNGUS', labelKey: 'inventory.issueFungus' },
+  { value: 'SENSOR', labelKey: 'inventory.issueSensor' },
+  { value: 'SHUTTER', labelKey: 'inventory.issueShutter' },
+  { value: 'PHYSICAL_DAMAGE', labelKey: 'inventory.issuePhysical' },
+  { value: 'ELECTRONIC', labelKey: 'inventory.issueElectronic' },
+  { value: 'GENERAL_SERVICE', labelKey: 'inventory.issueGeneral' },
 ];
 
 export function MaintenanceModal({
@@ -77,6 +78,7 @@ export function MaintenanceModal({
   mode = 'SEND',
   onSuccess,
 }: MaintenanceModalProps) {
+  const { t } = useTranslation();
   const [equipmentId, setEquipmentId] = useState<string>('');
   const [vendorName, setVendorName] = useState<string>('');
   const [issueCategory, setIssueCategory] = useState<string>('SENSOR');
@@ -87,7 +89,10 @@ export function MaintenanceModal({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
       if (mode === 'RESOLVE' && activeMaintenanceRecord) {
         setEquipmentId(activeMaintenanceRecord.equipmentId);
         setVendorName(activeMaintenanceRecord.vendorName);
@@ -105,7 +110,10 @@ export function MaintenanceModal({
         setReturnDate('');
         setNotes('');
       }
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [isOpen, mode, preselectedEquipmentId, activeMaintenanceRecord, allEquipment]);
 
   const selectedEquipment = allEquipment.find((e) => e.id === equipmentId);
@@ -115,11 +123,11 @@ export function MaintenanceModal({
 
     if (mode === 'SEND') {
       if (!equipmentId) {
-        toast.error('Please select an equipment item.');
+        toast.error(t('inventory.toastSelectEquip'));
         return;
       }
       if (!vendorName.trim()) {
-        toast.error('Please enter the repair service vendor or lab name.');
+        toast.error(t('inventory.toastEnterVendor'));
         return;
       }
 
@@ -136,22 +144,22 @@ export function MaintenanceModal({
         });
 
         if (!res.success) {
-          toast.error(res.error || 'Failed to send item to maintenance.');
+          toast.error(res.error || t('inventory.toastSendMaintFailed'));
           return;
         }
 
-        toast.success(res.message || 'Equipment successfully quarantined and logged to maintenance.');
+        toast.success(res.message || t('inventory.toastSendMaintSuccess'));
         onClose();
         if (onSuccess) onSuccess();
       } catch (err: any) {
-        toast.error(err?.message || 'Error occurred while logging maintenance.');
+        toast.error(err?.message || t('inventory.toastSendMaintFailed'));
       } finally {
         setIsSubmitting(false);
       }
     } else {
       // Resolve mode
       if (!activeMaintenanceRecord?.id) {
-        toast.error('Maintenance record ID is required to resolve.');
+        toast.error(t('inventory.toastMaintIdReq'));
         return;
       }
 
@@ -164,15 +172,15 @@ export function MaintenanceModal({
         });
 
         if (!res.success) {
-          toast.error(res.error || 'Failed to resolve maintenance.');
+          toast.error(res.error || t('inventory.toastResolveFailed'));
           return;
         }
 
-        toast.success(res.message || 'Maintenance resolved. Equipment is back to Available!');
+        toast.success(res.message || t('inventory.toastResolveSuccess'));
         onClose();
         if (onSuccess) onSuccess();
       } catch (err: any) {
-        toast.error(err?.message || 'Error occurred while resolving maintenance.');
+        toast.error(err?.message || t('inventory.toastResolveFailed'));
       } finally {
         setIsSubmitting(false);
       }
@@ -200,13 +208,13 @@ export function MaintenanceModal({
             <div>
               <DialogTitle className="text-xl font-bold tracking-tight">
                 {mode === 'SEND'
-                  ? 'Send Equipment to Maintenance & Servicing'
-                  : 'Resolve Maintenance & Return to Inventory'}
+                  ? t('inventory.maintSendTitle')
+                  : t('inventory.maintResolveTitle')}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
                 {mode === 'SEND'
-                  ? 'Quarantine item from active shoot dispatches and track vendor servicing.'
-                  : 'Record the completed servicing, final repair bill, and return asset to Available status.'}
+                  ? t('inventory.maintSendDesc')
+                  : t('inventory.maintResolveDesc')}
               </DialogDescription>
             </div>
           </div>
@@ -218,7 +226,7 @@ export function MaintenanceModal({
               {/* Select Equipment */}
               <div className="space-y-1.5">
                 <Label htmlFor="eqSelect" className="text-xs font-semibold">
-                  Select Equipment Item
+                  {t('inventory.selectEquipItemLabel')}
                 </Label>
                 <select
                   id="eqSelect"
@@ -226,22 +234,26 @@ export function MaintenanceModal({
                   value={equipmentId}
                   onChange={(e) => setEquipmentId(e.target.value)}
                 >
-                  <option value="">-- Choose Equipment --</option>
+                  <option value="">{t('inventory.chooseEquipOpt')}</option>
                   {allEquipment.map((eq) => (
                     <option key={eq.id} value={eq.id} disabled={eq.status === 'IN_USE'}>
-                      {eq.name} ({eq.assetTag || 'No Tag'}) — [{eq.status}]
-                      {eq.status === 'IN_USE' ? ' (In Use on Shoot)' : ''}
+                      {eq.name} ({eq.assetTag || t('inventory.noTag')}) — [{t(`dispatch.assetStatuses.${eq.status}`, { defaultValue: eq.status })}]
+                      {eq.status === 'IN_USE' ? ` ${t('inventory.inUseShootSuffix')}` : ''}
                     </option>
                   ))}
                 </select>
                 {selectedEquipment && (
                   <div className="p-2.5 rounded-lg bg-muted/40 border text-xs flex items-center justify-between">
                     <span>
-                      Serial: <strong>{selectedEquipment.serialNumber || 'N/A'}</strong> | Category:{' '}
-                      <strong>{selectedEquipment.category}</strong>
+                      {t('inventory.serialCatMeta', {
+                        serial: selectedEquipment.serialNumber || 'N/A',
+                        cat: t(`dispatch.equipmentCategories.${selectedEquipment.category}`, {
+                          defaultValue: selectedEquipment.category,
+                        }),
+                      })}
                     </span>
                     <Badge variant="outline" className="font-mono text-[11px]">
-                      {selectedEquipment.assetTag || 'UNTAGGED'}
+                      {selectedEquipment.assetTag || t('inventory.untagged')}
                     </Badge>
                   </div>
                 )}
@@ -251,11 +263,11 @@ export function MaintenanceModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="vendor" className="text-xs font-semibold">
-                    Authorized Vendor / Service Lab <span className="text-red-500">*</span>
+                    {t('inventory.vendorLabStar')} <span className="text-red-500">*</span>
                   </Label>
                   <Input
                     id="vendor"
-                    placeholder="e.g. Sony Service Center, Canon Pro..."
+                    placeholder={t('inventory.vendorLabPlaceholder')}
                     value={vendorName}
                     onChange={(e) => setVendorName(e.target.value)}
                     className="text-xs"
@@ -265,7 +277,7 @@ export function MaintenanceModal({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="category" className="text-xs font-semibold">
-                    Issue Category <span className="text-red-500">*</span>
+                    {t('inventory.issueCatStar')} <span className="text-red-500">*</span>
                   </Label>
                   <select
                     id="category"
@@ -275,7 +287,7 @@ export function MaintenanceModal({
                   >
                     {ISSUE_CATEGORIES.map((cat) => (
                       <option key={cat.value} value={cat.value}>
-                        {cat.label}
+                        {t(cat.labelKey)}
                       </option>
                     ))}
                   </select>
@@ -287,7 +299,7 @@ export function MaintenanceModal({
                 <div className="space-y-1.5">
                   <Label htmlFor="cost" className="text-xs font-semibold flex items-center gap-1">
                     <IndianRupee className="w-3.5 h-3.5 text-muted-foreground" />
-                    Estimated Servicing Cost (₹)
+                    {t('inventory.estServiceCostLabel')}
                   </Label>
                   <Input
                     id="cost"
@@ -303,7 +315,7 @@ export function MaintenanceModal({
                 <div className="space-y-1.5">
                   <Label htmlFor="returnDate" className="text-xs font-semibold flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                    Expected Return Date
+                    {t('inventory.expectedReturnDateLabel')}
                   </Label>
                   <Input
                     id="returnDate"
@@ -318,11 +330,11 @@ export function MaintenanceModal({
               {/* Problem Description */}
               <div className="space-y-1.5">
                 <Label htmlFor="desc" className="text-xs font-semibold">
-                  Problem Description & Symptoms
+                  {t('inventory.problemDescLabel')}
                 </Label>
                 <Textarea
                   id="desc"
-                  placeholder="Describe lens fungus location, shutter error code (ERR 20), sensor dust spots, drop marks..."
+                  placeholder={t('inventory.problemDescPlaceholder')}
                   value={issueDescription}
                   onChange={(e) => setIssueDescription(e.target.value)}
                   className="text-xs min-h-[70px]"
@@ -340,12 +352,14 @@ export function MaintenanceModal({
                   </Badge>
                 </div>
                 <p className="text-muted-foreground">
-                  Vendor: <strong>{activeMaintenanceRecord?.vendorName}</strong> | Category:{' '}
-                  <strong>{activeMaintenanceRecord?.issueCategory}</strong>
+                  {t('inventory.resolveVendorCatMeta', {
+                    vendor: activeMaintenanceRecord?.vendorName || '',
+                    cat: activeMaintenanceRecord?.issueCategory || '',
+                  })}
                 </p>
                 {activeMaintenanceRecord?.issueDescription && (
                   <p className="text-muted-foreground italic text-[11px]">
-                    "{activeMaintenanceRecord.issueDescription}"
+                    &ldquo;{activeMaintenanceRecord.issueDescription}&rdquo;
                   </p>
                 )}
               </div>
@@ -353,7 +367,7 @@ export function MaintenanceModal({
               <div className="space-y-1.5">
                 <Label htmlFor="actualCost" className="text-xs font-semibold flex items-center gap-1">
                   <IndianRupee className="w-3.5 h-3.5 text-muted-foreground" />
-                  Final Invoice / Actual Repair Cost (₹)
+                  {t('inventory.finalInvoiceCostLabel')}
                 </Label>
                 <Input
                   id="actualCost"
@@ -368,11 +382,11 @@ export function MaintenanceModal({
 
               <div className="space-y-1.5">
                 <Label htmlFor="resNotes" className="text-xs font-semibold">
-                  Resolution Notes & Vendor Invoice / Job Sheet #
+                  {t('inventory.resolutionNotesLabel')}
                 </Label>
                 <Textarea
                   id="resNotes"
-                  placeholder="e.g. Shutter replaced under warranty, sensor dry-cleaned, Job Sheet #SONY-99214..."
+                  placeholder={t('inventory.resolutionNotesPlaceholder')}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   className="text-xs min-h-[70px]"
@@ -383,7 +397,7 @@ export function MaintenanceModal({
 
           <DialogFooter className="pt-2 border-t gap-2 sm:gap-0">
             <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -398,12 +412,12 @@ export function MaintenanceModal({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                  Saving...
+                  {t('common.saving')}
                 </>
               ) : mode === 'SEND' ? (
-                'Quarantine Asset & Send to Maintenance'
+                t('inventory.quarantineSubmitBtn')
               ) : (
-                'Confirm Resolution & Return to Inventory'
+                t('inventory.confirmResolveBtn')
               )}
             </Button>
           </DialogFooter>

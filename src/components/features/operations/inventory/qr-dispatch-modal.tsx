@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { checkoutGearAction, checkinGearAction } from '@/actions/dispatch.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface AllocationItem {
   id: string;
@@ -77,12 +78,12 @@ interface QrDispatchModalProps {
 }
 
 const DEFAULT_ACCESSORIES = [
-  'Original Battery (100% Charged)',
-  'Dual High-Speed SD / CFexpress Cards',
-  'Lens Front & Rear Protective Caps',
-  'Dedicated Wall Charger & Cable',
-  'Camera / Gimbal Quick-Release Strap',
-  'Padded Weatherproof Transport Case',
+  { key: 'Original Battery (100% Charged)', labelKey: 'inventory.accBattery' },
+  { key: 'Dual High-Speed SD / CFexpress Cards', labelKey: 'inventory.accCards' },
+  { key: 'Lens Front & Rear Protective Caps', labelKey: 'inventory.accCaps' },
+  { key: 'Dedicated Wall Charger & Cable', labelKey: 'inventory.accCharger' },
+  { key: 'Camera / Gimbal Quick-Release Strap', labelKey: 'inventory.accStrap' },
+  { key: 'Padded Weatherproof Transport Case', labelKey: 'inventory.accCase' },
 ];
 
 export function QrDispatchModal({
@@ -94,6 +95,7 @@ export function QrDispatchModal({
   defaultMode = 'CHECKOUT',
   onSuccess,
 }: QrDispatchModalProps) {
+  const { t } = useTranslation();
   const [mode, setMode] = useState<'CHECKOUT' | 'CHECKIN'>(defaultMode);
   const [selectedAllocationId, setSelectedAllocationId] = useState<string>('');
   const [scannedAssetTag, setScannedAssetTag] = useState<string>('');
@@ -102,8 +104,10 @@ export function QrDispatchModal({
   const [isDamaged, setIsDamaged] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Dynamic accessories checklist state
-  const [checklist, setChecklist] = useState<Array<{ id: string; label: string; checked: boolean }>>([]);
+  // Dynamic accessories checklist state (keeps English key for backend JSON payload)
+  const [checklist, setChecklist] = useState<
+    Array<{ id: string; key: string; labelKey?: string; customLabel?: string; checked: boolean }>
+  >([]);
   const [customAccessory, setCustomAccessory] = useState<string>('');
 
   const scanInputRef = useRef<HTMLInputElement>(null);
@@ -120,10 +124,18 @@ export function QrDispatchModal({
   const selectedAllocation = activeAllocations.find((a) => a.id === selectedAllocationId);
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    let active = true;
+    const defaultEligible = activeAllocations.filter((alloc) =>
+      defaultMode === 'CHECKOUT'
+        ? alloc.status === 'ALLOCATED'
+        : alloc.status === 'CHECKED_OUT' || alloc.status === 'IN_FIELD'
+    );
+    Promise.resolve().then(() => {
+      if (!active) return;
       setMode(defaultMode);
       const targetId =
-        preselectedAllocationId || (eligibleAllocations.length > 0 ? eligibleAllocations[0].id : '');
+        preselectedAllocationId || (defaultEligible.length > 0 ? defaultEligible[0].id : '');
       setSelectedAllocationId(targetId);
       setScannedAssetTag('');
       setNotes('');
@@ -131,26 +143,37 @@ export function QrDispatchModal({
 
       // Initialize checklist
       setChecklist(
-        DEFAULT_ACCESSORIES.map((label, idx) => ({
+        DEFAULT_ACCESSORIES.map((acc, idx) => ({
           id: `acc-${idx}`,
-          label,
+          key: acc.key,
+          labelKey: acc.labelKey,
           checked: true,
         }))
       );
-    }
-  }, [isOpen, defaultMode, preselectedAllocationId]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, defaultMode, preselectedAllocationId, activeAllocations]);
 
   // When selected allocation changes, populate shutter count
   useEffect(() => {
-    if (selectedAllocation?.equipment?.currentShutterCount !== undefined) {
-      setShutterCount(selectedAllocation.equipment.currentShutterCount);
-    } else {
-      setShutterCount('');
-    }
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (selectedAllocation?.equipment?.currentShutterCount !== undefined) {
+        setShutterCount(selectedAllocation.equipment.currentShutterCount);
+      } else {
+        setShutterCount('');
+      }
+    });
     // Auto-focus scanner input in advanced mode
     if (isAdvancedInventoryEnabled && isOpen) {
       setTimeout(() => scanInputRef.current?.focus(), 150);
     }
+    return () => {
+      active = false;
+    };
   }, [selectedAllocationId, selectedAllocation, isAdvancedInventoryEnabled, isOpen]);
 
   // Tag validation check
@@ -167,11 +190,13 @@ export function QrDispatchModal({
 
   const handleAddCustomAccessory = () => {
     if (!customAccessory.trim()) return;
+    const label = customAccessory.trim();
     setChecklist((prev) => [
       ...prev,
       {
         id: `custom-${Date.now()}`,
-        label: customAccessory.trim(),
+        key: label,
+        customLabel: label,
         checked: true,
       },
     ]);
@@ -186,19 +211,22 @@ export function QrDispatchModal({
     e.preventDefault();
 
     if (!selectedAllocationId) {
-      toast.error('Please select an allocated gear item.');
+      toast.error(t('inventory.toastSelectAllocItem'));
       return;
     }
 
     if (isAdvancedInventoryEnabled) {
       if (!scannedAssetTag.trim()) {
-        toast.error('Scan or enter the item Asset Tag QR code before confirming.');
+        toast.error(t('inventory.toastScanAssetTag'));
         scanInputRef.current?.focus();
         return;
       }
       if (!isTagMatching) {
         toast.error(
-          `Tag Mismatch: Scanned "${scannedAssetTag}" does not match allocated asset "${expectedAssetTag}".`
+          t('inventory.toastTagMismatch', {
+            scanned: scannedAssetTag,
+            expected: expectedAssetTag,
+          })
         );
         return;
       }
@@ -210,7 +238,7 @@ export function QrDispatchModal({
       // Build accessories JSON record
       const checklistPayload: Record<string, boolean> = {};
       checklist.forEach((item) => {
-        checklistPayload[item.label] = item.checked;
+        checklistPayload[item.key] = item.checked;
       });
 
       const parsedShutter =
@@ -226,11 +254,11 @@ export function QrDispatchModal({
         });
 
         if (!res.success) {
-          toast.error(res.error || 'Failed to dispatch gear.');
+          toast.error(res.error || t('inventory.toastDispatchFailed'));
           return;
         }
 
-        toast.success(res.message || 'Equipment successfully dispatched and logged!');
+        toast.success(res.message || t('inventory.toastDispatchSuccess'));
       } else {
         const res = await checkinGearAction({
           allocationId: selectedAllocationId,
@@ -242,17 +270,22 @@ export function QrDispatchModal({
         });
 
         if (!res.success) {
-          toast.error(res.error || 'Failed to return gear.');
+          toast.error(res.error || t('inventory.toastReturnFailed'));
           return;
         }
 
-        toast.success(res.message || 'Equipment successfully returned to inventory!');
+        toast.success(res.message || t('inventory.toastReturnSuccess'));
       }
 
       onClose();
       if (onSuccess) onSuccess();
     } catch (err: any) {
-      toast.error(err?.message || 'Unexpected error occurred during gear processing.');
+      toast.error(
+        err?.message ||
+          (mode === 'CHECKOUT'
+            ? t('inventory.toastDispatchFailed')
+            : t('inventory.toastReturnFailed'))
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -279,12 +312,12 @@ export function QrDispatchModal({
               </div>
               <div>
                 <DialogTitle className="text-xl font-bold tracking-tight">
-                  {mode === 'CHECKOUT' ? 'Equipment Dispatch (Check-Out)' : 'Equipment Return (Check-In)'}
+                  {mode === 'CHECKOUT' ? t('inventory.qrCheckoutTitle') : t('inventory.qrCheckinTitle')}
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground">
                   {mode === 'CHECKOUT'
-                    ? 'Verify items, inspect accessories, and hand over equipment to crew.'
-                    : 'Inspect returning equipment, record actuations, and check for damages.'}
+                    ? t('inventory.qrCheckoutDesc')
+                    : t('inventory.qrCheckinDesc')}
                 </DialogDescription>
               </div>
             </div>
@@ -298,7 +331,7 @@ export function QrDispatchModal({
               }
             >
               <QrCode className="w-3.5 h-3.5" />
-              {isAdvancedInventoryEnabled ? 'Enterprise QR Mode' : 'Simple Mode'}
+              {isAdvancedInventoryEnabled ? t('inventory.enterpriseQrMode') : t('inventory.simpleModeBadge')}
             </Badge>
           </div>
 
@@ -315,7 +348,7 @@ export function QrDispatchModal({
               }}
             >
               <ArrowUpRight className="w-3.5 h-3.5 mr-1" />
-              Dispatch Out
+              {t('inventory.dispatchOutTab')}
             </Button>
             <Button
               type="button"
@@ -328,7 +361,7 @@ export function QrDispatchModal({
               }}
             >
               <ArrowDownLeft className="w-3.5 h-3.5 mr-1" />
-              Return In
+              {t('inventory.returnInTab')}
             </Button>
           </div>
         </DialogHeader>
@@ -337,15 +370,17 @@ export function QrDispatchModal({
           {/* Step 1: Select Shoot Allocation */}
           <div className="space-y-2">
             <Label className="text-xs font-semibold tracking-wide uppercase text-muted-foreground">
-              Select Allocated Shoot & Gear Item
+              {t('inventory.selectAllocStepLabel')}
             </Label>
             {eligibleAllocations.length === 0 ? (
               <div className="p-4 rounded-xl border border-dashed border-border text-center space-y-1">
                 <p className="text-sm font-medium text-muted-foreground">
-                  No gear items currently pending {mode === 'CHECKOUT' ? 'dispatch' : 'return'}.
+                  {mode === 'CHECKOUT'
+                    ? t('inventory.noGearPendingCheckout')
+                    : t('inventory.noGearPendingCheckin')}
                 </p>
                 <p className="text-xs text-muted-foreground/70">
-                  Allocate gear to upcoming shoots via the Logistics Workbench first.
+                  {t('inventory.allocHintWorkbench')}
                 </p>
               </div>
             ) : (
@@ -354,11 +389,15 @@ export function QrDispatchModal({
                 value={selectedAllocationId}
                 onChange={(e) => setSelectedAllocationId(e.target.value)}
               >
-                <option value="">-- Choose Allocation --</option>
+                <option value="">{t('inventory.chooseAllocOpt')}</option>
                 {eligibleAllocations.map((alloc) => (
                   <option key={alloc.id} value={alloc.id}>
-                    {alloc.equipment.name} ({alloc.equipment.assetTag || 'Untagged'}) — Shoot:{' '}
-                    {alloc.eventBooking.title} ({alloc.assignedTo?.name || 'Unassigned Crew'})
+                    {t('inventory.allocOptLine', {
+                      name: alloc.equipment.name,
+                      tag: alloc.equipment.assetTag || t('inventory.untagged'),
+                      shoot: alloc.eventBooking.title,
+                      crew: alloc.assignedTo?.name || t('inventory.unassignedCrewShort'),
+                    })}
                   </option>
                 ))}
               </select>
@@ -375,23 +414,37 @@ export function QrDispatchModal({
                     {selectedAllocation.equipment.name}
                   </h4>
                   <p className="text-xs text-muted-foreground">
-                    Category: {selectedAllocation.equipment.category} | Serial:{' '}
-                    {selectedAllocation.equipment.serialNumber || 'N/A'}
+                    {t('inventory.serialCatMeta', {
+                      serial: selectedAllocation.equipment.serialNumber || 'N/A',
+                      cat: t(`dispatch.equipmentCategories.${selectedAllocation.equipment.category}`, {
+                        defaultValue: selectedAllocation.equipment.category,
+                      }),
+                    })}
                   </p>
                 </div>
                 <Badge variant="outline" className="font-mono text-xs font-bold bg-background">
-                  Tag: {selectedAllocation.equipment.assetTag || 'NO TAG'}
+                  {t('inventory.tagBadgePrefix', {
+                    tag: selectedAllocation.equipment.assetTag || t('inventory.noTag'),
+                  })}
                 </Badge>
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-xs pt-1 border-t border-border/60">
                 <div className="flex items-center gap-1.5 text-muted-foreground">
                   <User className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                  <span>Crew: {selectedAllocation.assignedTo?.name || 'Unassigned Freelancer'}</span>
+                  <span>
+                    {t('inventory.crewPrefix', {
+                      name: selectedAllocation.assignedTo?.name || t('inventory.unassignedFreelancer'),
+                    })}
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5 text-muted-foreground">
                   <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span>Shoot: {selectedAllocation.eventBooking.title}</span>
+                  <span>
+                    {t('inventory.shootPrefix', {
+                      shoot: selectedAllocation.eventBooking.title,
+                    })}
+                  </span>
                 </div>
               </div>
             </div>
@@ -406,7 +459,7 @@ export function QrDispatchModal({
                   className="text-xs font-bold text-primary flex items-center gap-1.5 uppercase tracking-wide"
                 >
                   <Scan className="w-4 h-4 animate-pulse text-primary" />
-                  Scan Asset Tag (Barcode / QR Scanner Gun)
+                  {t('inventory.scanAssetTagLabel')}
                 </Label>
                 {scannedAssetTag && (
                   <span
@@ -417,12 +470,12 @@ export function QrDispatchModal({
                     {isTagMatching ? (
                       <>
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        Tag Verified Match
+                        {t('inventory.tagVerifiedMatch')}
                       </>
                     ) : (
                       <>
                         <AlertTriangle className="w-3.5 h-3.5" />
-                        Mismatch with Allocated Item
+                        {t('inventory.tagMismatch')}
                       </>
                     )}
                   </span>
@@ -434,7 +487,7 @@ export function QrDispatchModal({
                   ref={scanInputRef}
                   id="scanInput"
                   type="text"
-                  placeholder="Focus here & scan barcode with handheld scanner..."
+                  placeholder={t('inventory.scanInputPlaceholder')}
                   value={scannedAssetTag}
                   onChange={(e) => setScannedAssetTag(e.target.value)}
                   className={`font-mono text-sm tracking-wider pl-9 bg-background ${
@@ -449,11 +502,11 @@ export function QrDispatchModal({
                 <QrCode className="w-4 h-4 absolute left-3 top-3 text-muted-foreground pointer-events-none" />
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Expected tag:{' '}
+                {t('inventory.expectedTagPrefix')}{' '}
                 <strong className="font-mono text-foreground">
-                  {expectedAssetTag || 'None configured for this equipment'}
+                  {expectedAssetTag || t('inventory.noTagConfigured')}
                 </strong>
-                . Point your scanner gun at the equipment body or type the tag manually.
+                . {t('inventory.scanGunHint')}
               </p>
             </div>
           )}
@@ -462,7 +515,7 @@ export function QrDispatchModal({
           {selectedAllocation?.equipment?.category === 'CAMERA' && (
             <div className="space-y-1.5">
               <Label htmlFor="shutterInput" className="text-xs font-semibold">
-                Actuations / Shutter Count at Handover
+                {t('inventory.shutterAtHandoverLabel')}
               </Label>
               <div className="flex items-center gap-2">
                 <Input
@@ -475,9 +528,9 @@ export function QrDispatchModal({
                   className="font-mono text-sm max-w-[200px]"
                 />
                 <span className="text-xs text-muted-foreground">
-                  Last recorded:{' '}
-                  <strong>{selectedAllocation.equipment.currentShutterCount?.toLocaleString() || 0}</strong>{' '}
-                  clicks
+                  {t('inventory.lastRecordedClicks', {
+                    count: selectedAllocation.equipment.currentShutterCount?.toLocaleString() || 0,
+                  })}
                 </span>
               </div>
             </div>
@@ -488,7 +541,7 @@ export function QrDispatchModal({
             <div className="flex items-center justify-between">
               <Label className="text-xs font-semibold tracking-wide uppercase text-muted-foreground flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-primary" />
-                Physical Accessories Checklist
+                {t('inventory.accessoriesChecklistLabel')}
               </Label>
               <button
                 type="button"
@@ -497,7 +550,7 @@ export function QrDispatchModal({
                 }
                 className="text-[11px] text-primary hover:underline font-medium"
               >
-                Check All
+                {t('inventory.checkAllBtn')}
               </button>
             </div>
 
@@ -513,7 +566,7 @@ export function QrDispatchModal({
                       onCheckedChange={() => handleToggleChecklistItem(item.id)}
                     />
                     <span className={item.checked ? 'text-foreground' : 'text-muted-foreground line-through'}>
-                      {item.label}
+                      {item.labelKey ? t(item.labelKey) : item.customLabel}
                     </span>
                   </label>
                   {item.id.startsWith('custom-') && (
@@ -533,7 +586,7 @@ export function QrDispatchModal({
             <div className="flex items-center gap-2 pt-1">
               <Input
                 type="text"
-                placeholder="Add special accessory (e.g. ND Filter, Monopod)..."
+                placeholder={t('inventory.addAccessoryPlaceholder')}
                 value={customAccessory}
                 onChange={(e) => setCustomAccessory(e.target.value)}
                 className="text-xs h-8"
@@ -551,7 +604,7 @@ export function QrDispatchModal({
                 className="h-8 text-xs shrink-0"
                 onClick={handleAddCustomAccessory}
               >
-                <Plus className="w-3.5 h-3.5 mr-1" /> Add
+                <Plus className="w-3.5 h-3.5 mr-1" /> {t('inventory.addBtnShort')}
               </Button>
             </div>
           </div>
@@ -566,12 +619,12 @@ export function QrDispatchModal({
                 />
                 <span className="text-xs font-bold text-red-600 dark:text-red-400 flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4" />
-                  Report Damage or Malfunction (Automatically tags for Maintenance)
+                  {t('inventory.reportDamageLabel')}
                 </span>
               </label>
               {isDamaged && (
                 <p className="text-[11px] text-red-500/90 pl-6">
-                  This asset will be quarantined from subsequent shoot allocations until certified by maintenance.
+                  {t('inventory.damageQuarantineHint')}
                 </p>
               )}
             </div>
@@ -580,14 +633,14 @@ export function QrDispatchModal({
           {/* Condition Notes */}
           <div className="space-y-1.5">
             <Label htmlFor="notes" className="text-xs font-semibold">
-              Inspection & Condition Notes
+              {t('inventory.conditionNotesLabel')}
             </Label>
             <Textarea
               id="notes"
               placeholder={
                 mode === 'CHECKOUT'
-                  ? 'Note physical condition, pre-existing cosmetic scratches, battery charge status...'
-                  : 'Note returns condition, cleanliness of optics, accessories returned...'
+                  ? t('inventory.checkoutNotesPlaceholder')
+                  : t('inventory.checkinNotesPlaceholder')
               }
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -597,7 +650,7 @@ export function QrDispatchModal({
 
           <DialogFooter className="pt-2 border-t gap-2 sm:gap-0">
             <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -612,12 +665,12 @@ export function QrDispatchModal({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                  Processing...
+                  {t('inventory.processingBtn')}
                 </>
               ) : mode === 'CHECKOUT' ? (
-                'Confirm Gear Dispatch'
+                t('inventory.confirmDispatchBtn')
               ) : (
-                'Confirm Gear Return'
+                t('inventory.confirmReturnBtn')
               )}
             </Button>
           </DialogFooter>

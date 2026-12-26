@@ -33,6 +33,7 @@ import { KanbanCardTask } from './kanban-card';
 import { VideoTaskModal } from './video-task-modal';
 import { updateVideoTaskStatusAction } from '@/actions/video-editing.actions';
 import { TaskStatus } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
 export const KANBAN_COLUMNS: KanbanColumnDefinition[] = [
   {
@@ -124,6 +125,7 @@ export function VideoKanbanBoard({
   editors,
   activeBookings,
 }: VideoKanbanBoardProps) {
+  const { t } = useTranslation();
   // Avoid SSR hydration issues with drag-and-drop
   const [isMounted, setIsMounted] = useState(false);
   const [tasks, setTasks] = useState<KanbanCardTask[]>(initialTasks);
@@ -135,13 +137,45 @@ export function VideoKanbanBoard({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedTaskForEdit, setSelectedTaskForEdit] = useState<KanbanCardTask | null>(null);
 
+  const localizedColumns = useMemo<KanbanColumnDefinition[]>(() => {
+    const labelMap: Record<string, { titleKey: string; subKey: string }> = {
+      [TaskStatus.TODO]: { titleKey: 'postProduction.colTodoTitle', subKey: 'postProduction.colTodoSub' },
+      [TaskStatus.IN_PROGRESS]: { titleKey: 'postProduction.colProgressTitle', subKey: 'postProduction.colProgressSub' },
+      [TaskStatus.CLIENT_REVIEW]: { titleKey: 'postProduction.colReviewTitle', subKey: 'postProduction.colReviewSub' },
+      [TaskStatus.CHANGES_REQUESTED]: { titleKey: 'postProduction.colChangesTitle', subKey: 'postProduction.colChangesSub' },
+      [TaskStatus.APPROVED]: { titleKey: 'postProduction.colApprovedTitle', subKey: 'postProduction.colApprovedSub' },
+    };
+    return KANBAN_COLUMNS.map((col) => {
+      const m = labelMap[col.id];
+      return m
+        ? {
+            ...col,
+            title: t(m.titleKey as Parameters<typeof t>[0]),
+            subtitle: t(m.subKey as Parameters<typeof t>[0]),
+          }
+        : col;
+    });
+  }, [t]);
+
   useEffect(() => {
-    setIsMounted(true);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) setIsMounted(true);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Update tasks when props change
   useEffect(() => {
-    setTasks(initialTasks);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) setTasks(initialTasks);
+    });
+    return () => {
+      active = false;
+    };
   }, [initialTasks]);
 
   // Filter tasks based on search, editor, and booking filters
@@ -236,7 +270,7 @@ export function VideoKanbanBoard({
     setTasks(updatedTasks);
 
     const columnTitle =
-      KANBAN_COLUMNS.find((c) => c.id === targetColumnStatus)?.title || targetColumnStatus;
+      localizedColumns.find((c) => c.id === targetColumnStatus)?.title || targetColumnStatus;
 
     try {
       const res = await updateVideoTaskStatusAction({
@@ -246,14 +280,19 @@ export function VideoKanbanBoard({
       });
 
       if (res.success) {
-        toast.success(`Moved "${taskToMove.taskType || 'Cut'}" to ${columnTitle}!`);
+        toast.success(
+          t('postProduction.kanbanMovedToast', {
+            title: taskToMove.taskType || 'Cut',
+            stage: columnTitle,
+          })
+        );
       } else {
-        toast.error(res.error || 'Failed to update task status.');
+        toast.error(res.error || t('postProduction.kanbanMoveFailedToast'));
         setTasks(previousTasks); // Rollback
       }
     } catch (err: any) {
       console.error('Error persisting drag status:', err);
-      toast.error('Network error updating task status.');
+      toast.error(t('postProduction.kanbanMoveNetworkToast'));
       setTasks(previousTasks); // Rollback
     }
   };
@@ -309,14 +348,14 @@ export function VideoKanbanBoard({
               <Film className="h-4 w-4" />
             </div>
             <h2 className="text-base font-bold tracking-tight text-foreground">
-              Video Editor Workbench
+              {t('postProduction.tabVideoWorkbench')}
             </h2>
             <Badge variant="outline" className="font-mono text-xs font-semibold px-2">
-              {stats.total} Deliverables
+              {t('postProduction.kanbanDeliverablesCount', { count: stats.total })}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            Manage teasers, highlights, and full traditional cuts with external Magic Links and client approval tracking.
+            {t('postProduction.kanbanWorkbenchDesc')}
           </p>
         </div>
 
@@ -324,22 +363,22 @@ export function VideoKanbanBoard({
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs text-blue-700 dark:text-blue-300 font-medium">
             <Clock className="h-3.5 w-3.5" />
-            <span>In Cut: <strong>{stats.inProgress}</strong></span>
+            <span>{t('postProduction.kanbanInCut')} <strong>{stats.inProgress}</strong></span>
           </div>
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 font-medium">
             <Film className="h-3.5 w-3.5" />
-            <span>In Review: <strong>{stats.clientReview}</strong></span>
+            <span>{t('postProduction.kanbanInReview')} <strong>{stats.clientReview}</strong></span>
           </div>
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-700 dark:text-rose-300 font-medium">
             <AlertTriangle className="h-3.5 w-3.5" />
-            <span>Revisions: <strong>{stats.changesRequested}</strong></span>
+            <span>{t('postProduction.kanbanRevisions')} <strong>{stats.changesRequested}</strong></span>
           </div>
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>Approved: <strong>{stats.approved}</strong></span>
+            <span>{t('postProduction.kanbanApproved')} <strong>{stats.approved}</strong></span>
           </div>
 
           <Button
@@ -348,7 +387,7 @@ export function VideoKanbanBoard({
             className="h-8 gap-1.5 bg-primary text-primary-foreground font-semibold shadow-xs hover:bg-primary/90"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>New Video Cut</span>
+            <span>{t('postProduction.kanbanNewCutBtn')}</span>
           </Button>
         </div>
       </div>
@@ -358,7 +397,7 @@ export function VideoKanbanBoard({
         <div className="relative flex-1 w-full sm:w-auto">
           <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
-            placeholder="Search deliverable cuts, project bookings, or assigned editors..."
+            placeholder={t('postProduction.kanbanSearchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-8 text-xs h-9 bg-card"
@@ -368,13 +407,13 @@ export function VideoKanbanBoard({
         <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           <Select value={selectedEditorFilter} onValueChange={(val) => setSelectedEditorFilter(val || 'ALL')}>
             <SelectTrigger className="w-[170px] text-xs h-9 bg-card">
-              <SelectValue placeholder="Filter by Editor" />
+              <SelectValue placeholder={t('postProduction.kanbanFilterEditorPlaceholder')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL" className="text-xs">All Editors</SelectItem>
-              <SelectItem value="IN_HOUSE" className="text-xs">In-House Staff</SelectItem>
-              <SelectItem value="FREELANCE" className="text-xs">Freelancers (External)</SelectItem>
-              <SelectItem value="UNASSIGNED" className="text-xs">Unassigned</SelectItem>
+              <SelectItem value="ALL" className="text-xs">{t('postProduction.allEditors')}</SelectItem>
+              <SelectItem value="IN_HOUSE" className="text-xs">{t('postProduction.kanbanInHouseStaff')}</SelectItem>
+              <SelectItem value="FREELANCE" className="text-xs">{t('postProduction.kanbanFreelancersExternal')}</SelectItem>
+              <SelectItem value="UNASSIGNED" className="text-xs">{t('common.unassigned')}</SelectItem>
               {editors.map((ed) => (
                 <SelectItem key={ed.id} value={ed.id} className="text-xs">
                   {ed.name}
@@ -385,10 +424,10 @@ export function VideoKanbanBoard({
 
           <Select value={selectedBookingFilter} onValueChange={(val) => setSelectedBookingFilter(val || 'ALL')}>
             <SelectTrigger className="w-[180px] text-xs h-9 bg-card">
-              <SelectValue placeholder="Filter by Project" />
+              <SelectValue placeholder={t('postProduction.kanbanFilterProjectPlaceholder')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL" className="text-xs">All Projects</SelectItem>
+              <SelectItem value="ALL" className="text-xs">{t('postProduction.kanbanAllProjects')}</SelectItem>
               {activeBookings.slice(0, 20).map((b) => (
                 <SelectItem key={b.id} value={b.id} className="text-xs">
                   {b.title}
@@ -408,7 +447,7 @@ export function VideoKanbanBoard({
               }}
               className="h-9 px-2 text-xs text-muted-foreground hover:text-foreground"
             >
-              Reset
+              {t('postProduction.kanbanResetBtn')}
             </Button>
           )}
         </div>
@@ -417,7 +456,7 @@ export function VideoKanbanBoard({
       {/* Responsive Drag and Drop Kanban Board */}
       <DragDropContext onDragEnd={onDragEnd}>
         <div className="flex gap-4 overflow-x-auto pb-6 pt-1 items-start min-h-[550px] scrollbar-thin">
-          {KANBAN_COLUMNS.map((col) => (
+          {localizedColumns.map((col) => (
             <KanbanColumn
               key={col.id}
               column={col}

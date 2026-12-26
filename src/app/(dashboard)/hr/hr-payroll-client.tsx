@@ -55,6 +55,7 @@ import {
   markPayrollPaid,
   updateStaffSalary,
 } from '@/actions/hr-payroll.actions';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface HrPayrollClientProps {
   initialAttendance: any;
@@ -74,6 +75,7 @@ export function HrPayrollClient({
   initialPayroll,
   tenant,
 }: HrPayrollClientProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -84,7 +86,7 @@ export function HrPayrollClient({
   // TAB 1: ATTENDANCE STATE
   // ==========================================
   const [selectedDate, setSelectedDate] = useState<string>(
-    initialAttendance?.date || new Date().toISOString().split('T')[0]
+    () => initialAttendance?.date || new Date().toISOString().split('T')[0]
   );
   const [attendanceData, setAttendanceData] = useState<any>(initialAttendance);
   const [attendanceSearch, setAttendanceSearch] = useState('');
@@ -102,17 +104,20 @@ export function HrPayrollClient({
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [selectedLeaveStaffId, setSelectedLeaveStaffId] = useState('');
   const [leaveType, setLeaveType] = useState<'SICK' | 'CASUAL' | 'ANNUAL' | 'MATERNITY'>('CASUAL');
-  const [leaveStartDate, setLeaveStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [leaveEndDate, setLeaveEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [leaveStartDate, setLeaveStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [leaveEndDate, setLeaveEndDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [leaveReason, setLeaveReason] = useState('');
   const [leaveSubmitting, setLeaveSubmitting] = useState(false);
 
   // ==========================================
   // TAB 3: PAYROLL STATE
   // ==========================================
-  const now = new Date();
-  const [payrollMonth, setPayrollMonth] = useState<number>(initialPayroll?.month || now.getMonth() + 1);
-  const [payrollYear, setPayrollYear] = useState<number>(initialPayroll?.year || now.getFullYear());
+  const [payrollMonth, setPayrollMonth] = useState<number>(
+    () => initialPayroll?.month || new Date().getMonth() + 1
+  );
+  const [payrollYear, setPayrollYear] = useState<number>(
+    () => initialPayroll?.year || new Date().getFullYear()
+  );
   const [payrollData, setPayrollData] = useState<any>(initialPayroll);
   const [payrollSearch, setPayrollSearch] = useState('');
 
@@ -138,7 +143,7 @@ export function HrPayrollClient({
       if (res.success && res.data) {
         setAttendanceData(res.data);
       } else {
-        toast.error(res.error || 'Failed to fetch attendance');
+        toast.error(res.error || t('hr.toastAttendanceFailed'));
       }
     });
   };
@@ -171,10 +176,10 @@ export function HrPayrollClient({
           setAttendanceData(ref.data);
         }
       } else {
-        toast.error(res.error || 'Failed to update attendance');
+        toast.error(res.error || t('hr.toastUpdateAttendanceFailed'));
       }
     } catch {
-      toast.error('An unexpected error occurred');
+      toast.error(t('hr.toastUnexpectedErr'));
     } finally {
       setUpdatingStaffId(null);
     }
@@ -184,7 +189,7 @@ export function HrPayrollClient({
     if (!salaryTargetStaff) return;
     const salaryVal = Number(newSalaryInput);
     if (isNaN(salaryVal) || salaryVal < 0) {
-      toast.error('Please enter a valid salary amount');
+      toast.error(t('hr.toastInvalidSalary'));
       return;
     }
 
@@ -212,7 +217,7 @@ export function HrPayrollClient({
   const handleSubmitLeave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLeaveStaffId) {
-      toast.error('Please select an employee');
+      toast.error(t('hr.toastSelectEmployee'));
       return;
     }
 
@@ -275,7 +280,7 @@ export function HrPayrollClient({
       if (res.success && res.data) {
         setPayrollData(res.data);
       } else {
-        toast.error(res.error || 'Failed to load payroll');
+        toast.error(res.error || t('hr.toastPayrollLoadFailed'));
       }
     });
   };
@@ -290,7 +295,7 @@ export function HrPayrollClient({
           setPayrollData(ref.data);
         }
       } else {
-        toast.error(res.error || 'Failed to generate payroll');
+        toast.error(res.error || t('hr.toastPayrollGenFailed'));
       }
     });
   };
@@ -333,6 +338,11 @@ export function HrPayrollClient({
     p.designation.toLowerCase().includes(payrollSearch.toLowerCase())
   );
 
+  const getLocalizedMonth = (monthNum: number) =>
+    t(`hr.months.m${monthNum}`, {
+      defaultValue: MONTH_NAMES[(monthNum || 1) - 1] || '',
+    });
+
   return (
     <div className="space-y-6">
       {/* Top Header & Tab Navigation */}
@@ -340,10 +350,10 @@ export function HrPayrollClient({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
             <Layers className="h-6 w-6 text-primary" />
-            In-House HR & Payroll Engine
+            {t('hr.pageTitle')}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage full-time studio staff daily attendance, leave approvals, and monthly salary disbursement.
+            {t('hr.pageDesc')}
           </p>
         </div>
 
@@ -356,7 +366,7 @@ export function HrPayrollClient({
             className="gap-2 text-xs font-semibold rounded-lg"
           >
             <Calendar className="w-4 h-4" />
-            Daily Attendance
+            {t('hr.tabAttendance')}
           </Button>
           <Button
             variant={activeTab === 'leaves' ? 'default' : 'ghost'}
@@ -365,7 +375,7 @@ export function HrPayrollClient({
             className="gap-2 text-xs font-semibold rounded-lg"
           >
             <Clock className="w-4 h-4" />
-            Leave Desk
+            {t('hr.tabLeaves')}
             {leaveRequests.filter((l) => l.status === 'PENDING').length > 0 && (
               <span className="ml-1 px-1.5 py-0.2 bg-rose-500 text-white rounded-full text-[10px]">
                 {leaveRequests.filter((l) => l.status === 'PENDING').length}
@@ -379,7 +389,7 @@ export function HrPayrollClient({
             className="gap-2 text-xs font-semibold rounded-lg"
           >
             <IndianRupee className="w-4 h-4" />
-            Monthly Payroll
+            {t('hr.tabPayroll')}
           </Button>
         </div>
       </div>
@@ -422,7 +432,7 @@ export function HrPayrollClient({
                 onClick={() => loadAttendanceForDate(new Date().toISOString().split('T')[0])}
                 className="text-xs text-primary font-medium"
               >
-                Today
+                {t('common.today')}
               </Button>
             </div>
 
@@ -430,7 +440,7 @@ export function HrPayrollClient({
               <div className="relative w-64">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-muted-foreground" />
                 <Input
-                  placeholder="Search staff..."
+                  placeholder={t('hr.searchStaffPlaceholder')}
                   value={attendanceSearch}
                   onChange={(e) => setAttendanceSearch(e.target.value)}
                   className="pl-8 text-xs h-9"
@@ -444,7 +454,7 @@ export function HrPayrollClient({
                 className="gap-1.5 text-xs h-9"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isPending ? 'animate-spin' : ''}`} />
-                Refresh
+                {t('opsHub.ingestion.refreshBtn')}
               </Button>
             </div>
           </div>
@@ -454,7 +464,7 @@ export function HrPayrollClient({
             <Card className="border shadow-2xs">
               <CardContent className="p-3 text-center">
                 <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-                  Total Staff
+                  {t('hr.kpiTotalStaff')}
                 </span>
                 <span className="text-xl font-bold text-foreground">
                   {attendanceData?.stats?.totalStaff || 0}
@@ -465,7 +475,7 @@ export function HrPayrollClient({
             <Card className="border border-emerald-500/20 bg-emerald-500/5 shadow-2xs">
               <CardContent className="p-3 text-center">
                 <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
-                  Present
+                  {t('hr.kpiPresent')}
                 </span>
                 <span className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
                   {attendanceData?.stats?.presentCount || 0}
@@ -476,7 +486,7 @@ export function HrPayrollClient({
             <Card className="border border-amber-500/20 bg-amber-500/5 shadow-2xs">
               <CardContent className="p-3 text-center">
                 <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 uppercase tracking-wider block">
-                  Half Day
+                  {t('hr.kpiHalfDay')}
                 </span>
                 <span className="text-xl font-bold text-amber-700 dark:text-amber-300">
                   {attendanceData?.stats?.halfDayCount || 0}
@@ -487,7 +497,7 @@ export function HrPayrollClient({
             <Card className="border border-rose-500/20 bg-rose-500/5 shadow-2xs">
               <CardContent className="p-3 text-center">
                 <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400 uppercase tracking-wider block">
-                  Absent
+                  {t('hr.kpiAbsent')}
                 </span>
                 <span className="text-xl font-bold text-rose-700 dark:text-rose-300">
                   {attendanceData?.stats?.absentCount || 0}
@@ -498,7 +508,7 @@ export function HrPayrollClient({
             <Card className="border border-blue-500/20 bg-blue-500/5 shadow-2xs">
               <CardContent className="p-3 text-center">
                 <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
-                  On Leave
+                  {t('hr.kpiOnLeave')}
                 </span>
                 <span className="text-xl font-bold text-blue-700 dark:text-blue-300">
                   {attendanceData?.stats?.leaveCount || 0}
@@ -509,7 +519,7 @@ export function HrPayrollClient({
             <Card className="border border-slate-500/20 bg-muted/30 shadow-2xs">
               <CardContent className="p-3 text-center">
                 <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-                  Unmarked
+                  {t('hr.kpiUnmarked')}
                 </span>
                 <span className="text-xl font-bold text-foreground">
                   {attendanceData?.stats?.unmarkedCount || 0}
@@ -522,9 +532,9 @@ export function HrPayrollClient({
           <Card className="border shadow-2xs overflow-hidden">
             <CardHeader className="p-4 border-b bg-muted/20">
               <CardTitle className="text-sm font-semibold flex items-center justify-between">
-                <span>Daily Attendance Register &bull; {selectedDate}</span>
+                <span>{t('hr.rosterCardTitle', { date: selectedDate })}</span>
                 <span className="text-xs font-normal text-muted-foreground">
-                  Showing {filteredRoster.length} in-house employees
+                  {t('hr.showingEmployeesCount', { count: filteredRoster.length })}
                 </span>
               </CardTitle>
             </CardHeader>
@@ -532,19 +542,19 @@ export function HrPayrollClient({
               <table className="w-full text-xs text-left">
                 <thead className="bg-muted/40 text-muted-foreground uppercase text-[10px] tracking-wider border-b font-medium">
                   <tr>
-                    <th className="p-3.5 pl-4">Staff Member</th>
-                    <th className="p-3.5">Designation</th>
-                    <th className="p-3.5">Base Salary</th>
-                    <th className="p-3.5 text-center">Current Status</th>
-                    <th className="p-3.5">Log / Notes</th>
-                    <th className="p-3.5 text-right pr-4">Quick Mark Action</th>
+                    <th className="p-3.5 pl-4">{t('hr.colStaffMember')}</th>
+                    <th className="p-3.5">{t('hr.colDesignation')}</th>
+                    <th className="p-3.5">{t('hr.colBaseSalary')}</th>
+                    <th className="p-3.5 text-center">{t('hr.colCurrentStatus')}</th>
+                    <th className="p-3.5">{t('hr.colLogNotes')}</th>
+                    <th className="p-3.5 text-right pr-4">{t('hr.colQuickAction')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {filteredRoster.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="p-8 text-center text-muted-foreground">
-                        No in-house staff found.
+                        {t('hr.noStaffFound')}
                       </td>
                     </tr>
                   ) : (
@@ -567,7 +577,7 @@ export function HrPayrollClient({
                               <span className="font-semibold text-foreground">
                                 {staff.monthlySalary > 0
                                   ? formatMoney(staff.monthlySalary)
-                                  : 'Not set'}
+                                  : t('hr.salaryNotSet')}
                               </span>
                               <Button
                                 variant="ghost"
@@ -578,7 +588,7 @@ export function HrPayrollClient({
                                   setSalaryDialogOpen(true);
                                 }}
                                 className="h-6 w-6 text-muted-foreground hover:text-primary"
-                                title="Set/Edit Base Salary"
+                                title={t('hr.editSalaryTooltip')}
                               >
                                 <Edit2 className="w-3 h-3" />
                               </Button>
@@ -587,32 +597,42 @@ export function HrPayrollClient({
                           <td className="p-3.5 text-center">
                             {staff.status === 'PRESENT' && (
                               <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                                ✓ Present
+                                {t('hr.badgePresent')}
                               </Badge>
                             )}
                             {staff.status === 'HALF_DAY' && (
                               <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">
-                                ½ Half Day
+                                {t('hr.badgeHalfDay')}
                               </Badge>
                             )}
                             {staff.status === 'ABSENT' && (
                               <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30">
-                                ✕ Absent
+                                {t('hr.badgeAbsent')}
                               </Badge>
                             )}
                             {staff.status === 'LEAVE' && (
                               <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30">
-                                🌴 Leave ({staff.leaveType || 'Approved'})
+                                {t('hr.badgeLeave', {
+                                  type: staff.leaveType || t('hr.approvedFallback'),
+                                })}
                               </Badge>
                             )}
                             {staff.status === 'UNMARKED' && (
                               <Badge variant="outline" className="text-muted-foreground">
-                                Unmarked
+                                {t('hr.unmarkedBadge')}
                               </Badge>
                             )}
                           </td>
                           <td className="p-3.5 text-muted-foreground max-w-xs truncate">
-                            {staff.notes || (staff.clockIn ? `In: ${new Date(staff.clockIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '-')}
+                            {staff.notes ||
+                              (staff.clockIn
+                                ? t('hr.clockInPrefix', {
+                                    time: new Date(staff.clockIn).toLocaleTimeString([], {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    }),
+                                  })
+                                : '-')}
                           </td>
                           <td className="p-3.5 text-right pr-4">
                             <div className="flex items-center justify-end gap-1">
@@ -673,9 +693,9 @@ export function HrPayrollClient({
           {/* Header Action Bar */}
           <div className="flex items-center justify-between p-4 rounded-xl border bg-card shadow-2xs">
             <div>
-              <h3 className="font-semibold text-foreground text-sm">Staff Leave Requests</h3>
+              <h3 className="font-semibold text-foreground text-sm">{t('hr.leaveHeaderTitle')}</h3>
               <p className="text-xs text-muted-foreground">
-                Approve or reject leave applications. Approved leaves automatically flag attendance as paid leave.
+                {t('hr.leaveHeaderDesc')}
               </p>
             </div>
             <Button
@@ -684,7 +704,7 @@ export function HrPayrollClient({
               className="gap-2 text-xs"
             >
               <Plus className="w-4 h-4" />
-              Apply Leave
+              {t('hr.applyLeaveBtn')}
             </Button>
           </div>
 
@@ -694,20 +714,20 @@ export function HrPayrollClient({
               <table className="w-full text-xs text-left">
                 <thead className="bg-muted/40 text-muted-foreground uppercase text-[10px] tracking-wider border-b font-medium">
                   <tr>
-                    <th className="p-3.5 pl-4">Staff Member</th>
-                    <th className="p-3.5">Leave Type</th>
-                    <th className="p-3.5">Duration</th>
-                    <th className="p-3.5">Date Range</th>
-                    <th className="p-3.5">Reason</th>
-                    <th className="p-3.5 text-center">Status</th>
-                    <th className="p-3.5 text-right pr-4">Actions</th>
+                    <th className="p-3.5 pl-4">{t('hr.colStaffMember')}</th>
+                    <th className="p-3.5">{t('hr.colLeaveType')}</th>
+                    <th className="p-3.5">{t('hr.colDuration')}</th>
+                    <th className="p-3.5">{t('hr.colDateRange')}</th>
+                    <th className="p-3.5">{t('hr.colReason')}</th>
+                    <th className="p-3.5 text-center">{t('quotations.colStatus')}</th>
+                    <th className="p-3.5 text-right pr-4">{t('common.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {leaveRequests.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                        No leave requests submitted yet.
+                        {t('hr.noLeaveRequests')}
                       </td>
                     </tr>
                   ) : (
@@ -730,29 +750,29 @@ export function HrPayrollClient({
                             </Badge>
                           </td>
                           <td className="p-3.5 font-semibold text-foreground">
-                            {diffDays} {diffDays === 1 ? 'Day' : 'Days'}
+                            {diffDays} {diffDays === 1 ? t('hr.daySingle') : t('hr.dayPlural')}
                           </td>
                           <td className="p-3.5 text-muted-foreground">
                             {start.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} &ndash;{' '}
                             {end.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
                           </td>
                           <td className="p-3.5 max-w-xs truncate text-muted-foreground">
-                            {leave.reason || 'Personal reasons'}
+                            {leave.reason || t('hr.personalReasonsFallback')}
                           </td>
                           <td className="p-3.5 text-center">
                             {leave.status === 'APPROVED' && (
                               <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                                ✓ Approved
+                                {t('hr.leaveApprovedBadge')}
                               </Badge>
                             )}
                             {leave.status === 'PENDING' && (
                               <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">
-                                Pending
+                                {t('common.status.pending')}
                               </Badge>
                             )}
                             {leave.status === 'REJECTED' && (
                               <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30">
-                                Rejected
+                                {t('hr.leaveRejectedBadge')}
                               </Badge>
                             )}
                           </td>
@@ -765,7 +785,7 @@ export function HrPayrollClient({
                                   disabled={isPending}
                                   className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                                 >
-                                  Approve
+                                  {t('hr.approveBtn')}
                                 </Button>
                                 <Button
                                   size="sm"
@@ -774,11 +794,11 @@ export function HrPayrollClient({
                                   disabled={isPending}
                                   className="h-7 px-2.5 text-xs"
                                 >
-                                  Reject
+                                  {t('hr.rejectBtn')}
                                 </Button>
                               </div>
                             ) : (
-                              <span className="text-[11px] text-muted-foreground">Processed</span>
+                              <span className="text-[11px] text-muted-foreground">{t('hr.processedText')}</span>
                             )}
                           </td>
                         </tr>
@@ -807,7 +827,7 @@ export function HrPayrollClient({
               >
                 {MONTH_NAMES.map((m, idx) => (
                   <option key={m} value={idx + 1}>
-                    {m}
+                    {getLocalizedMonth(idx + 1)}
                   </option>
                 ))}
               </select>
@@ -832,7 +852,7 @@ export function HrPayrollClient({
                 className="gap-2 text-xs font-semibold h-9"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isPending ? 'animate-spin' : ''}`} />
-                Generate / Recalculate Payroll
+                {t('hr.generateRecalcBtn')}
               </Button>
             </div>
 
@@ -840,7 +860,7 @@ export function HrPayrollClient({
               <div className="relative w-64">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-muted-foreground" />
                 <Input
-                  placeholder="Search payroll..."
+                  placeholder={t('hr.searchPayrollPlaceholder')}
                   value={payrollSearch}
                   onChange={(e) => setPayrollSearch(e.target.value)}
                   className="pl-8 text-xs h-9"
@@ -855,7 +875,7 @@ export function HrPayrollClient({
               <CardContent className="p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                    Total Payroll
+                    {t('hr.kpiTotalPayroll')}
                   </span>
                   <Wallet className="w-4 h-4 text-primary" />
                 </div>
@@ -863,7 +883,7 @@ export function HrPayrollClient({
                   {formatMoney(payrollData?.metrics?.totalPayrollCost || 0)}
                 </div>
                 <span className="text-[11px] text-muted-foreground mt-0.5 block">
-                  {payrollData?.records?.length || 0} Staff members
+                  {t('hr.staffMembersCount', { count: payrollData?.records?.length || 0 })}
                 </span>
               </CardContent>
             </Card>
@@ -872,7 +892,7 @@ export function HrPayrollClient({
               <CardContent className="p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                    Disbursed (Paid)
+                    {t('hr.kpiDisbursedPaid')}
                   </span>
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 </div>
@@ -880,7 +900,7 @@ export function HrPayrollClient({
                   {formatMoney(payrollData?.metrics?.totalPaid || 0)}
                 </div>
                 <span className="text-[11px] text-emerald-600/80 mt-0.5 block">
-                  {payrollData?.metrics?.paidCount || 0} Paid vouchers
+                  {t('hr.paidVouchersCount', { count: payrollData?.metrics?.paidCount || 0 })}
                 </span>
               </CardContent>
             </Card>
@@ -889,7 +909,7 @@ export function HrPayrollClient({
               <CardContent className="p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-amber-600 dark:text-amber-400 uppercase tracking-wider">
-                    Pending Disbursal
+                    {t('hr.kpiPendingDisbursal')}
                   </span>
                   <Clock className="w-4 h-4 text-amber-600" />
                 </div>
@@ -897,7 +917,7 @@ export function HrPayrollClient({
                   {formatMoney(payrollData?.metrics?.totalPending || 0)}
                 </div>
                 <span className="text-[11px] text-amber-600/80 mt-0.5 block">
-                  {payrollData?.metrics?.draftCount || 0} Awaiting payment
+                  {t('hr.awaitingPaymentCount', { count: payrollData?.metrics?.draftCount || 0 })}
                 </span>
               </CardContent>
             </Card>
@@ -906,15 +926,15 @@ export function HrPayrollClient({
               <CardContent className="p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                    Current Cycle
+                    {t('hr.kpiCurrentCycle')}
                   </span>
                   <Calendar className="w-4 h-4 text-muted-foreground" />
                 </div>
                 <div className="text-xl font-bold mt-1 text-foreground">
-                  {MONTH_NAMES[payrollMonth - 1]} {payrollYear}
+                  {getLocalizedMonth(payrollMonth)} {payrollYear}
                 </div>
                 <span className="text-[11px] text-muted-foreground mt-0.5 block">
-                  Prorated 30-day formula
+                  {t('hr.proratedFormulaSub')}
                 </span>
               </CardContent>
             </Card>
@@ -924,9 +944,14 @@ export function HrPayrollClient({
           <Card className="border shadow-2xs overflow-hidden">
             <CardHeader className="p-4 border-b bg-muted/20">
               <CardTitle className="text-sm font-semibold flex items-center justify-between">
-                <span>Staff Salary Register &bull; {MONTH_NAMES[payrollMonth - 1]} {payrollYear}</span>
+                <span>
+                  {t('hr.salaryRegisterTitle', {
+                    month: getLocalizedMonth(payrollMonth),
+                    year: payrollYear,
+                  })}
+                </span>
                 <span className="text-xs font-normal text-muted-foreground">
-                  {filteredPayroll.length} records processed
+                  {t('hr.recordsProcessedCount', { count: filteredPayroll.length })}
                 </span>
               </CardTitle>
             </CardHeader>
@@ -934,20 +959,23 @@ export function HrPayrollClient({
               <table className="w-full text-xs text-left">
                 <thead className="bg-muted/40 text-muted-foreground uppercase text-[10px] tracking-wider border-b font-medium">
                   <tr>
-                    <th className="p-3.5 pl-4">Staff Member</th>
-                    <th className="p-3.5">Base Salary</th>
-                    <th className="p-3.5">Attendance Breakdown</th>
-                    <th className="p-3.5">Deductions</th>
-                    <th className="p-3.5">Net Payable</th>
-                    <th className="p-3.5 text-center">Status</th>
-                    <th className="p-3.5 text-right pr-4">Actions</th>
+                    <th className="p-3.5 pl-4">{t('hr.colStaffMember')}</th>
+                    <th className="p-3.5">{t('hr.colBaseSalary')}</th>
+                    <th className="p-3.5">{t('hr.colAttendanceBreakdown')}</th>
+                    <th className="p-3.5">{t('hr.colDeductions')}</th>
+                    <th className="p-3.5">{t('hr.colNetPayable')}</th>
+                    <th className="p-3.5 text-center">{t('quotations.colStatus')}</th>
+                    <th className="p-3.5 text-right pr-4">{t('common.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {filteredPayroll.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                        No payroll generated for {MONTH_NAMES[payrollMonth - 1]} {payrollYear}. Click &quot;Generate / Recalculate Payroll&quot; above to calculate.
+                        {t('hr.noPayrollGenerated', {
+                          month: getLocalizedMonth(payrollMonth),
+                          year: payrollYear,
+                        })}
                       </td>
                     </tr>
                   ) : (
@@ -973,7 +1001,7 @@ export function HrPayrollClient({
                             <span className="text-blue-600 font-semibold">{payroll.leaveDays}L</span>
                           </div>
                           <div className="text-[10px] text-muted-foreground">
-                            of {payroll.totalWorkingDays} days
+                            {t('hr.ofWorkingDays', { days: payroll.totalWorkingDays })}
                           </div>
                         </td>
                         <td className="p-3.5 font-medium text-rose-600 dark:text-rose-400">
@@ -985,11 +1013,13 @@ export function HrPayrollClient({
                         <td className="p-3.5 text-center">
                           {payroll.status === 'PAID' ? (
                             <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                              ✓ Paid ({payroll.paymentMode || 'Direct'})
+                              {t('hr.paidWithModeBadge', {
+                                mode: payroll.paymentMode || t('hr.directModeFallback'),
+                              })}
                             </Badge>
                           ) : (
                             <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">
-                              Draft / Due
+                              {t('hr.draftDueBadge')}
                             </Badge>
                           )}
                         </td>
@@ -1004,7 +1034,7 @@ export function HrPayrollClient({
                                 }}
                                 className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                               >
-                                Mark Paid
+                                {t('hr.markPaidBtn')}
                               </Button>
                             )}
                             <Button
@@ -1017,7 +1047,7 @@ export function HrPayrollClient({
                               className="h-7 px-2.5 text-xs gap-1"
                             >
                               <Printer className="w-3 h-3" />
-                              Payslip
+                              {t('hr.payslipBtn')}
                             </Button>
                           </div>
                         </td>
@@ -1037,22 +1067,22 @@ export function HrPayrollClient({
       <Dialog open={leaveModalOpen} onOpenChange={setLeaveModalOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Apply / Record Staff Leave</DialogTitle>
+            <DialogTitle>{t('hr.applyLeaveTitle')}</DialogTitle>
             <DialogDescription className="text-xs">
-              Submit a leave application for an in-house employee.
+              {t('hr.applyLeaveDesc')}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSubmitLeave} className="space-y-4 text-xs">
             <div>
-              <Label className="text-xs">Employee</Label>
+              <Label className="text-xs">{t('hr.employeeLabel')}</Label>
               <select
                 value={selectedLeaveStaffId}
                 onChange={(e) => setSelectedLeaveStaffId(e.target.value)}
                 required
                 className="w-full mt-1 h-9 px-3 border rounded-lg bg-background text-foreground text-xs"
               >
-                <option value="">Select Employee...</option>
+                <option value="">{t('hr.selectEmployeeOpt')}</option>
                 {(attendanceData?.roster || []).map((s: any) => (
                   <option key={s.userId} value={s.userId}>
                     {s.name} ({s.employeeCode})
@@ -1062,22 +1092,22 @@ export function HrPayrollClient({
             </div>
 
             <div>
-              <Label className="text-xs">Leave Type</Label>
+              <Label className="text-xs">{t('hr.colLeaveType')}</Label>
               <select
                 value={leaveType}
                 onChange={(e) => setLeaveType(e.target.value as any)}
                 className="w-full mt-1 h-9 px-3 border rounded-lg bg-background text-foreground text-xs"
               >
-                <option value="CASUAL">Casual Leave (CL)</option>
-                <option value="SICK">Sick Leave (SL)</option>
-                <option value="ANNUAL">Annual / Earned Leave (AL)</option>
-                <option value="MATERNITY">Maternity / Paternity Leave</option>
+                <option value="CASUAL">{t('hr.leaveTypeCasual')}</option>
+                <option value="SICK">{t('hr.leaveTypeSick')}</option>
+                <option value="ANNUAL">{t('hr.leaveTypeAnnual')}</option>
+                <option value="MATERNITY">{t('hr.leaveTypeMaternity')}</option>
               </select>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-xs">Start Date</Label>
+                <Label className="text-xs">{t('hr.startDateLabel')}</Label>
                 <Input
                   type="date"
                   value={leaveStartDate}
@@ -1087,7 +1117,7 @@ export function HrPayrollClient({
                 />
               </div>
               <div>
-                <Label className="text-xs">End Date</Label>
+                <Label className="text-xs">{t('hr.endDateLabel')}</Label>
                 <Input
                   type="date"
                   value={leaveEndDate}
@@ -1099,9 +1129,9 @@ export function HrPayrollClient({
             </div>
 
             <div>
-              <Label className="text-xs">Reason / Handover Note</Label>
+              <Label className="text-xs">{t('hr.reasonNoteLabel')}</Label>
               <Input
-                placeholder="Reason for leave..."
+                placeholder={t('hr.reasonPlaceholder')}
                 value={leaveReason}
                 onChange={(e) => setLeaveReason(e.target.value)}
                 className="mt-1 h-9 text-xs"
@@ -1115,10 +1145,10 @@ export function HrPayrollClient({
                 size="sm"
                 onClick={() => setLeaveModalOpen(false)}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" size="sm" disabled={leaveSubmitting}>
-                {leaveSubmitting ? 'Submitting...' : 'Submit Leave'}
+                {leaveSubmitting ? t('hr.submittingBtn') : t('hr.submitLeaveBtn')}
               </Button>
             </DialogFooter>
           </form>
@@ -1131,38 +1161,42 @@ export function HrPayrollClient({
       <Dialog open={payModalOpen} onOpenChange={setPayModalOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Disburse Salary Payment</DialogTitle>
+            <DialogTitle>{t('hr.disburseModalTitle')}</DialogTitle>
             <DialogDescription className="text-xs">
-              Confirm payment disbursal for {targetPayrollRecord?.staffName} ({MONTH_NAMES[payrollMonth - 1]} {payrollYear}).
+              {t('hr.disburseModalDesc', {
+                name: targetPayrollRecord?.staffName || '',
+                month: getLocalizedMonth(payrollMonth),
+                year: payrollYear,
+              })}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 text-xs py-2">
             <div className="p-3 bg-muted/30 border rounded-lg flex items-center justify-between">
-              <span className="text-muted-foreground">Net Amount to Pay</span>
+              <span className="text-muted-foreground">{t('hr.netAmountToPay')}</span>
               <span className="text-lg font-bold text-foreground">
                 {formatMoney(targetPayrollRecord?.netPay)}
               </span>
             </div>
 
             <div>
-              <Label className="text-xs">Payment Mode</Label>
+              <Label className="text-xs">{t('hr.paymentModeLabel')}</Label>
               <select
                 value={paymentMode}
                 onChange={(e) => setPaymentMode(e.target.value)}
                 className="w-full mt-1 h-9 px-3 border rounded-lg bg-background text-foreground text-xs"
               >
-                <option value="BANK_TRANSFER">Direct Bank Transfer (NEFT/RTGS/IMPS)</option>
-                <option value="UPI">UPI / GPay / PhonePe</option>
-                <option value="CHEQUE">Cheque</option>
-                <option value="CASH">Cash</option>
+                <option value="BANK_TRANSFER">{t('hr.modeBankTransfer')}</option>
+                <option value="UPI">{t('hr.modeUpi')}</option>
+                <option value="CHEQUE">{t('hr.modeCheque')}</option>
+                <option value="CASH">{t('hr.modeCash')}</option>
               </select>
             </div>
 
             <div>
-              <Label className="text-xs">Transaction Ref / UTR / Cheque Number</Label>
+              <Label className="text-xs">{t('hr.txRefLabel')}</Label>
               <Input
-                placeholder="e.g. UTR12849202029"
+                placeholder={t('hr.txRefPlaceholder')}
                 value={transactionRef}
                 onChange={(e) => setTransactionRef(e.target.value)}
                 className="mt-1 h-9 text-xs"
@@ -1170,9 +1204,9 @@ export function HrPayrollClient({
             </div>
 
             <div>
-              <Label className="text-xs">Payment Notes (Optional)</Label>
+              <Label className="text-xs">{t('hr.paymentNotesOptional')}</Label>
               <Input
-                placeholder="Remarks..."
+                placeholder={t('hr.remarksPlaceholder')}
                 value={paymentNotes}
                 onChange={(e) => setPaymentNotes(e.target.value)}
                 className="mt-1 h-9 text-xs"
@@ -1187,7 +1221,7 @@ export function HrPayrollClient({
               size="sm"
               onClick={() => setPayModalOpen(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -1196,7 +1230,7 @@ export function HrPayrollClient({
               disabled={isPending}
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
             >
-              {isPending ? 'Processing...' : 'Confirm Disbursal'}
+              {isPending ? t('inventory.processingBtn') : t('hr.confirmDisbursalBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1208,15 +1242,15 @@ export function HrPayrollClient({
       <Dialog open={salaryDialogOpen} onOpenChange={setSalaryDialogOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Update Staff Base Salary</DialogTitle>
+            <DialogTitle>{t('hr.updateSalaryTitle')}</DialogTitle>
             <DialogDescription className="text-xs">
-              Configure monthly fixed salary for {salaryTargetStaff?.name}.
+              {t('hr.updateSalaryDesc', { name: salaryTargetStaff?.name || '' })}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-2 text-xs">
             <div>
-              <Label className="text-xs">Monthly Base Salary (₹)</Label>
+              <Label className="text-xs">{t('hr.monthlyBaseSalaryLabel')}</Label>
               <Input
                 type="number"
                 min="0"
@@ -1235,10 +1269,10 @@ export function HrPayrollClient({
               size="sm"
               onClick={() => setSalaryDialogOpen(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button size="sm" onClick={handleSaveSalary} disabled={isPending}>
-              Save Salary
+              {t('hr.saveSalaryBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

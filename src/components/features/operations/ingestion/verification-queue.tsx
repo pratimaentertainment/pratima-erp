@@ -38,6 +38,7 @@ import {
   updateIngestionStatusAction,
 } from '@/actions/data-ingestion.actions';
 import { IngestionStatus } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface VerificationQueueProps {
   jobs: any[];
@@ -50,6 +51,7 @@ export function VerificationQueue({
   onRefresh,
   className,
 }: VerificationQueueProps) {
+  const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'VERIFIED' | 'ISSUES'>('ALL');
 
@@ -104,7 +106,7 @@ export function VerificationQueue({
     setSelectedJobToVerify(job);
     setVerifiedSizeGb(job.totalSizeGb ? String(job.totalSizeGb) : '');
     setBackupPath(job.backupStoragePath || '');
-    setVerificationNotes('Checksum verification passed (xxHash). Media ready for culling.');
+    setVerificationNotes(t('opsHub.ingestion.checksumNotesDefault'));
   };
 
   const handleConfirmVerification = async () => {
@@ -120,15 +122,15 @@ export function VerificationQueue({
       });
 
       if (!res.success) {
-        toast.error(res.error || 'Failed to verify media');
+        toast.error(res.error || t('opsHub.ingestion.toastVerifyFailed'));
         return;
       }
 
-      toast.success(res.message || 'Media verified and payout approved!');
+      toast.success(res.message || t('opsHub.ingestion.toastVerifySuccess'));
       setSelectedJobToVerify(null);
       onRefresh();
     } catch (err: any) {
-      toast.error(err?.message || 'Error verifying media');
+      toast.error(err?.message || t('opsHub.ingestion.toastVerifyFailed'));
     } finally {
       setIsVerifying(false);
     }
@@ -146,15 +148,15 @@ export function VerificationQueue({
       });
 
       if (!res.success) {
-        toast.error(res.error || 'Failed to update job status');
+        toast.error(res.error || t('opsHub.tasks.toastStatusFailed'));
         return;
       }
 
-      toast.success(res.message || `Job flagged as ${issueStatus}`);
+      toast.success(res.message || t('opsHub.ingestion.toastFlagSuccess', { status: issueStatus }));
       setSelectedJobForIssue(null);
       onRefresh();
     } catch (err: any) {
-      toast.error(err?.message || 'Error updating status');
+      toast.error(err?.message || t('opsHub.tasks.toastStatusFailed'));
     } finally {
       setIsUpdatingIssue(false);
     }
@@ -166,35 +168,35 @@ export function VerificationQueue({
         return (
           <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 text-[10px] gap-1 font-semibold">
             <CheckCircle2 className="w-3 h-3" />
-            VERIFIED
+            {t('opsHub.ingestion.statusVerified')}
           </Badge>
         );
       case IngestionStatus.COPYING:
         return (
           <Badge className="bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20 text-[10px] gap-1 font-semibold animate-pulse">
             <Clock className="w-3 h-3" />
-            COPYING / DUMPING
+            {t('opsHub.ingestion.statusCopying')}
           </Badge>
         );
       case IngestionStatus.PENDING:
         return (
           <Badge className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 text-[10px] gap-1 font-semibold">
             <Clock className="w-3 h-3" />
-            PENDING DUMP
+            {t('opsHub.ingestion.statusPending')}
           </Badge>
         );
       case IngestionStatus.CORRUPT:
         return (
           <Badge className="bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20 text-[10px] gap-1 font-semibold">
             <AlertTriangle className="w-3 h-3" />
-            CORRUPT / DAMAGED
+            {t('opsHub.ingestion.statusCorrupt')}
           </Badge>
         );
       case IngestionStatus.MISSING:
         return (
           <Badge className="bg-destructive/10 text-destructive border-destructive/20 text-[10px] gap-1 font-semibold">
             <XCircle className="w-3 h-3" />
-            MISSING FOOTAGE
+            {t('opsHub.ingestion.statusMissing')}
           </Badge>
         );
     }
@@ -207,10 +209,10 @@ export function VerificationQueue({
           <div className="space-y-1">
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <HardDrive className="w-4 h-4 text-primary" />
-              <span>Ingestion & Checksum Verification Queue</span>
+              <span>{t('opsHub.ingestion.queueTitle')}</span>
             </CardTitle>
             <CardDescription className="text-xs">
-              Review received media, verify checksums, and trigger automated freelancer payout liabilities.
+              {t('opsHub.ingestion.queueDesc')}
             </CardDescription>
           </div>
 
@@ -220,7 +222,7 @@ export function VerificationQueue({
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search jobs, crew, or paths..."
+                placeholder={t('opsHub.ingestion.searchQueuePlaceholder')}
                 className="h-8 pl-7 text-xs"
               />
             </div>
@@ -230,10 +232,10 @@ export function VerificationQueue({
         {/* Filter Tabs */}
         <div className="pt-2 flex gap-1 overflow-x-auto">
           {[
-            { id: 'ALL', label: 'All Jobs' },
-            { id: 'ACTIVE', label: 'Active Ingestions (Copying / Pending)' },
-            { id: 'VERIFIED', label: 'Verified & Payout Approved' },
-            { id: 'ISSUES', label: 'Corrupt / Missing Flags' },
+            { id: 'ALL', label: t('opsHub.ingestion.tabAllJobs') },
+            { id: 'ACTIVE', label: t('opsHub.ingestion.tabActiveIngest') },
+            { id: 'VERIFIED', label: t('opsHub.ingestion.tabVerifiedJobs') },
+            { id: 'ISSUES', label: t('opsHub.ingestion.tabIssueFlags') },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -256,9 +258,9 @@ export function VerificationQueue({
         {filteredJobs.length === 0 ? (
           <div className="p-12 text-center border border-dashed rounded-xl space-y-2 bg-muted/10">
             <HardDrive className="w-8 h-8 text-muted-foreground mx-auto" />
-            <p className="text-xs font-semibold text-foreground">No Ingestion Jobs Found</p>
+            <p className="text-xs font-semibold text-foreground">{t('opsHub.ingestion.noJobsFoundTitle')}</p>
             <p className="text-[11px] text-muted-foreground">
-              When raw memory cards or hard drives are handed over, log them above to populate this queue.
+              {t('opsHub.ingestion.noJobsFoundDesc')}
             </p>
           </div>
         ) : (
@@ -295,7 +297,9 @@ export function VerificationQueue({
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                       <span className="flex items-center gap-1 font-medium text-foreground">
-                        Handed Over By: {job.handedOverBy?.name || 'External Crew'}
+                        {t('opsHub.ingestion.handedOverByPrefix', {
+                          name: job.handedOverBy?.name || 'External Crew',
+                        })}
                         {job.handedOverBy?.employmentType && (
                           <span className="text-[10px] text-amber-600 font-normal">
                             ({job.handedOverBy.employmentType})
@@ -310,11 +314,13 @@ export function VerificationQueue({
                       )}
                       <span className="flex items-center gap-1 text-[10px]">
                         <Clock className="w-2.5 h-2.5" />
-                        Logged {formatDateTime(job.createdAt, 'dd MMM, hh:mm a')}
+                        {t('opsHub.ingestion.loggedPrefix', {
+                          time: formatDateTime(job.createdAt, 'dd MMM, hh:mm a'),
+                        })}
                       </span>
                       {job.receivedBy && (
                         <span className="text-[10px] text-muted-foreground">
-                          Desk: {job.receivedBy.name}
+                          {t('opsHub.ingestion.deskPrefix', { name: job.receivedBy.name })}
                         </span>
                       )}
                     </div>
@@ -322,12 +328,12 @@ export function VerificationQueue({
                     {/* Storage Paths */}
                     <div className="pt-0.5 space-y-0.5 font-mono text-[10px] text-muted-foreground">
                       <div className="flex items-center gap-1.5 truncate">
-                        <span className="text-primary font-semibold">PRIMARY:</span>
+                        <span className="text-primary font-semibold">{t('opsHub.ingestion.primaryTag')}</span>
                         <span className="truncate">{job.primaryStoragePath || 'N/A'}</span>
                       </div>
                       {job.backupStoragePath && (
                         <div className="flex items-center gap-1.5 truncate text-indigo-600 dark:text-indigo-400">
-                          <span className="font-semibold">MIRROR:</span>
+                          <span className="font-semibold">{t('opsHub.ingestion.mirrorTag')}</span>
                           <span className="truncate">{job.backupStoragePath}</span>
                         </div>
                       )}
@@ -351,7 +357,7 @@ export function VerificationQueue({
                           className="h-8 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
                         >
                           <FolderCheck className="w-3.5 h-3.5" />
-                          <span>Verify & Approve Payout</span>
+                          <span>{t('opsHub.ingestion.verifyApproveBtn')}</span>
                         </Button>
 
                         <Button
@@ -365,7 +371,7 @@ export function VerificationQueue({
                           className="h-8 text-xs text-rose-600 border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                         >
                           <AlertTriangle className="w-3.5 h-3.5" />
-                          <span>Flag Issue</span>
+                          <span>{t('opsHub.ingestion.flagIssueBtn')}</span>
                         </Button>
                       </>
                     )}
@@ -373,7 +379,7 @@ export function VerificationQueue({
                     {isVerified && (
                       <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-lg border border-emerald-500/20">
                         <ShieldCheck className="w-4 h-4" />
-                        <span>Verified & Transferred</span>
+                        <span>{t('opsHub.ingestion.verifiedTransferredBadge')}</span>
                       </div>
                     )}
                   </div>
@@ -393,10 +399,10 @@ export function VerificationQueue({
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
               <FolderCheck className="w-4 h-4" />
-              <span>Verify Media & Authorize Freelancer Payout</span>
+              <span>{t('opsHub.ingestion.verifyModalTitle')}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Confirm raw media checksums and mirror replication to authorize finance liability voucher creation.
+              {t('opsHub.ingestion.verifyModalDesc')}
             </DialogDescription>
           </DialogHeader>
 
@@ -404,19 +410,17 @@ export function VerificationQueue({
             <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs space-y-1">
               <div className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                 <IndianRupee className="w-3.5 h-3.5" />
-                <span>Automatic Double-Entry Accounting Ledger Bridge</span>
+                <span>{t('opsHub.ingestion.bridgeTitle')}</span>
               </div>
               <p className="text-[11px] text-muted-foreground leading-normal">
-                Approving verification will mark{' '}
-                <strong>{selectedJobToVerify?.handedOverBy?.name || 'the freelancer'}</strong> as{' '}
-                <span className="text-emerald-600 font-semibold">ELIGIBLE_FOR_PAYMENT</span> and post a
-                Journal Voucher in the Finance module debited to <em>Shooting Fees Expense</em> and
-                credited to <em>Payouts Payable</em>.
+                {t('opsHub.ingestion.bridgeBodyPrefix')}{' '}
+                <strong>{selectedJobToVerify?.handedOverBy?.name || 'the freelancer'}</strong>{' '}
+                {t('opsHub.ingestion.bridgeBodyMid')}
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Verified Total Storage Size (GB)</Label>
+              <Label className="text-xs font-semibold">{t('opsHub.ingestion.verifiedSizeLabel')}</Label>
               <Input
                 type="number"
                 step="0.1"
@@ -429,7 +433,7 @@ export function VerificationQueue({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Secondary Mirror / Cold Storage Path</Label>
+              <Label className="text-xs font-semibold">{t('opsHub.ingestion.mirrorPathLabel')}</Label>
               <Input
                 value={backupPath}
                 onChange={(e) => setBackupPath(e.target.value)}
@@ -439,11 +443,11 @@ export function VerificationQueue({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Checksum Verification Notes</Label>
+              <Label className="text-xs font-semibold">{t('opsHub.ingestion.checksumNotesLabel')}</Label>
               <Input
                 value={verificationNotes}
                 onChange={(e) => setVerificationNotes(e.target.value)}
-                placeholder="e.g., All 4x SD cards verified via xxHash checksums."
+                placeholder={t('opsHub.ingestion.checksumNotesDefault')}
                 className="h-8 text-xs"
               />
             </div>
@@ -457,7 +461,7 @@ export function VerificationQueue({
               onClick={() => setSelectedJobToVerify(null)}
               className="text-xs"
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -467,7 +471,11 @@ export function VerificationQueue({
               className="text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{isVerifying ? 'Verifying & Posting Voucher...' : 'Approve & Post Liability'}</span>
+              <span>
+                {isVerifying
+                  ? t('opsHub.ingestion.verifyingPostingBtn')
+                  : t('opsHub.ingestion.approvePostBtn')}
+              </span>
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -482,16 +490,16 @@ export function VerificationQueue({
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2 text-rose-600">
               <AlertTriangle className="w-4 h-4" />
-              <span>Flag Media Handover Issue</span>
+              <span>{t('opsHub.ingestion.issueModalTitle')}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Suspend payout eligibility and alert production management of media corruption or missing cards.
+              {t('opsHub.ingestion.issueModalDesc')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Select Issue Type</Label>
+              <Label className="text-xs font-semibold">{t('opsHub.ingestion.selectIssueTypeLabel')}</Label>
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
@@ -500,7 +508,7 @@ export function VerificationQueue({
                   onClick={() => setIssueStatus(IngestionStatus.CORRUPT)}
                   className="text-xs"
                 >
-                  Corrupt / Damaged Media
+                  {t('opsHub.ingestion.corruptBtn')}
                 </Button>
                 <Button
                   type="button"
@@ -509,17 +517,17 @@ export function VerificationQueue({
                   onClick={() => setIssueStatus(IngestionStatus.MISSING)}
                   className="text-xs"
                 >
-                  Missing Footage / Cards
+                  {t('opsHub.ingestion.missingBtn')}
                 </Button>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Issue Details & Instructions</Label>
+              <Label className="text-xs font-semibold">{t('opsHub.ingestion.issueDetailsLabel')}</Label>
               <Input
                 value={issueNotes}
                 onChange={(e) => setIssueNotes(e.target.value)}
-                placeholder="e.g. Card 2 failed read test; request card re-scan from photographer."
+                placeholder={t('opsHub.ingestion.issueDetailsPlaceholder')}
                 className="h-8 text-xs"
               />
             </div>
@@ -533,7 +541,7 @@ export function VerificationQueue({
               onClick={() => setSelectedJobForIssue(null)}
               className="text-xs"
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -543,7 +551,9 @@ export function VerificationQueue({
               disabled={isUpdatingIssue}
               className="text-xs font-bold gap-1.5"
             >
-              <span>{isUpdatingIssue ? 'Updating...' : 'Confirm Issue Flag'}</span>
+              <span>
+                {isUpdatingIssue ? t('dispatch.updatingBtn') : t('opsHub.ingestion.confirmIssueBtn')}
+              </span>
             </Button>
           </DialogFooter>
         </DialogContent>

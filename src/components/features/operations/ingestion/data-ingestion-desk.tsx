@@ -29,6 +29,7 @@ import { IngestionStatus } from '@prisma/client';
 
 import { HandoverModal } from './handover-modal';
 import { VerificationQueue } from './verification-queue';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface DataIngestionDeskProps {
   initialData?: {
@@ -43,6 +44,7 @@ export function DataIngestionDesk({
   initialData,
   className,
 }: DataIngestionDeskProps) {
+  const { t } = useTranslation();
   const [bookings, setBookings] = useState<any[]>(initialData?.bookings || []);
   const [jobs, setJobs] = useState<any[]>(initialData?.jobs || []);
   const [teamMembers, setTeamMembers] = useState<any[]>(initialData?.teamMembers || []);
@@ -60,15 +62,15 @@ export function DataIngestionDesk({
           setBookings(res.data.bookings || []);
           setJobs(res.data.jobs || []);
           setTeamMembers(res.data.teamMembers || []);
-          toast.success('Ingestion desk refreshed');
+          toast.success(t('opsHub.ingestion.toastRefreshed'));
         } else {
-          toast.error(res.error || 'Failed to refresh data');
+          toast.error(res.error || t('opsHub.ingestion.toastRefreshFailed'));
         }
       } catch (err: any) {
-        toast.error('Unexpected error refreshing data');
+        toast.error(t('opsHub.ingestion.toastRefreshErr'));
       }
     });
-  }, []);
+  }, [t]);
 
   // Summary Metrics
   const metrics = useMemo(() => {
@@ -108,13 +110,13 @@ export function DataIngestionDesk({
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-              Post-Shoot Data Ingestion & Payout Bridge
+              {t('opsHub.ingestion.deskTitle')}
               <Badge variant="outline" className="text-xs bg-primary/5 text-primary border-primary/20">
-                Operations Desk
+                {t('opsHub.ingestion.deskBadge')}
               </Badge>
             </h1>
             <p className="text-xs text-muted-foreground">
-              Physical card intake, checksum verification, and automated finance ledger liability authorization.
+              {t('opsHub.ingestion.deskDesc')}
             </p>
           </div>
         </div>
@@ -128,7 +130,7 @@ export function DataIngestionDesk({
             className="h-8 gap-1.5 text-xs font-medium"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')} />
-            Refresh
+            {t('opsHub.ingestion.refreshBtn')}
           </Button>
 
           <Button
@@ -140,7 +142,7 @@ export function DataIngestionDesk({
             className="h-8 gap-1.5 text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Log Media Handover</span>
+            <span>{t('opsHub.ingestion.logMediaHandoverBtn')}</span>
           </Button>
         </div>
       </div>
@@ -149,45 +151,53 @@ export function DataIngestionDesk({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-4 shadow-2xs border-border/70">
           <div className="flex items-center justify-between pb-2">
-            <span className="text-xs text-muted-foreground font-medium">Awaiting Checksum / Dump</span>
+            <span className="text-xs text-muted-foreground font-medium">
+              {t('opsHub.ingestion.awaitingChecksumTitle')}
+            </span>
             <Clock className="w-4 h-4 text-amber-500" />
           </div>
           <div className="text-2xl font-bold text-foreground">{metrics.awaitingVerification}</div>
           <p className="text-[10px] text-muted-foreground pt-1">
-            Active memory card dumps & verifications
+            {t('opsHub.ingestion.awaitingChecksumSub')}
           </p>
         </Card>
 
         <Card className="p-4 shadow-2xs border-border/70">
           <div className="flex items-center justify-between pb-2">
-            <span className="text-xs text-muted-foreground font-medium">Verified & Payout Eligible</span>
+            <span className="text-xs text-muted-foreground font-medium">
+              {t('opsHub.ingestion.verifiedPayoutTitle')}
+            </span>
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           </div>
           <div className="text-2xl font-bold text-foreground">{metrics.verifiedJobs}</div>
           <p className="text-[10px] text-muted-foreground pt-1">
-            Accounts payable liability posted
+            {t('opsHub.ingestion.verifiedPayoutSub')}
           </p>
         </Card>
 
         <Card className="p-4 shadow-2xs border-border/70">
           <div className="flex items-center justify-between pb-2">
-            <span className="text-xs text-muted-foreground font-medium">Total Volume Ingested</span>
+            <span className="text-xs text-muted-foreground font-medium">
+              {t('opsHub.ingestion.totalVolumeTitle')}
+            </span>
             <Database className="w-4 h-4 text-indigo-500" />
           </div>
           <div className="text-2xl font-bold text-foreground">{metrics.totalVolumeGb} <span className="text-sm font-normal text-muted-foreground">GB</span></div>
           <p className="text-[10px] text-muted-foreground pt-1">
-            Primary storage + cold mirrors
+            {t('opsHub.ingestion.totalVolumeSub')}
           </p>
         </Card>
 
         <Card className="p-4 shadow-2xs border-border/70">
           <div className="flex items-center justify-between pb-2">
-            <span className="text-xs text-muted-foreground font-medium">Total Intake Jobs</span>
+            <span className="text-xs text-muted-foreground font-medium">
+              {t('opsHub.ingestion.totalIntakeJobsTitle')}
+            </span>
             <Layers className="w-4 h-4 text-primary" />
           </div>
           <div className="text-2xl font-bold text-foreground">{metrics.totalJobs}</div>
           <p className="text-[10px] text-muted-foreground pt-1">
-            Lifetime tracked shoot media handovers
+            {t('opsHub.ingestion.totalIntakeJobsSub')}
           </p>
         </Card>
       </div>
@@ -200,10 +210,10 @@ export function DataIngestionDesk({
               <div className="space-y-0.5">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-amber-500" />
-                  <span>Recent Shoots Awaiting Media Handover</span>
+                  <span>{t('opsHub.ingestion.awaitingHandoverTitle')}</span>
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Shoots with confirmed crew that do not have raw memory cards logged into the studio yet.
+                  {t('opsHub.ingestion.awaitingHandoverDesc')}
                 </CardDescription>
               </div>
             </div>
@@ -230,7 +240,7 @@ export function DataIngestionDesk({
                     <h4 className="font-bold text-foreground truncate">{b.title}</h4>
                     {b.customer && (
                       <p className="text-[11px] text-muted-foreground truncate">
-                        Client: {b.customer.firstName} {b.customer.lastName}
+                        {t('customers.clientPrefix')} {b.customer.firstName} {b.customer.lastName}
                       </p>
                     )}
                   </div>
@@ -242,7 +252,7 @@ export function DataIngestionDesk({
                     className="h-7 text-xs font-semibold gap-1 text-primary border-primary/30 hover:bg-primary/5 w-full justify-center"
                   >
                     <FolderInput className="w-3 h-3" />
-                    <span>Log Handover</span>
+                    <span>{t('opsHub.ingestion.logHandoverBtn')}</span>
                   </Button>
                 </div>
               ))}

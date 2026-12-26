@@ -47,6 +47,7 @@ import { CalendarEventDto } from '@/services/calendar/calendar.types';
 import { EventDetailSheet } from './event-detail-sheet';
 import { getCalendarEventsAction } from '@/actions/calendar.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface EnterpriseCalendarProps {
   initialEvents: CalendarEventDto[];
@@ -56,6 +57,7 @@ interface EnterpriseCalendarProps {
 type ViewMode = 'month' | 'agenda';
 
 export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCalendarProps) {
+  const { t } = useTranslation();
   const [currentDate, setCurrentDate] = React.useState<Date>(
     initialDate ? new Date(initialDate) : new Date()
   );
@@ -80,10 +82,10 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
       if (res.success && res.data) {
         setEvents(res.data);
       } else if (!res.success) {
-        toast.error(res.error || 'Failed to load events for this month');
+        toast.error(res.error || t('opsHub.calendar.toastLoadMonthFailed'));
       }
     } catch {
-      toast.error('Error fetching calendar events');
+      toast.error(t('opsHub.calendar.toastFetchError'));
     } finally {
       setIsLoading(false);
     }
@@ -250,34 +252,34 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
               <CalendarDays className="h-6 w-6 text-primary" />
-              Operations Calendar
+              {t('opsHub.calendar.title')}
             </h1>
             {isLoading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
           </div>
           <p className="text-sm text-muted-foreground">
-            Multi-tenant schedule for shoots, sub-events, and crew allocations.
+            {t('opsHub.calendar.subtitle')}
           </p>
         </div>
 
         {/* Quick Month Metrics */}
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border bg-card text-xs font-medium">
-            <span className="text-muted-foreground">Total:</span>
+            <span className="text-muted-foreground">{t('opsHub.calendar.totalLabel')}</span>
             <span className="font-bold text-foreground">{metrics.total}</span>
           </div>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border bg-card text-xs font-medium">
             <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            <span className="text-muted-foreground">Confirmed:</span>
+            <span className="text-muted-foreground">{t('opsHub.calendar.confirmedLabel')}</span>
             <span className="font-bold text-emerald-600 dark:text-emerald-400">{metrics.confirmed}</span>
           </div>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border bg-card text-xs font-medium">
             <span className="h-2 w-2 rounded-full bg-amber-500" />
-            <span className="text-muted-foreground">Tentative:</span>
+            <span className="text-muted-foreground">{t('opsHub.calendar.tentativeLabel')}</span>
             <span className="font-bold text-amber-600 dark:text-amber-400">{metrics.tentative}</span>
           </div>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border bg-card text-xs font-medium">
             <Users className="h-3.5 w-3.5 text-primary" />
-            <span className="text-muted-foreground">Dispatched:</span>
+            <span className="text-muted-foreground">{t('opsHub.calendar.dispatchedLabel')}</span>
             <span className="font-bold text-foreground">{metrics.crewCount}</span>
           </div>
         </div>
@@ -294,7 +296,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
               onClick={handlePrevMonth}
               className="h-8 w-8"
               disabled={isLoading}
-              title="Previous Month"
+              title={t('opsHub.calendar.prevMonthTitle')}
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
@@ -305,7 +307,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
               className="h-8 px-2.5 text-xs font-medium"
               disabled={isLoading}
             >
-              Today
+              {t('common.today')}
             </Button>
             <Button
               variant="ghost"
@@ -313,7 +315,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
               onClick={handleNextMonth}
               className="h-8 w-8"
               disabled={isLoading}
-              title="Next Month"
+              title={t('opsHub.calendar.nextMonthTitle')}
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -331,7 +333,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               type="text"
-              placeholder="Search event, crew, client..."
+              placeholder={t('opsHub.calendar.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-8 h-9 text-xs"
@@ -341,13 +343,13 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
           {/* Status Filter */}
           <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val || 'ALL')}>
             <SelectTrigger className="h-9 w-[130px] text-xs">
-              <SelectValue placeholder="All Status" />
+              <SelectValue placeholder={t('dispatch.allStatuses')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Status</SelectItem>
-              <SelectItem value="CONFIRMED">Confirmed</SelectItem>
-              <SelectItem value="TENTATIVE">Tentative</SelectItem>
-              <SelectItem value="COMPLETED">Completed</SelectItem>
+              <SelectItem value="ALL">{t('dispatch.allStatuses')}</SelectItem>
+              <SelectItem value="CONFIRMED">{t('customers.bookingStatuses.CONFIRMED')}</SelectItem>
+              <SelectItem value="TENTATIVE">{t('customers.bookingStatuses.TENTATIVE')}</SelectItem>
+              <SelectItem value="COMPLETED">{t('customers.bookingStatuses.COMPLETED')}</SelectItem>
             </SelectContent>
           </Select>
 
@@ -360,7 +362,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
               className="h-8 px-2.5 text-xs gap-1.5"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              <span>Month</span>
+              <span>{t('opsHub.calendar.monthBtn')}</span>
             </Button>
             <Button
               variant={viewMode === 'agenda' ? 'secondary' : 'ghost'}
@@ -369,7 +371,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
               className="h-8 px-2.5 text-xs gap-1.5"
             >
               <List className="h-3.5 w-3.5" />
-              <span>Agenda</span>
+              <span>{t('opsHub.calendar.agendaBtn')}</span>
             </Button>
           </div>
         </div>
@@ -380,13 +382,13 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
         <div className="border rounded-xl bg-card overflow-hidden shadow-xs">
           {/* Day of Week Headers */}
           <div className="grid grid-cols-7 border-b bg-muted/30 text-center text-xs font-semibold text-muted-foreground py-2.5">
-            <span>Sun</span>
-            <span>Mon</span>
-            <span>Tue</span>
-            <span>Wed</span>
-            <span>Thu</span>
-            <span>Fri</span>
-            <span>Sat</span>
+            <span>{t('opsHub.calendar.weekdays.sun')}</span>
+            <span>{t('opsHub.calendar.weekdays.mon')}</span>
+            <span>{t('opsHub.calendar.weekdays.tue')}</span>
+            <span>{t('opsHub.calendar.weekdays.wed')}</span>
+            <span>{t('opsHub.calendar.weekdays.thu')}</span>
+            <span>{t('opsHub.calendar.weekdays.fri')}</span>
+            <span>{t('opsHub.calendar.weekdays.sat')}</span>
           </div>
 
           {/* Month Grid Cells */}
@@ -419,7 +421,10 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
                     </span>
                     {dayEvents.length > 0 && (
                       <span className="text-[10px] font-mono text-muted-foreground">
-                        {dayEvents.length} {dayEvents.length === 1 ? 'event' : 'events'}
+                        {dayEvents.length}{' '}
+                        {dayEvents.length === 1
+                          ? t('opsHub.calendar.eventSingle')
+                          : t('opsHub.calendar.eventPlural')}
                       </span>
                     )}
                   </div>
@@ -465,7 +470,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
                         onClick={() => handleEventClick(dayEvents[3])}
                         className="w-full text-center text-[10px] font-medium text-primary hover:underline py-0.5"
                       >
-                        +{dayEvents.length - 3} more
+                        {t('opsHub.calendar.moreCount', { count: dayEvents.length - 3 })}
                       </button>
                     )}
                   </div>
@@ -490,7 +495,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
                   </h3>
                   {isToday(group.date) && (
                     <Badge variant="outline" className="text-[10px] border-primary text-primary font-bold">
-                      TODAY
+                      {t('opsHub.calendar.todayBadge')}
                     </Badge>
                   )}
                 </div>
@@ -508,7 +513,11 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
                           <div className="flex items-center gap-1.5 mb-1">
                             <span className={`h-2 w-2 rounded-full ${getStatusDot(event.status)}`} />
                             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                              {event.status || 'Active'}
+                              {event.status
+                                ? t(`customers.bookingStatuses.${event.status.toUpperCase()}`, {
+                                    defaultValue: event.status,
+                                  })
+                                : t('common.status.active')}
                             </span>
                             {event.bookingNumber && (
                               <span className="text-[11px] font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
@@ -540,7 +549,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
                         <div className="flex items-center gap-1.5 truncate">
                           <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
                           <span className="truncate">
-                            {event.venue || event.location || 'No venue'}
+                            {event.venue || event.location || t('opsHub.calendar.noVenue')}
                           </span>
                           {(() => {
                             const mapsUrl = buildGoogleMapsUrl({
@@ -557,7 +566,7 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
                                 onClick={(e) => e.stopPropagation()}
                                 className="text-[11px] font-semibold text-primary hover:underline shrink-0 ml-1"
                               >
-                                Map
+                                {t('opsHub.calendar.mapShort')}
                               </a>
                             );
                           })()}
@@ -576,7 +585,9 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
                       {/* Assigned Crew Avatars */}
                       {event.assignedCrew.length > 0 && (
                         <div className="flex items-center justify-between pt-2 border-t text-xs">
-                          <span className="text-muted-foreground text-[11px]">Crew Assigned:</span>
+                          <span className="text-muted-foreground text-[11px]">
+                            {t('opsHub.calendar.crewAssignedLabel')}
+                          </span>
                           <div className="flex items-center gap-1.5 flex-wrap">
                             {event.assignedCrew.map((c) => (
                               <Badge key={c.id} variant="secondary" className="text-[10px] font-normal py-0">
@@ -594,9 +605,9 @@ export function EnterpriseCalendar({ initialEvents, initialDate }: EnterpriseCal
           ) : (
             <div className="p-12 text-center rounded-xl border border-dashed bg-muted/10 space-y-2">
               <CalendarDays className="h-8 w-8 text-muted-foreground/50 mx-auto" />
-              <h4 className="font-semibold text-sm">No events found</h4>
+              <h4 className="font-semibold text-sm">{t('opsHub.calendar.noEventsFoundTitle')}</h4>
               <p className="text-xs text-muted-foreground">
-                No events match your current filter criteria or date range.
+                {t('opsHub.calendar.noEventsFoundDesc')}
               </p>
             </div>
           )}

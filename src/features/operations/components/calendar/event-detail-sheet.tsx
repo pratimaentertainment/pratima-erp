@@ -35,6 +35,7 @@ import {
   formatTimeDisplay,
   hasExplicitMapPin,
 } from '@/lib/utils/sub-event-schedule';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface EventDetailSheetProps {
   event: CalendarEventDto | null;
@@ -43,20 +44,21 @@ interface EventDetailSheetProps {
 }
 
 export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetProps) {
+  const { t } = useTranslation();
   if (!event) return null;
 
   const getStatusBadge = (status?: string) => {
     switch (status?.toUpperCase()) {
       case 'CONFIRMED':
-        return <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 font-medium">Confirmed</Badge>;
+        return <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 font-medium">{t('customers.bookingStatuses.CONFIRMED')}</Badge>;
       case 'TENTATIVE':
-        return <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20 font-medium">Tentative</Badge>;
+        return <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20 font-medium">{t('customers.bookingStatuses.TENTATIVE')}</Badge>;
       case 'COMPLETED':
-        return <Badge className="bg-blue-500/10 text-blue-600 border-blue-500/20 font-medium">Completed</Badge>;
+        return <Badge className="bg-blue-500/10 text-blue-600 border-blue-500/20 font-medium">{t('customers.bookingStatuses.COMPLETED')}</Badge>;
       case 'CANCELLED':
-        return <Badge className="bg-rose-500/10 text-rose-600 border-rose-500/20 font-medium">Cancelled</Badge>;
+        return <Badge className="bg-rose-500/10 text-rose-600 border-rose-500/20 font-medium">{t('customers.bookingStatuses.CANCELLED')}</Badge>;
       default:
-        return <Badge variant="secondary">{status || 'Active'}</Badge>;
+        return <Badge variant="secondary">{status || t('common.status.active')}</Badge>;
     }
   };
 
@@ -72,14 +74,14 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
 
   const formattedDate = event.start
     ? format(new Date(event.start), 'EEEE, MMMM d, yyyy')
-    : 'Date not specified';
+    : t('opsHub.calendar.sheetDateNotSpecified');
 
   const timeDisplay =
     event.startTimeString && event.endTimeString
       ? `${formatTimeDisplay(event.startTimeString)} – ${formatTimeDisplay(event.endTimeString)}`
       : event.startTimeString
       ? formatTimeDisplay(event.startTimeString)
-      : 'All Day Schedule';
+      : t('opsHub.calendar.sheetAllDay');
 
   const mapsUrl = buildGoogleMapsUrl({
     googleMapsUrl: event.googleMapsUrl,
@@ -107,7 +109,7 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
           </SheetTitle>
           {event.bookingTitle && event.bookingTitle !== event.subEventName && (
             <SheetDescription className="text-sm font-medium text-muted-foreground mt-0.5">
-              Part of {event.bookingTitle}
+              {t('opsHub.calendar.sheetPartOf', { title: event.bookingTitle })}
             </SheetDescription>
           )}
         </SheetHeader>
@@ -121,7 +123,9 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
                 <Calendar className="h-4 w-4" />
               </div>
               <div className="space-y-0.5">
-                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Date</p>
+                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">
+                  {t('opsHub.calendar.sheetDateLabel')}
+                </p>
                 <p className="text-sm font-medium">{formattedDate}</p>
               </div>
             </div>
@@ -131,11 +135,15 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
                 <Clock className="h-4 w-4" />
               </div>
               <div className="space-y-0.5">
-                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Call &amp; Pack-up Time</p>
+                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">
+                  {t('opsHub.calendar.sheetCallPackupLabel')}
+                </p>
                 <p className="text-sm font-medium">{timeDisplay}</p>
                 {event.eventStartTime && (
                   <p className="text-xs text-muted-foreground">
-                    Event / Muhurat: {formatTimeDisplay(event.eventStartTime)}
+                    {t('opsHub.calendar.sheetMuhuratPrefix', {
+                      time: formatTimeDisplay(event.eventStartTime),
+                    })}
                   </p>
                 )}
               </div>
@@ -146,8 +154,12 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
                 <MapPin className="h-4 w-4" />
               </div>
               <div className="space-y-0.5">
-                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Location / Venue</p>
-                <p className="text-sm font-medium">{event.venue || event.location || 'Venue not specified'}</p>
+                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">
+                  {t('opsHub.calendar.sheetVenueLabel')}
+                </p>
+                <p className="text-sm font-medium">
+                  {event.venue || event.location || t('opsHub.calendar.sheetVenueNotSpecified')}
+                </p>
                 {event.venueAddress && (
                   <p className="text-xs text-muted-foreground">{event.venueAddress}</p>
                 )}
@@ -159,7 +171,11 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
                     className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline pt-0.5"
                   >
                     <ExternalLink className="h-3 w-3" />
-                    <span>{hasExplicitMapPin(event.googleMapsUrl) ? 'Open Map' : 'Search Venue'}</span>
+                    <span>
+                      {hasExplicitMapPin(event.googleMapsUrl)
+                        ? t('opsHub.calendar.sheetOpenMap')
+                        : t('opsHub.calendar.sheetSearchVenue')}
+                    </span>
                   </a>
                 )}
               </div>
@@ -170,7 +186,7 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
           {event.customer && (
             <div className="space-y-2">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <User className="h-3.5 w-3.5" /> Client Information
+                <User className="h-3.5 w-3.5" /> {t('opsHub.calendar.sheetClientInfo')}
               </h4>
               <div className="rounded-xl border bg-card p-4 space-y-2.5">
                 <p className="font-semibold text-sm text-foreground">{event.customer.name}</p>
@@ -202,7 +218,7 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Users className="h-3.5 w-3.5" /> Assigned Crew ({event.assignedCrew.length})
+                <Users className="h-3.5 w-3.5" /> {t('opsHub.calendar.sheetAssignedCrewCount', { count: event.assignedCrew.length })}
               </h4>
             </div>
 
@@ -229,7 +245,7 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
             ) : (
               <div className="rounded-xl border border-dashed p-4 text-center text-xs text-muted-foreground bg-muted/10">
                 <AlertCircle className="h-4 w-4 mx-auto mb-1 text-muted-foreground/60" />
-                No crew members assigned to this session yet.
+                {t('opsHub.calendar.sheetNoCrewSession')}
               </div>
             )}
           </div>
@@ -238,7 +254,7 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
           {event.workflowTasks && event.workflowTasks.length > 0 && (
             <div className="space-y-2">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <ClipboardList className="h-3.5 w-3.5" /> Linked Workflow Tasks ({event.workflowTasks.length})
+                <ClipboardList className="h-3.5 w-3.5" /> {t('opsHub.calendar.sheetLinkedTasksCount', { count: event.workflowTasks.length })}
               </h4>
               <div className="rounded-xl border divide-y overflow-hidden bg-card">
                 {event.workflowTasks.map((task) => (
@@ -246,7 +262,9 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
                     <div className="min-w-0 space-y-0.5">
                       <p className="text-xs font-medium text-foreground">{task.type.replace(/_/g, ' ')}</p>
                       {task.assignedToName && (
-                        <p className="text-[11px] text-muted-foreground">Assigned: {task.assignedToName}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {t('opsHub.calendar.sheetAssignedPrefix', { name: task.assignedToName })}
+                        </p>
                       )}
                     </div>
                     <Badge
@@ -269,7 +287,7 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
           {event.notes && (
             <div className="space-y-1.5">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <FileText className="h-3.5 w-3.5" /> Notes & Instructions
+                <FileText className="h-3.5 w-3.5" /> {t('opsHub.calendar.sheetNotesInstr')}
               </h4>
               <div className="rounded-xl border bg-muted/10 p-3 text-xs leading-relaxed text-foreground">
                 {event.notes}
@@ -285,12 +303,12 @@ export function EventDetailSheet({ event, isOpen, onClose }: EventDetailSheetPro
               href={`/operations/bookings/${event.bookingId}`}
               className={cn(buttonVariants({ variant: 'default' }), 'w-full gap-2 shadow-xs')}
             >
-              <span>Open Full Booking Dossier</span>
+              <span>{t('opsHub.calendar.sheetOpenDossierBtn')}</span>
               <ExternalLink className="h-4 w-4" />
             </Link>
           )}
           <Button variant="outline" onClick={onClose} className="w-full">
-            Dismiss
+            {t('opsHub.calendar.sheetDismissBtn')}
           </Button>
         </SheetFooter>
       </SheetContent>

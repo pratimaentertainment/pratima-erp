@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { TaskStatus } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface KanbanCardTask {
   id: string;
@@ -81,6 +82,7 @@ interface KanbanCardProps {
 }
 
 export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardProps) {
+  const { t } = useTranslation();
   const isOverdue =
     task.dueDate &&
     new Date(task.dueDate) < new Date() &&
@@ -155,7 +157,7 @@ export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardP
                     className="shrink-0 text-[10px] px-1.5 py-0 font-bold bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900 animate-pulse flex items-center gap-1"
                   >
                     <RefreshCw className="h-2.5 w-2.5" />
-                    Rev #{task.revisionsCount}
+                    {t('postProduction.kanbanRevBadge', { count: task.revisionsCount })}
                   </Badge>
                 )}
               </div>
@@ -165,7 +167,7 @@ export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardP
                 <div className="rounded-md bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/50 p-2 text-xs text-rose-800 dark:text-rose-200 space-y-1">
                   <div className="flex items-center gap-1 font-semibold text-[11px]">
                     <AlertTriangle className="h-3 w-3 text-rose-600 dark:text-rose-400 shrink-0" />
-                    <span>Client Revision Notes:</span>
+                    <span>{t('postProduction.kanbanClientRevNotes')}</span>
                   </div>
                   <p className="line-clamp-2 text-[11px] leading-relaxed italic">
                     &ldquo;{task.clientFeedback}&rdquo;
@@ -194,13 +196,13 @@ export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardP
                         {task.user.name}
                       </span>
                     ) : (
-                      <span className="text-muted-foreground italic text-xs">Unassigned</span>
+                      <span className="text-muted-foreground italic text-xs">{t('common.unassigned')}</span>
                     )}
                   </div>
 
                   {isFreelance && (
                     <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 shrink-0">
-                      Freelancer
+                      {t('postProduction.kanbanFreelancerBadge')}
                     </Badge>
                   )}
                 </div>
@@ -212,10 +214,10 @@ export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardP
                       ? 'text-rose-600 dark:text-rose-400 font-semibold'
                       : 'text-muted-foreground'
                   }`}
-                  title={task.dueDate ? `Target Due: ${formatDate(task.dueDate, 'dd MMMM yyyy')}` : 'No due date'}
+                  title={task.dueDate ? `${t('postProduction.targetDueDate')}: ${formatDate(task.dueDate, 'dd MMMM yyyy')}` : t('postProduction.kanbanNoDate')}
                 >
                   <Clock className="h-3 w-3" />
-                  <span>{task.dueDate ? formatDate(task.dueDate, 'dd MMM') : 'No Date'}</span>
+                  <span>{task.dueDate ? formatDate(task.dueDate, 'dd MMM') : t('postProduction.kanbanNoDate')}</span>
                 </div>
               </div>
 
@@ -227,11 +229,11 @@ export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardP
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-900 hover:underline"
-                    title="RAW Footage Link (Confidential - Editors Only)"
+                    title={t('postProduction.kanbanRawVault')}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <HardDrive className="h-2.5 w-2.5" />
-                    <span>RAW Vault</span>
+                    <span>{t('postProduction.kanbanRawVault')}</span>
                   </a>
                 )}
 
@@ -241,11 +243,11 @@ export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardP
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border border-purple-200 dark:border-purple-900 hover:underline"
-                    title="Draft Render Preview Link (Surfaced in Client Portal)"
+                    title={t('postProduction.kanbanReviewCut')}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Eye className="h-2.5 w-2.5" />
-                    <span>Review Cut</span>
+                    <span>{t('postProduction.kanbanReviewCut')}</span>
                   </a>
                 )}
 
@@ -255,21 +257,21 @@ export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardP
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 hover:underline"
-                    title="Master HD Download Link"
+                    title={t('postProduction.kanbanMasterHd')}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <CheckCircle2 className="h-2.5 w-2.5" />
-                    <span>Master HD</span>
+                    <span>{t('postProduction.kanbanMasterHd')}</span>
                   </a>
                 )}
 
                 {task.editorToken && (
                   <span
                     className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-900"
-                    title="Secure Magic Link active for external freelancer submission"
+                    title={t('postProduction.kanbanMagicLink')}
                   >
                     <KeyRound className="h-2.5 w-2.5" />
-                    <span>Magic Link</span>
+                    <span>{t('postProduction.kanbanMagicLink')}</span>
                   </span>
                 )}
               </div>
@@ -281,10 +283,10 @@ export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardP
                   variant="ghost"
                   className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
                   onClick={() => onQuickWhatsApp(task)}
-                  title="Generate & Send WhatsApp Creative Brief"
+                  title={t('common.whatsapp')}
                 >
                   <MessageSquare className="h-3 w-3 mr-1 text-emerald-600 dark:text-emerald-400" />
-                  <span>WhatsApp</span>
+                  <span>{t('common.whatsapp')}</span>
                 </Button>
 
                 <Button
@@ -294,7 +296,7 @@ export function KanbanCard({ task, index, onEdit, onQuickWhatsApp }: KanbanCardP
                   onClick={() => onEdit(task)}
                 >
                   <Edit className="h-3 w-3 mr-1" />
-                  <span>Edit / Assign</span>
+                  <span>{t('postProduction.kanbanEditAssign')}</span>
                 </Button>
               </div>
             </CardContent>

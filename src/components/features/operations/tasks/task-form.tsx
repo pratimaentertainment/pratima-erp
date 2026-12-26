@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { TaskStatus, WorkflowType } from '@prisma/client';
 import { createTaskAction, updateTaskAction } from '@/actions/task.actions';
 import { taskSchema } from '@/schemas/task.schema';
+import { useTranslation } from '@/providers/i18n-context';
 
 type FormData = {
   projectId: string;
@@ -30,6 +31,7 @@ interface TaskFormProps {
 }
 
 export function TaskForm({ initialData, projectId }: TaskFormProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
 
@@ -65,7 +67,7 @@ export function TaskForm({ initialData, projectId }: TaskFormProps) {
       }
 
       if (res.success) {
-        toast.success(`Task ${initialData?.id ? 'updated' : 'created'} successfully`);
+        toast.success(t('opsHub.tasks.toastTaskSaved'));
         // If we know we came from a project context, go back there
         if (projectId) {
           router.push(`/operations/projects/${projectId}`);
@@ -73,10 +75,10 @@ export function TaskForm({ initialData, projectId }: TaskFormProps) {
           router.push('/operations/tasks');
         }
       } else {
-        toast.error(res.error || 'Failed to save task');
+        toast.error(res.error || t('opsHub.tasks.toastTaskSaveFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'An error occurred');
+      toast.error(err.message || t('opsHub.tasks.toastTaskSaveFailed'));
     } finally {
       setLoading(false);
     }
@@ -89,7 +91,7 @@ export function TaskForm({ initialData, projectId }: TaskFormProps) {
         {/* Project ID (hidden if passed as prop, else could be a select. For simplicity here, we assume it's passed or user can't change it easily here. If needed, we'd add a Project Select) */}
         {!projectId && (
           <div className="space-y-2 col-span-2">
-            <Label htmlFor="projectId">Project ID <span className="text-red-500">*</span></Label>
+            <Label htmlFor="projectId">{t('opsHub.tasks.projectIdLabel')} <span className="text-red-500">*</span></Label>
             <Input 
               id="projectId" 
               placeholder="UUID of the project" 
@@ -100,13 +102,13 @@ export function TaskForm({ initialData, projectId }: TaskFormProps) {
         )}
 
         <div className="space-y-2">
-          <Label>Task Type <span className="text-red-500">*</span></Label>
+          <Label>{t('opsHub.tasks.colTaskType')} <span className="text-red-500">*</span></Label>
           <Select 
             value={watchType} 
             onValueChange={(val) => setValue('type', val as WorkflowType)}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Select type" />
+              <SelectValue placeholder={t('opsHub.tasks.colTaskType')} />
             </SelectTrigger>
             <SelectContent>
               {Object.values(WorkflowType).map(type => (
@@ -118,13 +120,13 @@ export function TaskForm({ initialData, projectId }: TaskFormProps) {
         </div>
 
         <div className="space-y-2">
-          <Label>Status</Label>
+          <Label>{t('quotations.colStatus')}</Label>
           <Select 
             value={watchStatus} 
             onValueChange={(val) => setValue('status', val as TaskStatus)}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Select status" />
+              <SelectValue placeholder={t('quotations.colStatus')} />
             </SelectTrigger>
             <SelectContent>
               {Object.values(TaskStatus).map(status => (
@@ -136,7 +138,7 @@ export function TaskForm({ initialData, projectId }: TaskFormProps) {
         </div>
 
         <div className="space-y-2 col-span-2">
-          <Label htmlFor="dueDate">Due Date</Label>
+          <Label htmlFor="dueDate">{t('opsHub.tasks.colDueDate')}</Label>
           <Input 
             id="dueDate" 
             type="date"
@@ -146,21 +148,21 @@ export function TaskForm({ initialData, projectId }: TaskFormProps) {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="assignedTo">Assigned User ID</Label>
+          <Label htmlFor="assignedTo">{t('opsHub.tasks.assignedUserIdLabel')}</Label>
           <Input 
             id="assignedTo" 
-            placeholder="User UUID (Optional)" 
+            placeholder="User UUID" 
             {...register('assignedTo')} 
           />
-          <p className="text-xs text-muted-foreground">In a full UI, this would be a user dropdown.</p>
+          <p className="text-xs text-muted-foreground">{t('opsHub.tasks.assignedUserHint')}</p>
           {errors.assignedTo && <p className="text-sm text-red-500">{errors.assignedTo.message}</p>}
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="vendorId">Vendor ID</Label>
+          <Label htmlFor="vendorId">{t('opsHub.tasks.vendorIdLabel')}</Label>
           <Input 
             id="vendorId" 
-            placeholder="Vendor UUID (Optional)" 
+            placeholder="Vendor UUID" 
             {...register('vendorId')} 
           />
           {errors.vendorId && <p className="text-sm text-red-500">{errors.vendorId.message}</p>}
@@ -176,10 +178,14 @@ export function TaskForm({ initialData, projectId }: TaskFormProps) {
             else router.push('/operations/tasks');
           }}
         >
-          Cancel
+          {t('common.cancel')}
         </Button>
         <Button type="submit" disabled={loading}>
-          {loading ? 'Saving...' : initialData?.id ? 'Update Task' : 'Create Task'}
+          {loading
+            ? t('common.saving')
+            : initialData?.id
+            ? t('opsHub.tasks.updateTaskBtn')
+            : t('opsHub.tasks.createTaskBtn')}
         </Button>
       </div>
     </form>

@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Printer, X, Building2, Calendar, User, Phone, CheckCircle2, Clock } from 'lucide-react';
 import { formatMoney } from '@/lib/currency';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface SalarySlipModalProps {
   isOpen: boolean;
@@ -35,9 +36,14 @@ export function SalarySlipModal({
   payroll,
   tenant,
 }: SalarySlipModalProps) {
+  const { t } = useTranslation();
+  const [fallbackDateIso] = React.useState(() => new Date().toISOString());
   if (!payroll) return null;
 
   const monthLabel = MONTH_NAMES[(payroll.month || 1) - 1] || `Month ${payroll.month}`;
+  const localizedMonthLabel = t(`hr.months.m${payroll.month || 1}`, {
+    defaultValue: monthLabel,
+  });
   const studioName = tenant.tradeName || tenant.name || 'Pratima Studio';
 
   const handlePrint = () => {
@@ -51,15 +57,18 @@ export function SalarySlipModal({
         <div className="flex items-center justify-between px-6 py-4 bg-muted/40 border-b print:hidden">
           <div className="flex items-center gap-2">
             <h3 className="font-semibold text-foreground text-sm">
-              Salary Payslip &bull; {monthLabel} {payroll.year}
+              {t('hr.slipChromeTitle', {
+                month: localizedMonthLabel,
+                year: payroll.year,
+              })}
             </h3>
             {payroll.status === 'PAID' ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-full">
-                <CheckCircle2 className="w-3 h-3" /> Paid
+                <CheckCircle2 className="w-3 h-3" /> {t('common.status.paid')}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-full">
-                <Clock className="w-3 h-3" /> Draft
+                <Clock className="w-3 h-3" /> {t('common.status.draft')}
               </span>
             )}
           </div>
@@ -71,7 +80,7 @@ export function SalarySlipModal({
               className="gap-2 bg-background hover:bg-accent"
             >
               <Printer className="w-4 h-4 text-primary" />
-              <span>Print / Save PDF</span>
+              <span>{t('hr.slipPrintBtn')}</span>
             </Button>
             <Button
               variant="ghost"
@@ -123,7 +132,7 @@ export function SalarySlipModal({
                 Payslip for {monthLabel} {payroll.year}
               </span>
               <p className="text-xs text-muted-foreground mt-1 print:text-gray-500">
-                Generated: {new Date(payroll.createdAt || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                Generated: {new Date(payroll.createdAt || fallbackDateIso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
               </p>
             </div>
           </div>
