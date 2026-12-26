@@ -63,6 +63,7 @@ import {
   updateEquipmentStatusAction,
 } from '@/actions/dispatch.actions';
 import { EquipmentCategory, AssetStatus } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
 const ROLE_PRESETS = [
   'Lead Photographer',
@@ -89,7 +90,29 @@ export function DispatchClient({
   initialInventory = [],
   teamMembers = [],
 }: DispatchClientProps) {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'events' | 'inventory'>('events');
+
+  const trBookingStatus = (status: string) => {
+    const allowed = ['CONFIRMED', 'TENTATIVE', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
+    return allowed.includes(status)
+      ? t(`customers.bookingStatuses.${status}` as Parameters<typeof t>[0])
+      : status;
+  };
+
+  const trEquipCategory = (cat: string) => {
+    const allowed = ['CAMERA', 'LENS', 'LIGHTING', 'DRONE', 'AUDIO', 'ACCESSORY'];
+    return allowed.includes(cat)
+      ? t(`dispatch.equipmentCategories.${cat}` as Parameters<typeof t>[0])
+      : cat;
+  };
+
+  const trAssetStatus = (stat: string) => {
+    const allowed = ['AVAILABLE', 'IN_USE', 'MAINTENANCE', 'RETIRED'];
+    return allowed.includes(stat)
+      ? t(`dispatch.assetStatuses.${stat}` as Parameters<typeof t>[0])
+      : stat;
+  };
   const [events, setEvents] = useState<any[]>(initialEvents);
   const [inventory, setInventory] = useState<any[]>(initialInventory);
   const [isPending, startTransition] = useTransition();
@@ -176,14 +199,17 @@ export function DispatchClient({
       try {
         const res = await sendEventRemindersAction();
         if (res.success && res.data) {
-          toast.success('24h Reminder Dispatch Finished', {
-            description: `${res.data.totalRemindersSent} notifications sent across ${res.data.totalRemindedEvents} upcoming events.`,
+          toast.success(t('dispatch.toastRemindersSuccess'), {
+            description: t('dispatch.toastRemindersDesc', {
+              sent: res.data.totalRemindersSent,
+              events: res.data.totalRemindedEvents,
+            }),
           });
         } else {
-          toast.error(res.error || 'Failed to trigger automated reminders');
+          toast.error(res.error || t('dispatch.toastRemindersFailed'));
         }
       } catch (err: any) {
-        toast.error(err.message || 'An error occurred while dispatching reminders');
+        toast.error(err.message || t('dispatch.toastRemindersFailed'));
       }
     });
   };
@@ -203,7 +229,7 @@ export function DispatchClient({
   const handleSubmitCrewAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBooking || !selectedUserId || !selectedRole) {
-      toast.error('Please select both a team member and a role');
+      toast.error(t('dispatch.toastSelectMemberRole'));
       return;
     }
 
@@ -218,7 +244,7 @@ export function DispatchClient({
       });
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to assign team member');
+        toast.error(res.error || t('dispatch.toastAssignFailed'));
         return;
       }
 
@@ -245,20 +271,20 @@ export function DispatchClient({
         })
       );
 
-      toast.success(`Assigned to ${selectedRole} successfully!`, {
+      toast.success(t('dispatch.toastAssignedRole', { role: selectedRole }), {
         description: res.data.notificationSent
-          ? 'WhatsApp notification generated & dispatched'
-          : 'Saved! Open WhatsApp to send direct itinerary.',
+          ? t('dispatch.toastWhatsappGenerated')
+          : t('dispatch.toastWhatsappPromptDesc'),
       });
 
       // If direct URL available, open in a new tab if desired or leave link visible
-      if (directUrl && window.confirm('Assignment saved! Would you like to open WhatsApp now to send the itinerary?')) {
+      if (directUrl && window.confirm(t('dispatch.confirmOpenWhatsapp'))) {
         window.open(directUrl, '_blank');
       }
 
       setAssignModalOpen(false);
     } catch (err: any) {
-      toast.error(err.message || 'Error occurred while assigning crew member');
+      toast.error(err.message || t('dispatch.toastAssignFailed'));
     } finally {
       setIsAssigning(false);
     }
@@ -268,7 +294,7 @@ export function DispatchClient({
   const handleCreateEquipment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!eqName.trim()) {
-      toast.error('Please provide an equipment name');
+      toast.error(t('dispatch.toastNeedEquipName'));
       return;
     }
 
@@ -285,12 +311,12 @@ export function DispatchClient({
       });
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to add equipment');
+        toast.error(res.error || t('dispatch.toastEquipAddFailed'));
         return;
       }
 
       setInventory((prev) => [res.data, ...prev]);
-      toast.success(`"${eqName}" added to inventory!`);
+      toast.success(t('dispatch.toastEquipAdded', { name: eqName }));
       setEquipmentModalOpen(false);
 
       // Reset form
@@ -300,7 +326,7 @@ export function DispatchClient({
       setEqSerial('');
       setEqNotes('');
     } catch (err: any) {
-      toast.error(err.message || 'Error creating equipment item');
+      toast.error(err.message || t('dispatch.toastEquipAddFailed'));
     } finally {
       setIsCreatingEquipment(false);
     }
@@ -328,17 +354,17 @@ export function DispatchClient({
       });
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to update equipment status');
+        toast.error(res.error || t('dispatch.toastEquipStatusFailed'));
         return;
       }
 
       setInventory((prev) =>
         prev.map((i) => (i.id === targetEquipment.id ? { ...i, status: newStatus, notes: statusNote } : i))
       );
-      toast.success(`Equipment status updated to ${newStatus}`);
+      toast.success(t('dispatch.toastEquipStatusUpdated', { status: trAssetStatus(newStatus) }));
       setStatusChangeModalOpen(false);
     } catch (err: any) {
-      toast.error(err.message || 'Error updating status');
+      toast.error(err.message || t('dispatch.toastEquipStatusFailed'));
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -360,13 +386,13 @@ export function DispatchClient({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-3xl font-bold tracking-tight">Operations Dispatch & Inventory Hub</h2>
+            <h2 className="text-3xl font-bold tracking-tight">{t('dispatch.hubTitle')}</h2>
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30">
-              Step 6 Active
+              {t('dispatch.stepBadge')}
             </Badge>
           </div>
           <p className="text-muted-foreground text-sm mt-1">
-            Allocate crew specialists, track payouts, dispatch automated WhatsApp reminders, and oversee gear inventory.
+            {t('dispatch.hubDesc')}
           </p>
         </div>
 
@@ -383,7 +409,7 @@ export function DispatchClient({
             ) : (
               <Sparkles className="h-4 w-4 mr-2 text-emerald-600" />
             )}
-            Send 24h Event Reminders
+            {t('dispatch.send24hRemindersBtn')}
           </Button>
         </div>
       </div>
@@ -394,11 +420,11 @@ export function DispatchClient({
           <TabsList className="grid grid-cols-2 w-full max-w-md">
             <TabsTrigger value="events" className="flex items-center gap-2">
               <Calendar className="h-4 w-4" />
-              Event Dispatch & Crew ({events.length})
+              {t('dispatch.tabEventDispatch', { count: events.length })}
             </TabsTrigger>
             <TabsTrigger value="inventory" className="flex items-center gap-2">
               <Package className="h-4 w-4" />
-              Equipment Inventory ({inventory.length})
+              {t('dispatch.tabEquipmentInventory', { count: inventory.length })}
             </TabsTrigger>
           </TabsList>
         </div>
@@ -410,14 +436,16 @@ export function DispatchClient({
             <div className="relative w-full sm:w-80">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search events, clients, venues..."
+                placeholder={t('dispatch.searchEventsPlaceholder')}
                 value={eventSearch}
                 onChange={(e) => setEventSearch(e.target.value)}
                 className="pl-9"
               />
             </div>
             <div className="text-xs text-muted-foreground">
-              Showing {filteredEvents.length} scheduled assignment{filteredEvents.length === 1 ? '' : 's'}
+              {filteredEvents.length === 1
+                ? t('dispatch.showingAssignmentsSingle')
+                : t('dispatch.showingAssignmentsPlural', { count: filteredEvents.length })}
             </div>
           </div>
 
@@ -426,9 +454,9 @@ export function DispatchClient({
             <Card className="text-center py-12">
               <CardContent className="space-y-3">
                 <Calendar className="h-12 w-12 text-muted-foreground mx-auto stroke-1" />
-                <h3 className="text-lg font-medium">No Upcoming Events Found</h3>
+                <h3 className="text-lg font-medium">{t('dispatch.noUpcomingEventsTitle')}</h3>
                 <p className="text-sm text-muted-foreground max-w-md mx-auto">
-                  There are no confirmed or blocked events matching your filter. Transition accepted quotes or add new bookings to start crew dispatching.
+                  {t('dispatch.noUpcomingEventsDesc')}
                 </p>
               </CardContent>
             </Card>
@@ -456,7 +484,7 @@ export function DispatchClient({
                                   : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
                               }
                             >
-                              {booking.status}
+                              {trBookingStatus(booking.status)}
                             </Badge>
                           </div>
                           <CardTitle className="text-lg font-bold mt-1.5">{booking.title}</CardTitle>
@@ -479,7 +507,7 @@ export function DispatchClient({
                           className="shrink-0"
                         >
                           <Plus className="h-4 w-4 mr-1" />
-                          Assign Crew
+                          {t('bookings.checklist.assignCrewBtn')}
                         </Button>
                       </div>
                     </CardHeader>
@@ -493,8 +521,8 @@ export function DispatchClient({
                         </div>
                         <div className="flex items-center gap-1.5 text-muted-foreground truncate">
                           <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                          <span className="truncate text-foreground" title={booking.location || 'Location TBA'}>
-                            {booking.location || 'Location TBA'}
+                          <span className="truncate text-foreground" title={booking.location || t('dispatch.locationTba')}>
+                            {booking.location || t('dispatch.locationTba')}
                           </span>
                         </div>
                       </div>
@@ -503,13 +531,13 @@ export function DispatchClient({
                       <div>
                         <div className="flex items-center justify-between mb-2">
                           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                            Assigned Crew ({assignments.length})
+                            {t('dispatch.assignedCrewCount', { count: assignments.length })}
                           </span>
                         </div>
 
                         {assignments.length === 0 ? (
                           <div className="p-3 rounded-md bg-muted/40 border border-dashed border-border text-center text-xs text-muted-foreground">
-                            No crew members assigned yet. Click &quot;Assign Crew&quot; to allocate team members.
+                            {t('dispatch.noCrewAssignedHint')}
                           </div>
                         ) : (
                           <div className="space-y-2">
@@ -533,7 +561,7 @@ export function DispatchClient({
                                     </div>
                                     <div className="min-w-0">
                                       <div className="font-semibold text-foreground truncate flex items-center gap-1.5">
-                                        <span>{staff?.name || 'Assigned Staff'}</span>
+                                        <span>{staff?.name || t('dispatch.assignedStaffFallback')}</span>
                                         {staff?.employmentType && (
                                           <span className="text-[10px] text-muted-foreground font-normal">
                                             ({staff.employmentType})
@@ -562,7 +590,7 @@ export function DispatchClient({
                                         title={asg.notificationSentAt ? `Sent at ${formatDate(asg.notificationSentAt, 'dd MMM hh:mm a')}` : 'Notification dispatched'}
                                       >
                                         <CheckCircle2 className="h-3 w-3" />
-                                        <span>WhatsApp Sent</span>
+                                        <span>{t('dispatch.whatsappSentBadge')}</span>
                                       </Badge>
                                     ) : (
                                       <Badge
@@ -570,7 +598,7 @@ export function DispatchClient({
                                         className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 flex items-center gap-1 text-[10px] py-0.5"
                                       >
                                         <Clock className="h-3 w-3" />
-                                        <span>Pending</span>
+                                        <span>{t('common.status.pending')}</span>
                                       </Badge>
                                     )}
 
@@ -579,7 +607,7 @@ export function DispatchClient({
                                         href={directUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        title="Open WhatsApp Itinerary"
+                                        title={t('dispatch.openWhatsappItinerary')}
                                         className="h-7 w-7 inline-flex items-center justify-center rounded-md text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
                                       >
                                         <MessageCircle className="h-3.5 w-3.5" />
@@ -607,54 +635,54 @@ export function DispatchClient({
             <Card>
               <CardHeader className="pb-1 pt-4 px-4">
                 <CardTitle className="text-xs font-medium text-muted-foreground uppercase">
-                  Total Gear Items
+                  {t('dispatch.totalGearItems')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="pb-4 px-4">
                 <div className="text-2xl font-bold">{inventoryStats.total}</div>
-                <p className="text-[11px] text-muted-foreground">Registered in inventory</p>
+                <p className="text-[11px] text-muted-foreground">{t('dispatch.registeredInInventory')}</p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-1 pt-4 px-4">
                 <CardTitle className="text-xs font-medium text-emerald-600 dark:text-emerald-400 uppercase">
-                  Available
+                  {t('dispatch.availableStat')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="pb-4 px-4">
                 <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
                   {inventoryStats.available}
                 </div>
-                <p className="text-[11px] text-muted-foreground">Ready for dispatch</p>
+                <p className="text-[11px] text-muted-foreground">{t('dispatch.readyForDispatch')}</p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-1 pt-4 px-4">
                 <CardTitle className="text-xs font-medium text-blue-600 dark:text-blue-400 uppercase">
-                  In Use / On Shoot
+                  {t('dispatch.inUseOnShoot')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="pb-4 px-4">
                 <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
                   {inventoryStats.inUse}
                 </div>
-                <p className="text-[11px] text-muted-foreground">Checked out to shoots</p>
+                <p className="text-[11px] text-muted-foreground">{t('dispatch.checkedOutToShoots')}</p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-1 pt-4 px-4">
                 <CardTitle className="text-xs font-medium text-amber-600 dark:text-amber-400 uppercase">
-                  In Maintenance
+                  {t('dispatch.inMaintenanceStat')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="pb-4 px-4">
                 <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">
                   {inventoryStats.maintenance}
                 </div>
-                <p className="text-[11px] text-muted-foreground">Servicing / Calibration</p>
+                <p className="text-[11px] text-muted-foreground">{t('dispatch.servicingCalibration')}</p>
               </CardContent>
             </Card>
           </div>
@@ -665,7 +693,7 @@ export function DispatchClient({
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search item name, brand, model, serial..."
+                  placeholder={t('dispatch.searchInventoryPlaceholder')}
                   value={inventorySearch}
                   onChange={(e) => setInventorySearch(e.target.value)}
                   className="pl-9"
@@ -674,13 +702,13 @@ export function DispatchClient({
 
               <Select value={categoryFilter} onValueChange={(val) => setCategoryFilter(val || 'ALL')}>
                 <SelectTrigger className="w-full sm:w-44">
-                  <SelectValue placeholder="Category" />
+                  <SelectValue placeholder={t('reports.colCategory')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">All Categories</SelectItem>
+                  <SelectItem value="ALL">{t('dispatch.allCategories')}</SelectItem>
                   {Object.values(EquipmentCategory).map((cat) => (
                     <SelectItem key={cat} value={cat}>
-                      {cat}
+                      {trEquipCategory(cat)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -688,13 +716,13 @@ export function DispatchClient({
 
               <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val || 'ALL')}>
                 <SelectTrigger className="w-full sm:w-40">
-                  <SelectValue placeholder="Status" />
+                  <SelectValue placeholder={t('quotations.colStatus')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">All Statuses</SelectItem>
+                  <SelectItem value="ALL">{t('dispatch.allStatuses')}</SelectItem>
                   {Object.values(AssetStatus).map((stat) => (
                     <SelectItem key={stat} value={stat}>
-                      {stat}
+                      {trAssetStatus(stat)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -703,7 +731,7 @@ export function DispatchClient({
 
             <Button onClick={() => setEquipmentModalOpen(true)} className="shrink-0">
               <Plus className="h-4 w-4 mr-1.5" />
-              Add Equipment Item
+              {t('dispatch.addEquipmentItemBtn')}
             </Button>
           </div>
 
@@ -712,19 +740,19 @@ export function DispatchClient({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Equipment Item</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Serial Number</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t('dispatch.colEquipmentItem')}</TableHead>
+                  <TableHead>{t('reports.colCategory')}</TableHead>
+                  <TableHead>{t('dispatch.colSerialNumber')}</TableHead>
+                  <TableHead>{t('quotations.colStatus')}</TableHead>
+                  <TableHead>{t('customers.colLocation')}</TableHead>
+                  <TableHead className="text-right">{t('common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredInventory.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      No equipment items match the current criteria.
+                      {t('dispatch.noEquipmentFound')}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -740,7 +768,7 @@ export function DispatchClient({
                       </TableCell>
                       <TableCell>
                         <Badge variant="outline" className="text-xs">
-                          {item.category}
+                          {trEquipCategory(item.category)}
                         </Badge>
                       </TableCell>
                       <TableCell>
@@ -764,11 +792,11 @@ export function DispatchClient({
                               : 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20'
                           }
                         >
-                          {item.status}
+                          {trAssetStatus(item.status)}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
-                        {item.branch?.name || 'Studio Main Vault'}
+                        {item.branch?.name || t('dispatch.studioMainVault')}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button
@@ -778,7 +806,7 @@ export function DispatchClient({
                           className="h-8 text-xs"
                         >
                           <SlidersHorizontal className="h-3.5 w-3.5 mr-1" />
-                          Update Status
+                          {t('dispatch.updateStatusBtn')}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -795,19 +823,22 @@ export function DispatchClient({
         <DialogContent className="sm:max-w-lg">
           <form onSubmit={handleSubmitCrewAssignment}>
             <DialogHeader>
-              <DialogTitle>Assign Crew Specialist</DialogTitle>
+              <DialogTitle>{t('dispatch.assignModalTitle')}</DialogTitle>
               <DialogDescription>
-                Allocate a crew member to &quot;{selectedBooking?.title}&quot; ({selectedBooking?.bookingNumber}) with agreed payout & automated WhatsApp briefing.
+                {t('dispatch.assignModalDesc', {
+                  title: selectedBooking?.title || '',
+                  code: selectedBooking?.bookingNumber || '',
+                })}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-4">
               {/* Select Team Member */}
               <div className="space-y-1.5">
-                <Label htmlFor="crew-member">Select Team Member *</Label>
+                <Label htmlFor="crew-member">{t('dispatch.selectTeamMemberStar')}</Label>
                 <Select value={selectedUserId} onValueChange={(val) => setSelectedUserId(val || '')}>
                   <SelectTrigger id="crew-member">
-                    <SelectValue placeholder="Choose crew member..." />
+                    <SelectValue placeholder={t('dispatch.chooseCrewPlaceholder')} />
                   </SelectTrigger>
                   <SelectContent>
                     {teamMembers.map((member) => (
@@ -826,10 +857,10 @@ export function DispatchClient({
 
               {/* Role */}
               <div className="space-y-1.5">
-                <Label htmlFor="crew-role">Operational Role *</Label>
+                <Label htmlFor="crew-role">{t('bookings.operationalRole')}</Label>
                 <Select value={selectedRole} onValueChange={(val) => setSelectedRole(val || '')}>
                   <SelectTrigger id="crew-role">
-                    <SelectValue placeholder="Select or type role..." />
+                    <SelectValue placeholder={t('bookings.selectRolePlaceholder')} />
                   </SelectTrigger>
                   <SelectContent>
                     {ROLE_PRESETS.map((r) => (
@@ -843,7 +874,7 @@ export function DispatchClient({
 
               {/* Agreed Payment */}
               <div className="space-y-1.5">
-                <Label htmlFor="agreed-payment">Agreed Payout (₹ INR)</Label>
+                <Label htmlFor="agreed-payment">{t('dispatch.agreedPayoutInr')}</Label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 text-xs text-muted-foreground font-semibold">₹</span>
                   <Input
@@ -857,17 +888,17 @@ export function DispatchClient({
                   />
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  Day rate or contractual fee for this assignment.
+                  {t('dispatch.dayRateHint')}
                 </p>
               </div>
 
               {/* Assignment Notes */}
               <div className="space-y-1.5">
-                <Label htmlFor="assignment-notes">Briefing Notes & Gear Requirements</Label>
+                <Label htmlFor="assignment-notes">{t('dispatch.briefingNotesGear')}</Label>
                 <Textarea
                   id="assignment-notes"
                   rows={3}
-                  placeholder="e.g. Bring 70-200mm f/2.8 & dual gimbal. Arrive 30 mins before baraat entry."
+                  placeholder={t('dispatch.briefingPlaceholder')}
                   value={assignmentNotes}
                   onChange={(e) => setAssignmentNotes(e.target.value)}
                 />
@@ -881,10 +912,10 @@ export function DispatchClient({
                 onClick={() => setAssignModalOpen(false)}
                 disabled={isAssigning}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isAssigning}>
-                {isAssigning ? 'Dispatching...' : 'Confirm Assignment & Notify'}
+                {isAssigning ? t('dispatch.dispatchingBtn') : t('dispatch.confirmAssignNotifyBtn')}
               </Button>
             </DialogFooter>
           </form>
@@ -896,18 +927,18 @@ export function DispatchClient({
         <DialogContent className="sm:max-w-md">
           <form onSubmit={handleCreateEquipment}>
             <DialogHeader>
-              <DialogTitle>Register Equipment Item</DialogTitle>
+              <DialogTitle>{t('dispatch.registerEquipmentTitle')}</DialogTitle>
               <DialogDescription>
-                Add cameras, lenses, lighting, or drones to the studio inventory vault.
+                {t('dispatch.registerEquipmentDesc')}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-4">
               <div className="space-y-1.5">
-                <Label htmlFor="eq-name">Item Name *</Label>
+                <Label htmlFor="eq-name">{t('dispatch.itemNameStar')}</Label>
                 <Input
                   id="eq-name"
-                  placeholder="e.g. Sony Alpha 7 IV Mirrorless"
+                  placeholder={t('dispatch.itemNamePlaceholder')}
                   value={eqName}
                   onChange={(e) => setEqName(e.target.value)}
                   required
@@ -916,7 +947,7 @@ export function DispatchClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="eq-cat">Category *</Label>
+                  <Label htmlFor="eq-cat">{t('dispatch.categoryStar')}</Label>
                   <Select
                     value={eqCategory}
                     onValueChange={(val) => {
@@ -929,7 +960,7 @@ export function DispatchClient({
                     <SelectContent>
                       {Object.values(EquipmentCategory).map((cat) => (
                         <SelectItem key={cat} value={cat}>
-                          {cat}
+                          {trEquipCategory(cat)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -937,7 +968,7 @@ export function DispatchClient({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="eq-stat">Initial Status</Label>
+                  <Label htmlFor="eq-stat">{t('dispatch.initialStatusLabel')}</Label>
                   <Select
                     value={eqStatus}
                     onValueChange={(val) => {
@@ -950,7 +981,7 @@ export function DispatchClient({
                     <SelectContent>
                       {Object.values(AssetStatus).map((s) => (
                         <SelectItem key={s} value={s}>
-                          {s}
+                          {trAssetStatus(s)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -960,7 +991,7 @@ export function DispatchClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="eq-brand">Brand</Label>
+                  <Label htmlFor="eq-brand">{t('dispatch.brandLabel')}</Label>
                   <Input
                     id="eq-brand"
                     placeholder="e.g. Sony, DJI, Canon"
@@ -970,7 +1001,7 @@ export function DispatchClient({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="eq-model">Model Number</Label>
+                  <Label htmlFor="eq-model">{t('dispatch.modelNumberLabel')}</Label>
                   <Input
                     id="eq-model"
                     placeholder="e.g. ILCE-7M4"
@@ -981,7 +1012,7 @@ export function DispatchClient({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="eq-serial">Serial Number</Label>
+                <Label htmlFor="eq-serial">{t('dispatch.serialNumberLabel')}</Label>
                 <Input
                   id="eq-serial"
                   placeholder="e.g. SN-892184910"
@@ -991,11 +1022,11 @@ export function DispatchClient({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="eq-notes">Notes / Accessories Included</Label>
+                <Label htmlFor="eq-notes">{t('dispatch.notesAccessoriesLabel')}</Label>
                 <Textarea
                   id="eq-notes"
                   rows={2}
-                  placeholder="e.g. Includes 2 batteries, dual charger, and Pelican case #4"
+                  placeholder={t('dispatch.notesAccessoriesPlaceholder')}
                   value={eqNotes}
                   onChange={(e) => setEqNotes(e.target.value)}
                 />
@@ -1009,10 +1040,10 @@ export function DispatchClient({
                 onClick={() => setEquipmentModalOpen(false)}
                 disabled={isCreatingEquipment}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isCreatingEquipment}>
-                {isCreatingEquipment ? 'Saving...' : 'Add to Inventory'}
+                {isCreatingEquipment ? t('common.saving') : t('dispatch.addToInventoryBtn')}
               </Button>
             </DialogFooter>
           </form>
@@ -1024,15 +1055,18 @@ export function DispatchClient({
         <DialogContent className="sm:max-w-md">
           <form onSubmit={handleSubmitStatusChange}>
             <DialogHeader>
-              <DialogTitle>Update Equipment Operational Status</DialogTitle>
+              <DialogTitle>{t('dispatch.updateEquipStatusTitle')}</DialogTitle>
               <DialogDescription>
-                Change state for &quot;{targetEquipment?.name}&quot; ({targetEquipment?.serialNumber || 'No S/N'})
+                {t('dispatch.updateEquipStatusDesc', {
+                  name: targetEquipment?.name || '',
+                  serial: targetEquipment?.serialNumber || t('dispatch.noSerial'),
+                })}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-4">
               <div className="space-y-1.5">
-                <Label htmlFor="update-stat">Operational Status *</Label>
+                <Label htmlFor="update-stat">{t('dispatch.operationalStatusStar')}</Label>
                 <Select
                   value={newStatus}
                   onValueChange={(val) => {
@@ -1045,7 +1079,7 @@ export function DispatchClient({
                   <SelectContent>
                     {Object.values(AssetStatus).map((s) => (
                       <SelectItem key={s} value={s}>
-                        {s}
+                        {trAssetStatus(s)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1053,11 +1087,11 @@ export function DispatchClient({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="status-note">Maintenance or Location Notes</Label>
+                <Label htmlFor="status-note">{t('dispatch.maintenanceLocationNotes')}</Label>
                 <Textarea
                   id="status-note"
                   rows={3}
-                  placeholder="e.g. Sensor cleaned on 15 Sept. Firmware updated to v3.01."
+                  placeholder={t('dispatch.maintenanceNotesPlaceholder')}
                   value={statusNote}
                   onChange={(e) => setStatusNote(e.target.value)}
                 />
@@ -1071,10 +1105,10 @@ export function DispatchClient({
                 onClick={() => setStatusChangeModalOpen(false)}
                 disabled={isUpdatingStatus}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isUpdatingStatus}>
-                {isUpdatingStatus ? 'Updating...' : 'Save Changes'}
+                {isUpdatingStatus ? t('dispatch.updatingBtn') : t('common.saveChanges')}
               </Button>
             </DialogFooter>
           </form>

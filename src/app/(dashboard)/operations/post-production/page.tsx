@@ -5,8 +5,8 @@ import { PostProductionService } from '@/services/post-production.service';
 import { PostProductionClient } from './post-production-client';
 import { getVideoPipelineBoardAction } from '@/actions/video-editing.actions';
 import { VideoKanbanBoard } from '@/components/features/operations/post-production/kanban/video-kanban-board';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Film, Layers } from 'lucide-react';
+import { PostProductionShell } from './post-production-shell';
+import { TabsContent } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export const metadata = {
@@ -82,37 +82,10 @@ export default async function PostProductionPage() {
   }
 
   return (
-    <div className="flex-1 space-y-6 p-4 md:p-8 pt-6">
-      <Tabs defaultValue="video-workbench" className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Post-Production Operations</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Unified command center for project milestone tracking, video deliverable cuts, and external editor Magic Links.
-            </p>
-          </div>
-          <TabsList className="grid w-full sm:w-[440px] grid-cols-2 bg-muted/60 p-1">
-            <TabsTrigger
-              value="video-workbench"
-              className="text-xs flex items-center gap-2 font-semibold data-[state=active]:bg-background data-[state=active]:shadow-xs"
-            >
-              <Film className="h-3.5 w-3.5 text-primary" />
-              <span>Video Editor Workbench</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="project-milestones"
-              className="text-xs flex items-center gap-2 font-semibold data-[state=active]:bg-background data-[state=active]:shadow-xs"
-            >
-              <Layers className="h-3.5 w-3.5 text-primary" />
-              <span>Project Milestones</span>
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        <Suspense fallback={<PostProductionSkeleton />}>
-          <PostProductionDataLoader tenantId={user.tenantId} />
-        </Suspense>
-      </Tabs>
-    </div>
+    <PostProductionShell>
+      <Suspense fallback={<PostProductionSkeleton />}>
+        <PostProductionDataLoader tenantId={user.tenantId} />
+      </Suspense>
+    </PostProductionShell>
   );
 }

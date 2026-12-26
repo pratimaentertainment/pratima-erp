@@ -66,46 +66,41 @@ import {
   updateJobStatusAction,
 } from '@/actions/post-production.actions';
 import { PostProductionStatus, TaskStatus } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
-const STATUS_COLUMNS: { key: PostProductionStatus; label: string; color: string; bg: string; border: string }[] = [
+const STATUS_COLUMNS: { key: PostProductionStatus; color: string; bg: string; border: string }[] = [
   {
     key: PostProductionStatus.PENDING,
-    label: 'Pending Ingest',
     color: 'text-zinc-600 dark:text-zinc-400',
     bg: 'bg-zinc-500/10',
     border: 'border-zinc-500/30',
   },
   {
     key: PostProductionStatus.DATA_DUMPED,
-    label: 'Data Ingested',
     color: 'text-blue-600 dark:text-blue-400',
     bg: 'bg-blue-500/10',
     border: 'border-blue-500/30',
   },
   {
     key: PostProductionStatus.CLIENT_SELECTION,
-    label: 'Client Selection',
     color: 'text-purple-600 dark:text-purple-400',
     bg: 'bg-purple-500/10',
     border: 'border-purple-500/30',
   },
   {
     key: PostProductionStatus.EDITING,
-    label: 'Editing In Progress',
     color: 'text-amber-600 dark:text-amber-400',
     bg: 'bg-amber-500/10',
     border: 'border-amber-500/30',
   },
   {
     key: PostProductionStatus.REVIEW,
-    label: 'Internal Review',
     color: 'text-indigo-600 dark:text-indigo-400',
     bg: 'bg-indigo-500/10',
     border: 'border-indigo-500/30',
   },
   {
     key: PostProductionStatus.DELIVERED,
-    label: 'Ready / Delivered',
     color: 'text-emerald-600 dark:text-emerald-400',
     bg: 'bg-emerald-500/10',
     border: 'border-emerald-500/30',
@@ -225,6 +220,33 @@ export function PostProductionClient({
   uninitializedBookings = [],
   editors = [],
 }: PostProductionClientProps) {
+  const { t } = useTranslation();
+
+  const trStage = (s: PostProductionStatus | string) =>
+    ({
+      PENDING: t('postProduction.stages.PENDING'),
+      DATA_DUMPED: t('postProduction.stages.DATA_DUMPED'),
+      CLIENT_SELECTION: t('postProduction.stages.CLIENT_SELECTION'),
+      EDITING: t('postProduction.stages.EDITING'),
+      REVIEW: t('postProduction.stages.REVIEW'),
+      DELIVERED: t('postProduction.stages.DELIVERED'),
+      CANCELLED: t('postProduction.stages.CANCELLED'),
+    }[s] ?? s);
+
+  const trTaskStatus = (s: TaskStatus | string) =>
+    ({
+      PENDING: t('bookings.workTaskStatuses.pending'),
+      TODO: t('bookings.workTaskStatuses.todo'),
+      IN_PROGRESS: t('bookings.workTaskStatuses.inProgress'),
+      REVIEW: t('bookings.workTaskStatuses.review'),
+      IN_REVIEW: t('bookings.workTaskStatuses.review'),
+      CLIENT_REVIEW: t('bookings.workTaskStatuses.clientReview'),
+      CHANGES_REQUESTED: t('bookings.workTaskStatuses.changesRequested'),
+      APPROVED: t('bookings.workTaskStatuses.approved'),
+      COMPLETED: t('bookings.workTaskStatuses.completed'),
+      CANCELLED: t('common.status.cancelled'),
+    }[s] ?? s);
+
   const [jobs, setJobs] = useState<PostProductionJobItem[]>(initialJobs);
   const [uninitialized, setUninitialized] = useState<UninitializedBookingItem[]>(uninitializedBookings);
   const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
@@ -301,15 +323,15 @@ export function PostProductionClient({
       try {
         const res = await initializePostProductionJobAction({ bookingId });
         if (!res.success || !res.data) {
-          toast.error(res.error || 'Failed to initialize job');
+          toast.error(res.error || t('postProduction.toastInitFailed'));
           return;
         }
 
-        toast.success('Post-production editing pipeline initialized!');
+        toast.success(t('postProduction.toastInitSuccess'));
         setJobs((prev) => [res.data as PostProductionJobItem, ...prev]);
         setUninitialized((prev) => prev.filter((b) => b.id !== bookingId));
       } catch (err: unknown) {
-        toast.error((err as Error).message || 'An error occurred');
+        toast.error((err as Error).message || t('postProduction.toastInitFailed'));
       }
     });
   };
@@ -328,7 +350,7 @@ export function PostProductionClient({
   const handleSubmitTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedJobForTask || !taskType.trim()) {
-      toast.error('Task type is required');
+      toast.error(t('postProduction.toastTaskTypeRequired'));
       return;
     }
 
@@ -343,7 +365,7 @@ export function PostProductionClient({
       });
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to assign deliverable task');
+        toast.error(res.error || t('postProduction.toastTaskAssignFailed'));
         return;
       }
 
@@ -360,10 +382,10 @@ export function PostProductionClient({
         })
       );
 
-      toast.success(`Task "${taskType}" assigned successfully!`);
+      toast.success(t('postProduction.toastTaskAssigned', { type: taskType }));
       setTaskModalOpen(false);
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Failed to create task');
+      toast.error((err as Error).message || t('postProduction.toastTaskAssignFailed'));
     } finally {
       setIsCreatingTask(false);
     }
@@ -393,7 +415,7 @@ export function PostProductionClient({
       });
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to update job status');
+        toast.error(res.error || t('postProduction.toastStageFailed'));
         return;
       }
 
@@ -401,10 +423,10 @@ export function PostProductionClient({
         prev.map((j) => (j.id === selectedJobForStatus.id ? (res.data as PostProductionJobItem) : j))
       );
 
-      toast.success(`Pipeline advanced to "${newStatus}"!`);
+      toast.success(t('postProduction.toastStageUpdated', { stage: trStage(newStatus) }));
       setStatusModalOpen(false);
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Failed to update status');
+      toast.error((err as Error).message || t('postProduction.toastStageFailed'));
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -419,7 +441,7 @@ export function PostProductionClient({
       });
 
       if (!res.success || !res.data) {
-        toast.error(res.error || 'Failed to update task');
+        toast.error(res.error || t('postProduction.toastTaskStatusFailed'));
         return;
       }
 
@@ -433,9 +455,9 @@ export function PostProductionClient({
         })
       );
 
-      toast.success(`Task marked as ${status}`);
+      toast.success(t('postProduction.toastTaskStatusUpdated', { status: trTaskStatus(status) }));
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Error updating task status');
+      toast.error((err as Error).message || t('postProduction.toastTaskStatusFailed'));
     }
   };
 
@@ -456,13 +478,13 @@ export function PostProductionClient({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-3xl font-bold tracking-tight">Post-Production & Editing Workflow</h2>
+            <h2 className="text-3xl font-bold tracking-tight">{t('postProduction.workflowHeading')}</h2>
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30">
-              Step 7 Pipeline
+              {t('postProduction.stepBadge')}
             </Badge>
           </div>
           <p className="text-muted-foreground text-sm mt-1">
-            Track card ingests, allocate deliverables to editors, review client photo selections, and publish cloud delivery vaults.
+            {t('postProduction.workflowDesc')}
           </p>
         </div>
 
@@ -475,7 +497,7 @@ export function PostProductionClient({
               className="h-7 px-2.5 text-xs"
             >
               <LayoutGrid className="h-3.5 w-3.5 mr-1" />
-              Kanban Board
+              {t('postProduction.kanbanBoardBtn')}
             </Button>
             <Button
               variant={viewMode === 'list' ? 'default' : 'ghost'}
@@ -484,7 +506,7 @@ export function PostProductionClient({
               className="h-7 px-2.5 text-xs"
             >
               <List className="h-3.5 w-3.5 mr-1" />
-              List View
+              {t('postProduction.listViewBtn')}
             </Button>
           </div>
         </div>
@@ -496,7 +518,7 @@ export function PostProductionClient({
           <Card key={col.key} className="border-border/60 shadow-xs">
             <CardContent className="p-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground truncate">{col.label}</span>
+                <span className="text-xs font-medium text-muted-foreground truncate">{trStage(col.key)}</span>
                 <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${col.bg} ${col.color}`}>
                   {statusCounts[col.key] || 0}
                 </span>
@@ -514,10 +536,12 @@ export function PostProductionClient({
               <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
               <div>
                 <span className="text-sm font-semibold text-foreground">
-                  {uninitialized.length} Event{uninitialized.length === 1 ? '' : 's'} Ready for Post-Production
+                  {uninitialized.length === 1
+                    ? t('postProduction.readyBannerTitleSingle')
+                    : t('postProduction.readyBannerTitlePlural', { count: uninitialized.length })}
                 </span>
                 <p className="text-xs text-muted-foreground">
-                  Events wrapped or confirmed that need data dump and editor workflow initialization.
+                  {t('postProduction.readyBannerDesc')}
                 </p>
               </div>
             </div>
@@ -533,7 +557,7 @@ export function PostProductionClient({
                   className="h-7 text-xs border-amber-500/30 hover:bg-amber-500/10"
                 >
                   <Plus className="h-3 w-3 mr-1" />
-                  Start {b.bookingNumber}
+                  {t('postProduction.startBookingBtn', { code: b.bookingNumber })}
                 </Button>
               ))}
             </div>
@@ -547,7 +571,7 @@ export function PostProductionClient({
           <div className="relative flex-1">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search event, client name, booking code..."
+              placeholder={t('postProduction.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9"
@@ -556,13 +580,13 @@ export function PostProductionClient({
 
           <Select value={editorFilter} onValueChange={(val) => setEditorFilter(val || 'ALL')}>
             <SelectTrigger className="w-full sm:w-48">
-              <SelectValue placeholder="All Editors" />
+              <SelectValue placeholder={t('postProduction.allEditors')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Editors</SelectItem>
+              <SelectItem value="ALL">{t('postProduction.allEditors')}</SelectItem>
               {editors.map((ed) => (
                 <SelectItem key={ed.id} value={ed.id}>
-                  {ed.name} ({ed.designation || 'Editor'})
+                  {ed.name} ({ed.designation || t('postProduction.editorFallback')})
                 </SelectItem>
               ))}
             </SelectContent>
@@ -570,13 +594,13 @@ export function PostProductionClient({
 
           <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val || 'ALL')}>
             <SelectTrigger className="w-full sm:w-44">
-              <SelectValue placeholder="All Statuses" />
+              <SelectValue placeholder={t('postProduction.allStages')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Stages</SelectItem>
+              <SelectItem value="ALL">{t('postProduction.allStages')}</SelectItem>
               {STATUS_COLUMNS.map((col) => (
                 <SelectItem key={col.key} value={col.key}>
-                  {col.label}
+                  {trStage(col.key)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -584,7 +608,9 @@ export function PostProductionClient({
         </div>
 
         <div className="text-xs text-muted-foreground text-right">
-          Showing {filteredJobs.length} active editing job{filteredJobs.length === 1 ? '' : 's'}
+          {filteredJobs.length === 1
+            ? t('postProduction.showingJobsSingle')
+            : t('postProduction.showingJobsPlural', { count: filteredJobs.length })}
         </div>
       </div>
 
@@ -604,7 +630,7 @@ export function PostProductionClient({
                   <div className="flex items-center gap-2">
                     <div className={`h-2.5 w-2.5 rounded-full ${col.bg} ring-2 ${col.border}`} />
                     <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                      {col.label}
+                      {trStage(col.key)}
                     </h3>
                   </div>
                   <Badge variant="secondary" className="text-[11px] px-1.5 py-0 font-bold">
@@ -616,7 +642,7 @@ export function PostProductionClient({
                 <div className="space-y-3 flex-1">
                   {colJobs.length === 0 ? (
                     <div className="p-4 text-center rounded-lg border border-dashed text-xs text-muted-foreground">
-                      No jobs in this stage
+                      {t('postProduction.noJobsInStage')}
                     </div>
                   ) : (
                     colJobs.map((job) => {
@@ -643,7 +669,7 @@ export function PostProductionClient({
                                   href={job.cloudFolderLink}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  title="Open Cloud Delivery Vault"
+                                  title={t('postProduction.openCloudVaultTitle')}
                                   className="text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 p-0.5 rounded-md hover:bg-emerald-500/10"
                                 >
                                   <HardDrive className="h-3.5 w-3.5" />
@@ -664,7 +690,7 @@ export function PostProductionClient({
                               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                                 <span className="flex items-center gap-1">
                                   <CheckSquare className="h-3 w-3 text-primary" />
-                                  Tasks: {completedTasks}/{tasks.length}
+                                  {t('postProduction.tasksProgressRatio', { done: completedTasks, total: tasks.length })}
                                 </span>
                                 <span className="font-semibold">
                                   {tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0}%
@@ -688,14 +714,14 @@ export function PostProductionClient({
                               >
                                 <span className="flex items-center gap-1">
                                   <FileCheck className="h-3 w-3" />
-                                  {photoCount} Photos Selected
+                                  {t('postProduction.photosSelectedCount', { count: photoCount })}
                                 </span>
                                 <Eye className="h-3 w-3" />
                               </div>
                             ) : (
                               <div className="text-[10px] text-muted-foreground flex items-center gap-1">
                                 <Clock className="h-3 w-3" />
-                                <span>Selection: Pending client submission</span>
+                                <span>{t('postProduction.selectionPendingClient')}</span>
                               </div>
                             )}
 
@@ -708,7 +734,7 @@ export function PostProductionClient({
                                 className="h-6 px-2 text-[10px]"
                               >
                                 <Plus className="h-3 w-3 mr-0.5" />
-                                Task
+                                {t('postProduction.addTaskShortBtn')}
                               </Button>
 
                               <Button
@@ -718,7 +744,7 @@ export function PostProductionClient({
                                 className="h-6 px-2 text-[10px]"
                               >
                                 <SlidersHorizontal className="h-3 w-3 mr-0.5" />
-                                Stage
+                                {t('postProduction.stageShortBtn')}
                               </Button>
                             </div>
                           </CardContent>
@@ -737,19 +763,19 @@ export function PostProductionClient({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Event & Booking</TableHead>
-                <TableHead>Current Stage</TableHead>
-                <TableHead>Deliverable Tasks</TableHead>
-                <TableHead>Client Selection</TableHead>
-                <TableHead>Cloud Vault</TableHead>
-                <TableHead className="text-right">Manage</TableHead>
+                <TableHead>{t('postProduction.colEventBooking')}</TableHead>
+                <TableHead>{t('postProduction.colCurrentStage')}</TableHead>
+                <TableHead>{t('postProduction.colDeliverableTasks')}</TableHead>
+                <TableHead>{t('postProduction.colClientSelection')}</TableHead>
+                <TableHead>{t('postProduction.colCloudVault')}</TableHead>
+                <TableHead className="text-right">{t('postProduction.colManage')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredJobs.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                    No post-production editing jobs found matching your filters.
+                    {t('postProduction.noJobsFilter')}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -786,7 +812,7 @@ export function PostProductionClient({
                               : 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/20'
                           }
                         >
-                          {job.status}
+                          {trStage(job.status)}
                         </Badge>
                       </TableCell>
 
@@ -794,7 +820,7 @@ export function PostProductionClient({
                         <div className="space-y-1 max-w-[200px]">
                           <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <span>
-                              {completedTasks}/{tasks.length} Completed
+                              {t('postProduction.completedRatio', { done: completedTasks, total: tasks.length })}
                             </span>
                             <span>{tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0}%</span>
                           </div>
@@ -818,12 +844,12 @@ export function PostProductionClient({
                             className="h-7 text-xs text-purple-600 dark:text-purple-400 hover:bg-purple-500/10"
                           >
                             <FileCheck className="h-3.5 w-3.5 mr-1" />
-                            {photoCount} Photos Submitted
+                            {t('postProduction.photosSubmittedCount', { count: photoCount })}
                           </Button>
                         ) : (
                           <span className="text-xs text-muted-foreground flex items-center gap-1">
                             <Clock className="h-3.5 w-3.5" />
-                            Pending Client Choice
+                            {t('postProduction.pendingClientChoice')}
                           </span>
                         )}
                       </TableCell>
@@ -837,11 +863,11 @@ export function PostProductionClient({
                             className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
                           >
                             <HardDrive className="h-3.5 w-3.5 text-emerald-600" />
-                            <span>Vault Link</span>
+                            <span>{t('postProduction.vaultLink')}</span>
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         ) : (
-                          <span className="text-xs text-muted-foreground">Not set</span>
+                          <span className="text-xs text-muted-foreground">{t('postProduction.notSet')}</span>
                         )}
                       </TableCell>
 
@@ -854,7 +880,7 @@ export function PostProductionClient({
                             className="h-7 text-xs"
                           >
                             <Plus className="h-3 w-3 mr-1" />
-                            Add Task
+                            {t('postProduction.addTaskBtn')}
                           </Button>
                           <Button
                             size="sm"
@@ -863,7 +889,7 @@ export function PostProductionClient({
                             className="h-7 text-xs"
                           >
                             <SlidersHorizontal className="h-3 w-3 mr-1" />
-                            Update Stage
+                            {t('postProduction.updateStageBtn')}
                           </Button>
                         </div>
                       </TableCell>
@@ -881,19 +907,22 @@ export function PostProductionClient({
         <DialogContent className="sm:max-w-md">
           <form onSubmit={handleSubmitTask}>
             <DialogHeader>
-              <DialogTitle>Assign Editing Deliverable</DialogTitle>
+              <DialogTitle>{t('postProduction.assignModalTitle')}</DialogTitle>
               <DialogDescription>
-                Assign specific post-production work for &quot;{selectedJobForTask?.booking?.title}&quot; ({selectedJobForTask?.booking?.bookingNumber}).
+                {t('postProduction.assignModalDesc', {
+                  title: selectedJobForTask?.booking?.title || '',
+                  code: selectedJobForTask?.booking?.bookingNumber || '',
+                })}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-4">
               {/* Task Type */}
               <div className="space-y-1.5">
-                <Label htmlFor="task-type">Deliverable Type *</Label>
+                <Label htmlFor="task-type">{t('postProduction.deliverableTypeStar')}</Label>
                 <Select value={taskType} onValueChange={(val) => setTaskType(val || '')}>
                   <SelectTrigger id="task-type">
-                    <SelectValue placeholder="Select or type deliverable..." />
+                    <SelectValue placeholder={t('postProduction.selectDeliverablePlaceholder')} />
                   </SelectTrigger>
                   <SelectContent>
                     {TASK_PRESETS.map((p) => (
@@ -907,16 +936,16 @@ export function PostProductionClient({
 
               {/* Editor Assignment */}
               <div className="space-y-1.5">
-                <Label htmlFor="editor-id">Assigned Editor</Label>
+                <Label htmlFor="editor-id">{t('postProduction.assignedEditorLabel')}</Label>
                 <Select value={assignedEditorId} onValueChange={(val) => setAssignedEditorId(val || '')}>
                   <SelectTrigger id="editor-id">
-                    <SelectValue placeholder="Select staff editor (optional)..." />
+                    <SelectValue placeholder={t('postProduction.selectEditorOptional')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Unassigned</SelectItem>
+                    <SelectItem value="">{t('common.unassigned')}</SelectItem>
                     {editors.map((ed) => (
                       <SelectItem key={ed.id} value={ed.id}>
-                        {ed.name} ({ed.designation || 'Editor'})
+                        {ed.name} ({ed.designation || t('postProduction.editorFallback')})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -925,7 +954,7 @@ export function PostProductionClient({
 
               {/* Due Date */}
               <div className="space-y-1.5">
-                <Label htmlFor="due-date">Target Due Date</Label>
+                <Label htmlFor="due-date">{t('postProduction.targetDueDate')}</Label>
                 <Input
                   id="due-date"
                   type="date"
@@ -936,11 +965,11 @@ export function PostProductionClient({
 
               {/* Notes */}
               <div className="space-y-1.5">
-                <Label htmlFor="task-notes">Creative Notes / Color Palette Guidelines</Label>
+                <Label htmlFor="task-notes">{t('postProduction.creativeNotesLabel')}</Label>
                 <Textarea
                   id="task-notes"
                   rows={3}
-                  placeholder="e.g. Warm pastel grade, 4K export, include bride and groom emotional speeches."
+                  placeholder={t('postProduction.creativeNotesPlaceholder')}
                   value={taskNotes}
                   onChange={(e) => setTaskNotes(e.target.value)}
                 />
@@ -954,10 +983,10 @@ export function PostProductionClient({
                 onClick={() => setTaskModalOpen(false)}
                 disabled={isCreatingTask}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isCreatingTask}>
-                {isCreatingTask ? 'Assigning...' : 'Assign Deliverable'}
+                {isCreatingTask ? t('postProduction.assigningBtn') : t('postProduction.assignDeliverableBtn')}
               </Button>
             </DialogFooter>
           </form>
@@ -969,16 +998,18 @@ export function PostProductionClient({
         <DialogContent className="sm:max-w-md">
           <form onSubmit={handleSubmitStatusChange}>
             <DialogHeader>
-              <DialogTitle>Update Stage & Cloud Storage Vault</DialogTitle>
+              <DialogTitle>{t('postProduction.stageModalTitle')}</DialogTitle>
               <DialogDescription>
-                Synchronize post-production status and publish final client download links for &quot;{selectedJobForStatus?.booking?.title}&quot;.
+                {t('postProduction.stageModalDesc', {
+                  title: selectedJobForStatus?.booking?.title || '',
+                })}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-4">
               {/* Pipeline Stage */}
               <div className="space-y-1.5">
-                <Label htmlFor="job-stage">Post-Production Stage *</Label>
+                <Label htmlFor="job-stage">{t('postProduction.postProdStageStar')}</Label>
                 <Select
                   value={newStatus}
                   onValueChange={(val) => {
@@ -991,19 +1022,19 @@ export function PostProductionClient({
                   <SelectContent>
                     {STATUS_COLUMNS.map((col) => (
                       <SelectItem key={col.key} value={col.key}>
-                        {col.label}
+                        {trStage(col.key)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <p className="text-[11px] text-muted-foreground">
-                  Updating this stage automatically syncs the client journey tracker in real time.
+                  {t('postProduction.stageSyncHint')}
                 </p>
               </div>
 
               {/* Cloud Delivery Link */}
               <div className="space-y-1.5">
-                <Label htmlFor="cloud-link">Google Drive / Cloud Delivery Link</Label>
+                <Label htmlFor="cloud-link">{t('postProduction.cloudDeliveryLink')}</Label>
                 <div className="relative">
                   <LinkIcon className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
@@ -1016,17 +1047,17 @@ export function PostProductionClient({
                   />
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  Direct master link displayed on client portal once deliverables are ready.
+                  {t('postProduction.cloudLinkHint')}
                 </p>
               </div>
 
               {/* Status Notes */}
               <div className="space-y-1.5">
-                <Label htmlFor="status-notes">Internal Production Log</Label>
+                <Label htmlFor="status-notes">{t('postProduction.internalProdLog')}</Label>
                 <Textarea
                   id="status-notes"
                   rows={2}
-                  placeholder="e.g. Card 1 and Card 2 verified with checksum MD5. Sent proxy link to lead editor."
+                  placeholder={t('postProduction.internalProdLogPlaceholder')}
                   value={statusNotes}
                   onChange={(e) => setStatusNotes(e.target.value)}
                 />
@@ -1036,7 +1067,9 @@ export function PostProductionClient({
               {((selectedJobForStatus?.workflowTasks || selectedJobForStatus?.deliverableTasks) || []).length > 0 && (
                 <div className="space-y-2 pt-2 border-t">
                   <span className="text-xs font-semibold text-muted-foreground uppercase">
-                    Deliverable Tasks ({((selectedJobForStatus?.workflowTasks || selectedJobForStatus?.deliverableTasks) || []).length})
+                    {t('postProduction.deliverableTasksCount', {
+                      count: (selectedJobForStatus?.workflowTasks || selectedJobForStatus?.deliverableTasks || []).length,
+                    })}
                   </span>
                   <div className="space-y-1.5 max-h-40 overflow-y-auto">
                     {(selectedJobForStatus?.workflowTasks || selectedJobForStatus?.deliverableTasks || []).map((task: PostProductionWorkflowTask) => (
@@ -1047,7 +1080,7 @@ export function PostProductionClient({
                         <div>
                           <div className="font-medium text-foreground">{(task.taskType || task.title || '').replace(/_/g, ' ')}</div>
                           <div className="text-[11px] text-muted-foreground">
-                            {task.user?.name || task.assignedEditor?.name || 'Unassigned'}
+                            {task.user?.name || task.assignedEditor?.name || t('common.unassigned')}
                           </div>
                         </div>
 
@@ -1063,7 +1096,7 @@ export function PostProductionClient({
                           <SelectContent>
                             {Object.values(TaskStatus).map((st) => (
                               <SelectItem key={st} value={st}>
-                                {st}
+                                {trTaskStatus(st)}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -1082,10 +1115,10 @@ export function PostProductionClient({
                 onClick={() => setStatusModalOpen(false)}
                 disabled={isUpdatingStatus}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isUpdatingStatus}>
-                {isUpdatingStatus ? 'Saving...' : 'Update Pipeline Stage'}
+                {isUpdatingStatus ? t('common.saving') : t('postProduction.updatePipelineStageBtn')}
               </Button>
             </DialogFooter>
           </form>
@@ -1096,40 +1129,45 @@ export function PostProductionClient({
       <Dialog open={selectionModalOpen} onOpenChange={setSelectionModalOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Client Photo Selections</DialogTitle>
+            <DialogTitle>{t('postProduction.clientSelectionsModalTitle')}</DialogTitle>
             <DialogDescription>
-              {activeSelectionData?.jobTitle} ({activeSelectionData?.bookingNumber}) • Submitted by {activeSelectionData?.clientName}
+              {t('postProduction.submittedByLabel', {
+                title: activeSelectionData?.jobTitle || '',
+                code: activeSelectionData?.bookingNumber || '',
+                client: activeSelectionData?.clientName || '',
+              })}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-4">
             <div className="flex items-center justify-between p-3 rounded-lg bg-muted/40 border">
               <div>
-                <span className="text-xs text-muted-foreground">Submitted Timestamp</span>
+                <span className="text-xs text-muted-foreground">{t('postProduction.submittedTimestamp')}</span>
                 <div className="text-sm font-semibold text-foreground">
                   {formatDate(activeSelectionData?.selection?.submittedAt, 'dd MMM yyyy, hh:mm a')}
                 </div>
               </div>
               <Badge className="bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20">
-                {activeSelectionData?.selection?.selectedPhotoNames
-                  ? activeSelectionData.selection.selectedPhotoNames.split(',').filter(Boolean).length
-                  : 0}{' '}
-                Photos
+                {t('postProduction.photosCountBadge', {
+                  count: activeSelectionData?.selection?.selectedPhotoNames
+                    ? activeSelectionData.selection.selectedPhotoNames.split(',').filter(Boolean).length
+                    : 0,
+                })}
               </Badge>
             </div>
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold uppercase text-muted-foreground">
-                Selected File Names / Numbers
+                {t('postProduction.selectedFilenamesLabel')}
               </Label>
               <div className="p-3 rounded-lg border bg-card max-h-48 overflow-y-auto font-mono text-xs whitespace-pre-wrap leading-relaxed">
-                {activeSelectionData?.selection?.selectedPhotoNames || 'No filenames provided.'}
+                {activeSelectionData?.selection?.selectedPhotoNames || t('postProduction.noFilenamesProvided')}
               </div>
             </div>
 
             {activeSelectionData?.selection?.instructions && (
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold uppercase text-muted-foreground">Client Notes</Label>
+                <Label className="text-xs font-semibold uppercase text-muted-foreground">{t('postProduction.clientNotesLabel')}</Label>
                 <div className="p-3 rounded-lg border bg-muted/20 text-xs">
                   {activeSelectionData.selection.instructions}
                 </div>
@@ -1143,15 +1181,15 @@ export function PostProductionClient({
               onClick={() => {
                 if (activeSelectionData?.selection?.selectedPhotoNames) {
                   navigator.clipboard.writeText(activeSelectionData.selection.selectedPhotoNames);
-                  toast.success('Photo list copied to clipboard!');
+                  toast.success(t('postProduction.toastPhotoListCopied'));
                 }
               }}
               variant="outline"
             >
-              Copy Photo List
+              {t('postProduction.copyPhotoListBtn')}
             </Button>
             <Button type="button" onClick={() => setSelectionModalOpen(false)}>
-              Close
+              {t('common.close')}
             </Button>
           </DialogFooter>
         </DialogContent>

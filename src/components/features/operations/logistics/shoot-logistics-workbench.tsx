@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
 import { formatDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/providers/i18n-context';
 import {
   getShootLogisticsDetailsAction,
   getUpcomingShootsAction,
@@ -46,6 +47,7 @@ export function ShootLogisticsWorkbench({
   initialShoots = [],
   className,
 }: ShootLogisticsWorkbenchProps) {
+  const { t } = useTranslation();
   const [shoots, setShoots] = useState<any[]>(initialShoots);
   const [selectedShootId, setSelectedShootId] = useState<string | null>(
     initialShoots.length > 0 ? initialShoots[0].id : null
@@ -69,24 +71,31 @@ export function ShootLogisticsWorkbench({
       if (res.success && res.data) {
         setShootDetails(res.data);
       } else {
-        toast.error(res.error || 'Failed to load shoot details');
+        toast.error(res.error || t('dispatch.toastLoadShootFailed'));
         setShootDetails(null);
       }
     } catch (err: any) {
       console.error('[LOAD_SHOOT_DETAILS_ERROR]', err);
-      toast.error('An unexpected error occurred while loading shoot data');
+      toast.error(t('dispatch.toastUnexpectedShootError'));
       setShootDetails(null);
     } finally {
       setIsLoadingDetails(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
-    if (selectedShootId) {
-      loadShootDetails(selectedShootId);
-    } else {
-      setShootDetails(null);
-    }
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (selectedShootId) {
+        void loadShootDetails(selectedShootId);
+      } else {
+        setShootDetails(null);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [selectedShootId, loadShootDetails]);
 
   // Refresh entire workbench data (shoots list + current shoot details)
@@ -107,12 +116,12 @@ export function ShootLogisticsWorkbench({
             setShootDetails(null);
           }
         }
-        toast.success('Workbench data refreshed');
+        toast.success(t('dispatch.toastRefreshed'));
       } catch (err) {
-        toast.error('Failed to refresh data');
+        toast.error(t('dispatch.toastRefreshFailed'));
       }
     });
-  }, [selectedShootId, loadShootDetails]);
+  }, [selectedShootId, loadShootDetails, t]);
 
   // Refresh only the active shoot's logistics (called after crew/gear/callsheet operations)
   const handleCurrentShootRefresh = useCallback(() => {
@@ -146,13 +155,13 @@ export function ShootLogisticsWorkbench({
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                Shoot Logistics & Allocation
+                {t('dispatch.workbenchTitle')}
                 <Badge variant="outline" className="text-xs bg-primary/5 text-primary border-primary/20">
-                  Command Center
+                  {t('dispatch.commandCenterBadge')}
                 </Badge>
               </h1>
               <p className="text-xs text-muted-foreground">
-                Unified master workbench for multi-function crew roster, equipment checkout, and call sheet dispatch.
+                {t('dispatch.workbenchDesc')}
               </p>
             </div>
           </div>
@@ -167,7 +176,7 @@ export function ShootLogisticsWorkbench({
             className="h-8 gap-1.5 text-xs font-medium"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')} />
-            Refresh Shoots
+            {t('dispatch.refreshShootsBtn')}
           </Button>
         </div>
       </div>
@@ -186,10 +195,9 @@ export function ShootLogisticsWorkbench({
             <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">
               <Calendar className="h-6 w-6" />
             </div>
-            <h3 className="text-base font-semibold text-foreground">No Confirmed Shoots Found</h3>
+            <h3 className="text-base font-semibold text-foreground">{t('dispatch.noConfirmedShootsTitle')}</h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              There are currently no active or confirmed event bookings requiring crew allocation or gear dispatch.
-              Once an inquiry is converted into a confirmed booking, it will automatically populate here.
+              {t('dispatch.noConfirmedShootsDesc')}
             </p>
           </div>
         </Card>
@@ -212,7 +220,7 @@ export function ShootLogisticsWorkbench({
       ) : !booking ? (
         <Card className="border-dashed p-10 text-center">
           <p className="text-sm text-muted-foreground">
-            Select a shoot from the strip above to manage its crew roster and equipment checkout.
+            {t('dispatch.selectShootHint')}
           </p>
         </Card>
       ) : (
@@ -237,14 +245,16 @@ export function ShootLogisticsWorkbench({
                         : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border-amber-200'
                     )}
                   >
-                    {booking.status}
+                    {['CONFIRMED', 'TENTATIVE', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(booking.status)
+                      ? t(`customers.bookingStatuses.${booking.status}` as Parameters<typeof t>[0])
+                      : booking.status}
                   </Badge>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
                   {booking.customer && (
                     <span className="flex items-center gap-1 font-medium text-foreground">
-                      Client: {booking.customer.firstName} {booking.customer.lastName}
+                      {t('dispatch.clientColon')} {booking.customer.firstName} {booking.customer.lastName}
                       {booking.customer.phone && (
                         <span className="text-muted-foreground font-normal">({booking.customer.phone})</span>
                       )}
@@ -268,17 +278,17 @@ export function ShootLogisticsWorkbench({
                 <div className="flex items-center gap-1.5 px-3 py-1.5 bg-background rounded-lg border text-xs">
                   <Users className="h-4 w-4 text-primary" />
                   <span className="font-bold">{crewAssignedCount}</span>
-                  <span className="text-muted-foreground">Crew</span>
+                  <span className="text-muted-foreground">{t('dispatch.crewUnit')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 px-3 py-1.5 bg-background rounded-lg border text-xs">
                   <Package className="h-4 w-4 text-indigo-500" />
                   <span className="font-bold">{gearAllocatedCount}</span>
-                  <span className="text-muted-foreground">Gear Items</span>
+                  <span className="text-muted-foreground">{t('dispatch.gearItemsUnit')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 px-3 py-1.5 bg-background rounded-lg border text-xs">
                   <FileText className="h-4 w-4 text-emerald-500" />
                   <span className="font-bold">{callSheetsCount}</span>
-                  <span className="text-muted-foreground">Call Sheets</span>
+                  <span className="text-muted-foreground">{t('dispatch.callSheetsUnit')}</span>
                 </div>
               </div>
             </div>

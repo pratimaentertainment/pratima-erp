@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState, useTransition, useMemo } from 'react';
+import Link from 'next/link';
 import {
   Camera,
+  ChevronLeft,
   CheckCircle2,
   Clock,
   AlertTriangle,
@@ -43,6 +45,7 @@ import { forcePublicizeGalleryAction } from '@/actions/byos-sync.actions';
 import { UniversalUploaderModal } from '@/components/media/universal-uploader-modal';
 import { ByosFolderUploader } from '@/components/gallery/byos-folder-uploader';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -140,6 +143,7 @@ export interface SelectionExportData {
 }
 
 export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientProps) {
+  const { t, locale } = useTranslation();
   const [boards, setBoards] = useState<SelectionBoardItem[]>(initialBoards);
   const [isPending, startTransition] = useTransition();
 
@@ -209,11 +213,11 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
         if (res.success && res.data) {
           setReviewPhotos(res.data.items || []);
         } else {
-          toast.error(res.error || 'Failed to load submitted photos.');
+          toast.error(res.error || t('selections.toastLoadPhotosFailed'));
         }
       } catch (err: unknown) {
         console.error('Failed to load review items:', err);
-        toast.error((err as Error).message || 'Failed to load submitted photos.');
+        toast.error((err as Error).message || t('selections.toastLoadPhotosFailed'));
       } finally {
         setIsLoadingReviewPhotos(false);
       }
@@ -223,7 +227,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
   const handleUnlockSelection = async () => {
     if (!reviewingBoard) return;
     if (!operatorNotesInput.trim()) {
-      toast.error('Please enter instructions for the client explaining what needs to be changed.');
+      toast.error(t('selections.toastNeedUnlockNotes'));
       return;
     }
 
@@ -231,7 +235,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
     try {
       const res = await unlockClientSelectionAction(reviewingBoard.id, operatorNotesInput.trim());
       if (res.success) {
-        toast.success(res.message || 'Selection unlocked and returned to client.');
+        toast.success(t('selections.toastUnlockedSuccess'));
         setBoards((prev) =>
           prev.map((b) =>
             b.id === reviewingBoard.id
@@ -249,11 +253,11 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
         setReviewingBoard(null);
         setOperatorNotesInput('');
       } else {
-        toast.error(res.error || 'Failed to unlock selection.');
+        toast.error(res.error || t('selections.toastUnlockFailed'));
       }
     } catch (err: unknown) {
       console.error('Unlock selection error:', err);
-      toast.error((err as Error).message || 'Failed to unlock selection.');
+      toast.error((err as Error).message || t('selections.toastUnlockFailed'));
     } finally {
       setIsUnlocking(false);
     }
@@ -298,7 +302,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
     startTransition(async () => {
       const result = await exportSelectionDataAction(board.id);
       if (!result.success || !result.data) {
-        toast.error(result.error || 'Failed to export selection data.');
+        toast.error(result.error || t('selections.toastExportFailed'));
         return;
       }
       setExportData(result.data);
@@ -308,7 +312,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
   // Copy Lightroom query to clipboard
   const handleCopyLightroom = (query: string) => {
     navigator.clipboard.writeText(query);
-    toast.success('Copied Lightroom query string to clipboard!');
+    toast.success(t('selections.toastCopiedLightroom'));
   };
 
   // Download CSV
@@ -323,7 +327,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.success('Downloaded CSV selection report.');
+    toast.success(t('selections.toastDownloadedCsv'));
   };
 
   // Download JSON
@@ -338,7 +342,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.success('Downloaded JSON metadata.');
+    toast.success(t('selections.toastDownloadedJson'));
   };
 
   // Open Set/Extend Deadline Modal
@@ -365,7 +369,8 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
 
   // Apply Quick Preset Days
   const handleApplyQuickDays = (days: number) => {
-    const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    const d = new Date();
+    d.setTime(d.getTime() + days * 24 * 60 * 60 * 1000);
     const year = d.getFullYear();
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
@@ -385,7 +390,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
       );
 
       if (!result.success || !result.data) {
-        toast.error(result.error || 'Failed to update selection deadline.');
+        toast.error(result.error || t('selections.toastDeadlineFailed'));
         return;
       }
 
@@ -415,8 +420,8 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
 
       toast.success(
         targetDate
-          ? `Updated selection deadline to ${targetDate.toLocaleDateString()}.`
-          : 'Selection deadline updated.'
+          ? t('selections.toastDeadlineUpdatedDate', { date: targetDate.toLocaleDateString() })
+          : t('selections.toastDeadlineUpdated')
       );
       setExtendingBoard(null);
       setReviewingExtensionBoard(null);
@@ -428,7 +433,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
     startTransition(async () => {
       const result = await grantSelectionExtensionAction(boardId, days);
       if (!result.success || !result.data) {
-        toast.error(result.error || 'Failed to extend expiry.');
+        toast.error(result.error || t('selections.toastExtendFailed'));
         return;
       }
 
@@ -456,7 +461,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
         )
       );
 
-      toast.success(`Extended selection deadline by +${days} days.`);
+      toast.success(t('selections.toastExtendedDays', { days }));
       setExtendingBoard(null);
       setReviewingExtensionBoard(null);
     });
@@ -469,7 +474,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
     startTransition(async () => {
       const result = await purgeSelectionStorageAction(purgingBoard.id);
       if (!result.success || !result.data) {
-        toast.error(result.error || 'Failed to purge cloud storage.');
+        toast.error(result.error || t('customers.toastPurgeFailed'));
         return;
       }
 
@@ -490,9 +495,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
       );
 
       const deletedCount = purgeData.deletedFilesCount ?? 0;
-      toast.success(
-        `Cloud storage for "${purgingBoard.title}" successfully purged. ${deletedCount} cloud asset(s) deleted permanently.`
-      );
+      toast.success(t('customers.toastPurgedCloud', { count: deletedCount }));
       setPurgingBoard(null);
       setPurgeConfirmationText('');
     });
@@ -504,10 +507,13 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
       const res = await forcePublicizeGalleryAction(boardId);
       if (res.success && res.data) {
         toast.success(
-          `${res.data.message} (${res.data.permissionsGranted} photos verified public)`
+          t('selections.toastPublicizeSuccess', {
+            message: res.data.message,
+            count: res.data.permissionsGranted,
+          })
         );
       } else {
-        toast.error(res.error || 'Failed to force public permissions.');
+        toast.error(res.error || t('selections.toastPublicizeFailed'));
       }
     });
   };
@@ -517,7 +523,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const publicUrl = `${origin}/gallery/selection/${boardId}`;
     navigator.clipboard.writeText(publicUrl);
-    toast.success('Client gallery link copied to clipboard!');
+    toast.success(t('selections.toastLinkCopied'));
   };
 
   // Status Badge Component
@@ -527,50 +533,50 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
         return (
           <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 flex items-center gap-1 font-semibold animate-pulse">
             <AlertTriangle className="w-3 h-3" />
-            Extension Requested
+            {t('selections.statuses.EXTENSION_REQUESTED')}
           </Badge>
         );
       case 'SUBMITTED':
         return (
           <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 flex items-center gap-1 font-semibold">
             <CheckCircle2 className="w-3 h-3" />
-            Submitted
+            {t('selections.statuses.SUBMITTED')}
           </Badge>
         );
       case 'IN_PROGRESS':
         return (
           <Badge variant="outline" className="bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20">
-            In Progress
+            {t('selections.statuses.IN_PROGRESS')}
           </Badge>
         );
       case 'SHARED':
         return (
           <Badge variant="outline" className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
-            Shared
+            {t('selections.statuses.SHARED')}
           </Badge>
         );
       case 'EXPIRED':
         return (
           <Badge variant="destructive" className="flex items-center gap-1 font-semibold">
             <Lock className="w-3 h-3" />
-            Expired
+            {t('selections.statuses.EXPIRED')}
           </Badge>
         );
       case 'COMPLETED':
         return (
           <Badge className="bg-emerald-600 text-white flex items-center gap-1">
             <Check className="w-3 h-3 stroke-[3]" />
-            Completed
+            {t('selections.statuses.COMPLETED')}
           </Badge>
         );
       default:
-        return <Badge variant="outline">Draft</Badge>;
+        return <Badge variant="outline">{t('selections.statuses.DRAFT')}</Badge>;
     }
   };
 
   const formatDate = (date: string | Date | undefined | null) => {
     if (!date) return '—';
-    return new Date(date).toLocaleDateString('en-US', {
+    return new Date(date).toLocaleDateString(locale === 'en' ? 'en-US' : 'en-IN', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -579,12 +585,29 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
 
   return (
     <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex items-center gap-4">
+        <Link
+          href="/operations"
+          className="p-2 border rounded-lg hover:bg-accent transition-colors"
+          title={t('selections.backToOperations')}
+        >
+          <ChevronLeft className="w-5 h-5 text-muted-foreground" />
+        </Link>
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">{t('selections.pageTitle')}</h1>
+          <p className="text-muted-foreground mt-1">
+            {t('selections.pageSubtitle')}
+          </p>
+        </div>
+      </div>
+
       {/* Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="border border-border/80">
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-1">
-              <span className="text-xs text-muted-foreground font-medium">Total Boards</span>
+              <span className="text-xs text-muted-foreground font-medium">{t('selections.kpiTotalBoards')}</span>
               <p className="text-2xl font-bold tracking-tight">{boards.length}</p>
             </div>
             <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
@@ -596,7 +619,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
         <Card className="border border-border/80">
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-1">
-              <span className="text-xs text-muted-foreground font-medium">Ready for Editing</span>
+              <span className="text-xs text-muted-foreground font-medium">{t('selections.kpiReadyEditing')}</span>
               <p className="text-2xl font-bold tracking-tight text-emerald-600">{submittedBoards.length}</p>
             </div>
             <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600">
@@ -608,7 +631,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
         <Card className={`border ${extensionRequests.length > 0 ? 'border-amber-500/50 bg-amber-500/5' : 'border-border/80'}`}>
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-1">
-              <span className="text-xs text-muted-foreground font-medium">Extension Requests</span>
+              <span className="text-xs text-muted-foreground font-medium">{t('selections.kpiExtensionRequests')}</span>
               <p className={`text-2xl font-bold tracking-tight ${extensionRequests.length > 0 ? 'text-amber-600' : ''}`}>
                 {extensionRequests.length}
               </p>
@@ -622,7 +645,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
         <Card className="border border-border/80">
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-1">
-              <span className="text-xs text-muted-foreground font-medium">Active Proofing</span>
+              <span className="text-xs text-muted-foreground font-medium">{t('selections.kpiActiveProofing')}</span>
               <p className="text-2xl font-bold tracking-tight text-purple-600">
                 {boards.filter((b) => b.status === 'IN_PROGRESS' || b.status === 'SHARED').length}
               </p>
@@ -644,10 +667,10 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
               </div>
               <div className="text-xs">
                 <span className="font-semibold text-amber-900 dark:text-amber-200">
-                  {extensionRequests.length} Client(s) Requested Deadline Extensions:
+                  {t('selections.extensionBannerTitle', { count: extensionRequests.length })}
                 </span>
                 <p className="text-amber-800/80 dark:text-amber-300/80 mt-0.5">
-                  Clients are waiting for extension approval to finalize their photo selections.
+                  {t('selections.extensionBannerDesc')}
                 </p>
               </div>
             </div>
@@ -657,7 +680,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
               onClick={() => setStatusFilter('EXTENSION_REQUESTED')}
               className="border-amber-500/40 text-amber-900 dark:text-amber-200 text-xs shrink-0"
             >
-              Filter Extension Requests
+              {t('selections.filterExtensionsBtn')}
             </Button>
           </CardContent>
         </Card>
@@ -669,7 +692,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
           <div className="relative flex-1">
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
             <Input
-              placeholder="Search by title, client name, code..."
+              placeholder={t('selections.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9 h-9 text-xs"
@@ -687,7 +710,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                 : 'text-muted-foreground hover:bg-muted'
             }`}
           >
-            All ({boards.length})
+            {t('selections.filterAllCount', { count: boards.length })}
           </button>
           <button
             type="button"
@@ -698,7 +721,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                 : 'text-muted-foreground hover:bg-muted'
             }`}
           >
-            Submitted ({submittedBoards.length})
+            {t('selections.filterSubmittedCount', { count: submittedBoards.length })}
           </button>
           <button
             type="button"
@@ -709,7 +732,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                 : 'text-muted-foreground hover:bg-muted'
             }`}
           >
-            Extensions ({extensionRequests.length})
+            {t('selections.filterExtensionsCount', { count: extensionRequests.length })}
           </button>
           <button
             type="button"
@@ -720,17 +743,17 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                 : 'text-muted-foreground hover:bg-muted'
             }`}
           >
-            In Progress
+            {t('selections.filterInProgress')}
           </button>
 
           <div className="pl-2 border-l border-border/60">
             <UniversalUploaderModal
-              title="Upload Studio Media"
-              description="Upload high-res photos or footage directly to your BYOS cloud storage bucket."
+              title={t('selections.uploadMediaModalTitle')}
+              description={t('selections.uploadMediaModalDesc')}
               triggerButton={
                 <Button size="sm" className="h-8 text-xs flex items-center gap-1.5 shadow-sm">
                   <UploadCloud className="w-3.5 h-3.5" />
-                  <span>Upload Media</span>
+                  <span>{t('selections.uploadMediaBtn')}</span>
                 </Button>
               }
             />
@@ -744,20 +767,20 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="text-xs">Selection Board</TableHead>
-                <TableHead className="text-xs">Customer</TableHead>
-                <TableHead className="text-xs">Status</TableHead>
-                <TableHead className="text-xs">Selected / Total</TableHead>
-                <TableHead className="text-xs">Security PIN</TableHead>
-                <TableHead className="text-xs">Expiry Date</TableHead>
-                <TableHead className="text-xs text-right">Actions</TableHead>
+                <TableHead className="text-xs">{t('selections.colSelectionBoard')}</TableHead>
+                <TableHead className="text-xs">{t('quotations.customer')}</TableHead>
+                <TableHead className="text-xs">{t('quotations.colStatus')}</TableHead>
+                <TableHead className="text-xs">{t('selections.colSelectedTotal')}</TableHead>
+                <TableHead className="text-xs">{t('selections.colSecurityPin')}</TableHead>
+                <TableHead className="text-xs">{t('selections.colExpiryDate')}</TableHead>
+                <TableHead className="text-xs text-right">{t('common.actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredBoards.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="h-32 text-center text-xs text-muted-foreground">
-                    No photo selection boards match the selected criteria.
+                    {t('selections.emptyBoards')}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -778,7 +801,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                           <span className="font-semibold text-foreground">{board.title}</span>
                           {board.eventBooking && (
                             <span className="text-[11px] text-muted-foreground block">
-                              Event: {board.eventBooking.title} ({board.eventBooking.bookingNumber})
+                              {t('customers.eventPrefix')} {board.eventBooking.title} ({board.eventBooking.bookingNumber})
                             </span>
                           )}
                           {hasExtensionReq && (
@@ -788,7 +811,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                               className="bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40 text-[10px] font-bold cursor-pointer hover:bg-amber-500/30 flex items-center gap-1 w-fit mt-1 animate-pulse"
                             >
                               <AlertTriangle className="w-3 h-3" />
-                              Extension Requested: Review Reason
+                              {t('selections.extensionReviewBadge')}
                             </Badge>
                           )}
                           {board.isStoragePurged && (
@@ -797,7 +820,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                               className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-semibold flex items-center gap-1 w-fit mt-1"
                             >
                               <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                              <span>Storage Cleared ({formatDate(board.purgedAt)})</span>
+                              <span>{t('customers.storageCleared')} ({formatDate(board.purgedAt)})</span>
                             </Badge>
                           )}
                         </div>
@@ -838,7 +861,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                             {board.pinCode}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground text-[11px]">No PIN</span>
+                          <span className="text-muted-foreground text-[11px]">{t('selections.noPinBadge')}</span>
                         )}
                       </TableCell>
 
@@ -849,7 +872,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                           </span>
                           {(board.isSelectionLocked || board.isLocked) && (
                             <span className="inline-flex items-center gap-1 text-[10px] text-destructive font-semibold">
-                              <Lock className="w-2.5 h-2.5" /> Locked
+                              <Lock className="w-2.5 h-2.5" /> {t('customers.boardLocked')}
                             </span>
                           )}
                         </div>
@@ -863,10 +886,10 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                             size="sm"
                             onClick={() => handleCopyPublicLink(board.id)}
                             className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                            title="Copy Public Link for Client"
+                            title={t('selections.copyPublicLinkTitle')}
                           >
                             <Copy className="w-3.5 h-3.5 mr-1" />
-                            Link
+                            {t('selections.linkBtn')}
                           </Button>
 
                           {/* Audit & Force Drive Permissions */}
@@ -877,10 +900,10 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                               onClick={() => handleForcePublicize(board.id)}
                               disabled={isPending}
                               className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                              title="Audit & Force Publicize Google Drive Permissions for All Photos"
+                              title={t('selections.publicizeTitle')}
                             >
                               <ShieldCheck className="w-3.5 h-3.5 text-blue-500 mr-1" />
-                              <span className="hidden xl:inline">Publicize</span>
+                              <span className="hidden xl:inline">{t('selections.publicizeBtn')}</span>
                             </Button>
                           )}
 
@@ -890,7 +913,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center justify-center h-8 px-2 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-accent"
-                            title="Open Gallery in New Tab"
+                            title={t('selections.openGalleryTabTitle')}
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
@@ -903,10 +926,10 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                               onClick={() => setReviewingExtensionBoard(board)}
                               disabled={isPending}
                               className="h-8 px-2 text-xs font-semibold gap-1 bg-amber-500 hover:bg-amber-600 text-white shadow-sm"
-                              title="Review Extension Request & Client Reason"
+                              title={t('selections.reviewRequestTitle')}
                             >
                               <AlertTriangle className="w-3.5 h-3.5" />
-                              <span>Review Request</span>
+                              <span>{t('selections.reviewRequestBtn')}</span>
                             </Button>
                           ) : (
                             <Button
@@ -915,11 +938,11 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                               onClick={() => handleOpenDeadlineModal(board)}
                               disabled={isPending}
                               className="h-8 px-2 text-xs font-medium gap-1 text-muted-foreground hover:text-foreground"
-                              title="Set or Extend Selection Deadline"
+                              title={t('selections.setExtendDeadlineTitle')}
                             >
                               <Clock className="w-3.5 h-3.5" />
                               <span>
-                                {board.selectionDeadline || board.expiresAt ? 'Extend' : 'Set Deadline'}
+                                {board.selectionDeadline || board.expiresAt ? t('selections.extendBtn') : t('selections.setDeadlineBtn')}
                               </span>
                             </Button>
                           )}
@@ -933,10 +956,10 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                               variant="outline"
                               size="sm"
                               className="h-8 px-2 text-xs flex items-center gap-1 border-violet-500/30 text-violet-600 dark:text-violet-400 hover:bg-violet-500/10"
-                              title="Auto-Mirror Local Folders (Haldi, Reception, Portraits, etc.)"
+                              title={t('selections.folderUploadTooltip')}
                             >
                               <FolderUp className="w-3.5 h-3.5" />
-                              <span>Folder Upload</span>
+                              <span>{t('customers.folderUploadBtn')}</span>
                             </Button>
                           }
                         />
@@ -947,17 +970,17 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                           preSelectedEventBookingId={board.eventBooking?.id}
                           preSelectedSelectionBoardId={board.id}
                           defaultGalleryMode="SELECTION"
-                          title={`Upload Photos: ${board.title}`}
-                          description="Photos will stream directly to your BYOS cloud storage and will be linked to this selection board."
+                          title={t('selections.uploadPhotosTitle', { title: board.title })}
+                          description={t('selections.uploadBoardDesc')}
                           triggerButton={
                             <Button
                               variant="outline"
                               size="sm"
                               className="h-8 px-2 text-xs flex items-center gap-1 border-primary/30 text-primary hover:bg-primary/10"
-                              title="Upload Photos directly to this Selection Board"
+                              title={t('selections.uploadBoardTooltip')}
                             >
                               <UploadCloud className="w-3.5 h-3.5" />
-                              <span>Upload</span>
+                              <span>{t('customers.uploadBtn')}</span>
                             </Button>
                           }
                         />
@@ -973,10 +996,10 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                               ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
                               : 'border-border text-foreground hover:bg-accent'
                           )}
-                          title="Review submitted photos and unlock for changes if needed"
+                          title={t('selections.reviewTooltip')}
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>Review</span>
+                          <span>{t('selections.reviewBtn')}</span>
                         </Button>
 
                         {/* Export for Lightroom */}
@@ -986,10 +1009,10 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                           onClick={() => handleOpenExport(board)}
                           disabled={board.stats.selectedCount === 0}
                           className="h-8 px-2.5 text-xs flex items-center gap-1 border-primary/30 text-primary hover:bg-primary/10"
-                          title="Export Selected Photos for Adobe Lightroom & Editors"
+                          title={t('selections.exportTooltip')}
                         >
                           <Download className="w-3.5 h-3.5" />
-                          Export
+                          {t('selections.exportBtn')}
                         </Button>
 
                         {/* One-Click Storage Purge */}
@@ -997,10 +1020,9 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                           <Badge
                             variant="outline"
                             className="h-8 px-2.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10 flex items-center gap-1.5 cursor-default shrink-0"
-                            title={`Cloud storage was permanently cleared on ${formatDate(board.purgedAt)}.`}
                           >
                             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Storage Cleared</span>
+                            <span>{t('customers.storageCleared')}</span>
                           </Badge>
                         ) : (
                           <Button
@@ -1012,10 +1034,10 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                             }}
                             disabled={isPending}
                             className="h-8 px-2 text-xs flex items-center gap-1 border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/50 shrink-0"
-                            title="Permanently Delete Google Drive Photo Folders to Free Cloud Storage"
+                            title={t('selections.purgeTooltip')}
                           >
                             <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                            <span>🧹 Clear Cloud Storage</span>
+                            <span>🧹 {t('customers.clearCloudStorageBtn')}</span>
                           </Button>
                         )}
                       </div>
@@ -1035,17 +1057,17 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-lg">
               <FileSpreadsheet className="w-5 h-5 text-primary" />
-              <span>Editor Export: {exportingBoard?.title}</span>
+              <span>{t('selections.exportModalTitle', { title: exportingBoard?.title || '' })}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Lightroom filter query and client retouching notes ready for your post-production editing team.
+              {t('selections.exportModalDesc')}
             </DialogDescription>
           </DialogHeader>
 
           {isPending || !exportData ? (
             <div className="py-12 flex flex-col items-center justify-center space-y-3">
               <RefreshCw className="w-6 h-6 animate-spin text-primary" />
-              <span className="text-xs text-muted-foreground">Compiling editor payload...</span>
+              <span className="text-xs text-muted-foreground">{t('selections.compilingPayload')}</span>
             </div>
           ) : (
             <div className="space-y-4 py-2">
@@ -1054,7 +1076,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                 <div className="flex items-center justify-between">
                   <Label className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 text-primary">
                     <Camera className="w-3.5 h-3.5" />
-                    Adobe Lightroom Filter Search String ({exportData.totalSelected} Photos)
+                    {t('selections.lightroomFilterHeading', { count: exportData.totalSelected })}
                   </Label>
                   <Button
                     size="sm"
@@ -1063,14 +1085,14 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                     className="h-7 text-xs flex items-center gap-1"
                   >
                     <Copy className="w-3 h-3" />
-                    Copy for Lightroom
+                    {t('selections.copyForLightroom')}
                   </Button>
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  Paste this string in Lightroom Library → Filter Bar (Ctrl+L) → Text → Filename → Contains.
+                  {t('selections.lightroomHint')}
                 </p>
                 <div className="p-3 bg-background border rounded-lg font-mono text-xs max-h-24 overflow-y-auto break-all select-all">
-                  {exportData.lightroomQuery || 'No photos selected'}
+                  {exportData.lightroomQuery || t('selections.noPhotosSelected')}
                 </div>
               </div>
 
@@ -1083,7 +1105,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                   className="flex items-center gap-2 text-xs flex-1"
                 >
                   <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                  <span>Download Editor CSV (With Notes)</span>
+                  <span>{t('selections.downloadCsvBtn')}</span>
                 </Button>
                 <Button
                   onClick={handleDownloadJSON}
@@ -1092,20 +1114,20 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                   className="flex items-center gap-2 text-xs flex-1"
                 >
                   <FileCode className="w-4 h-4 text-blue-600" />
-                  <span>Download Metadata JSON</span>
+                  <span>{t('selections.downloadJsonBtn')}</span>
                 </Button>
               </div>
 
               {/* Selected Items & Notes Preview */}
               <div className="space-y-2">
-                <Label className="text-xs font-semibold">Selected Files & Client Retouching Notes</Label>
+                <Label className="text-xs font-semibold">{t('selections.selectedFilesNotesHeading')}</Label>
                 <div className="border rounded-lg max-h-60 overflow-y-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="text-[11px]">Filename</TableHead>
-                        <TableHead className="text-[11px]">Favorite</TableHead>
-                        <TableHead className="text-[11px]">Client Note</TableHead>
+                        <TableHead className="text-[11px]">{t('selections.colFilename')}</TableHead>
+                        <TableHead className="text-[11px]">{t('selections.colFavorite')}</TableHead>
+                        <TableHead className="text-[11px]">{t('selections.colClientNote')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1118,7 +1140,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                             )}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground">
-                            {item.clientNote || <span className="text-muted-foreground/40 italic">None</span>}
+                            {item.clientNote || <span className="text-muted-foreground/40 italic">{t('common.none')}</span>}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1131,7 +1153,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
 
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setExportModalOpen(false)}>
-              Close
+              {t('common.close')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1143,18 +1165,17 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <Clock className="w-4 h-4 text-primary" />
-              <span>Set Selection Deadline & Lock</span>
+              <span>{t('selections.deadlineModalTitle')}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Configure time limits and automatic lock controls for{' '}
-              <strong className="text-foreground">{extendingBoard?.title}</strong>.
+              {t('selections.deadlineModalDesc', { title: extendingBoard?.title || '' })}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             {/* Quick Extension Buttons */}
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground font-medium">Quick Presets</Label>
+              <Label className="text-xs text-muted-foreground font-medium">{t('selections.quickPresets')}</Label>
               <div className="grid grid-cols-4 gap-2">
                 {[3, 7, 14, 30].map((days) => (
                   <button
@@ -1163,7 +1184,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                     onClick={() => handleApplyQuickDays(days)}
                     className="py-1.5 px-2 rounded-lg border border-border/80 hover:border-primary hover:bg-primary/5 text-xs font-semibold transition-all text-muted-foreground hover:text-foreground"
                   >
-                    +{days} Days
+                    {t('selections.plusDays', { days })}
                   </button>
                 ))}
               </div>
@@ -1171,7 +1192,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
 
             {/* Custom DateTime Picker */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Deadline Date & Time</Label>
+              <Label className="text-xs font-semibold">{t('selections.deadlineDateTime')}</Label>
               <Input
                 type="datetime-local"
                 value={deadlineInput}
@@ -1179,7 +1200,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                 className="h-9 text-xs font-mono"
               />
               <p className="text-[11px] text-muted-foreground">
-                Photo proofing and selection buttons will automatically lock once this deadline passes.
+                {t('selections.deadlineLockHint')}
               </p>
             </div>
 
@@ -1194,7 +1215,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                 />
                 <span className="flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-destructive" />
-                  <span>Lock Gallery Immediately (Prevent Selections Now)</span>
+                  <span>{t('selections.lockImmediatelyLabel')}</span>
                 </span>
               </label>
             </div>
@@ -1207,7 +1228,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
               onClick={() => setExtendingBoard(null)}
               disabled={isPending}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               size="sm"
@@ -1216,7 +1237,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
               className="bg-primary text-primary-foreground font-semibold"
             >
               {isPending && <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
-              <span>Save Deadline</span>
+              <span>{t('selections.saveDeadlineBtn')}</span>
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1235,10 +1256,10 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
               </div>
               <div>
                 <DialogTitle className="text-base font-bold">
-                  Client Extension Request
+                  {t('selections.extModalTitle')}
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  Review the client's reason and grant additional days to unlock their gallery.
+                  {t('selections.extModalDesc')}
                 </DialogDescription>
               </div>
             </div>
@@ -1249,7 +1270,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
               {/* Board & Customer Summary */}
               <div className="p-3 rounded-lg bg-muted/50 border text-xs space-y-1.5">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Client:</span>
+                  <span className="text-muted-foreground">{t('selections.clientColon')}</span>
                   <span className="font-semibold text-foreground">
                     {reviewingExtensionBoard.customer.firstName} {reviewingExtensionBoard.customer.lastName}
                     <span className="ml-1 text-[11px] font-mono text-muted-foreground">
@@ -1258,19 +1279,19 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Gallery Board:</span>
+                  <span className="text-muted-foreground">{t('selections.galleryBoardColon')}</span>
                   <span className="font-semibold text-foreground">{reviewingExtensionBoard.title}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Previous Deadline:</span>
+                  <span className="text-muted-foreground">{t('selections.previousDeadlineColon')}</span>
                   <span className="font-mono text-muted-foreground">
                     {formatDate(reviewingExtensionBoard.selectionDeadline || reviewingExtensionBoard.expiresAt)}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Current Status:</span>
+                  <span className="text-muted-foreground">{t('selections.currentStatusColon')}</span>
                   <Badge variant="destructive" className="text-[10px] py-0 px-1.5 h-5">
-                    Locked / Expired
+                    {t('selections.lockedExpiredBadge')}
                   </Badge>
                 </div>
               </div>
@@ -1279,16 +1300,16 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                   <MessageSquare className="w-3.5 h-3.5 text-amber-600" />
-                  Client's Stated Reason
+                  {t('selections.clientStatedReason')}
                 </Label>
                 <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs leading-relaxed text-amber-950 dark:text-amber-100 font-medium whitespace-pre-wrap italic">
-                  &ldquo;{reviewingExtensionBoard.extensionReason || 'No detailed reason specified by client.'}&rdquo;
+                  &ldquo;{reviewingExtensionBoard.extensionReason || t('selections.noDetailedReason')}&rdquo;
                 </div>
               </div>
 
               {/* Extension Preset Selector */}
               <div className="space-y-2">
-                <Label className="text-xs font-semibold">Grant Additional Time</Label>
+                <Label className="text-xs font-semibold">{t('selections.grantAdditionalTime')}</Label>
                 <div className="grid grid-cols-4 gap-2">
                   {[3, 7, 14, 30].map((days) => (
                     <button
@@ -1302,12 +1323,12 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                           : 'border-border/80 hover:border-amber-500/50 hover:bg-muted text-muted-foreground'
                       )}
                     >
-                      +{days} Days
+                      {t('selections.plusDays', { days })}
                     </button>
                   ))}
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  Approving will automatically reset the lock, grant +{extensionDaysPreset} days, and unlock the client's gallery.
+                  {t('selections.extApproveHint', { days: extensionDaysPreset })}
                 </p>
               </div>
             </div>
@@ -1320,7 +1341,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
               onClick={() => setReviewingExtensionBoard(null)}
               disabled={isPending}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
 
             <div className="flex items-center gap-2">
@@ -1336,7 +1357,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                 disabled={isPending}
                 className="text-xs"
               >
-                Custom Date
+                {t('selections.customDateBtn')}
               </Button>
               <Button
                 size="sm"
@@ -1349,7 +1370,7 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                 className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs"
               >
                 {isPending && <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
-                <span>Approve & Extend (+{extensionDaysPreset}d)</span>
+                <span>{t('selections.approveExtendBtn', { days: extensionDaysPreset })}</span>
               </Button>
             </div>
           </DialogFooter>
@@ -1374,12 +1395,13 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
               </div>
               <div>
                 <DialogTitle className="text-base font-bold text-rose-600 dark:text-rose-400">
-                  Permanently Clear Cloud Storage?
+                  {t('customers.purgeDialogTitle')}
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground whitespace-pre-line mt-1">
-                  This will permanently delete all high-resolution photos and folders for this project from your cloud storage to free up space.
-
-Your project details, client selection history, and billing records will remain 100% safe in the database. This action cannot be undone.
+                  {t('customers.purgeDialogWarn', {
+                    count: purgingBoard?.stats.totalItems || 0,
+                    title: purgingBoard?.title || '',
+                  })}
                 </DialogDescription>
               </div>
             </div>
@@ -1390,18 +1412,18 @@ Your project details, client selection history, and billing records will remain 
               {/* Target Project Summary */}
               <div className="p-3 rounded-lg bg-muted/50 border text-xs space-y-1.5">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Selection Board:</span>
+                  <span className="text-muted-foreground">{t('customers.selectionBoardLabel')}</span>
                   <span className="font-semibold text-foreground">{purgingBoard.title}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Customer:</span>
+                  <span className="text-muted-foreground">{t('customers.customerLabel')}</span>
                   <span className="font-semibold text-foreground">
                     {purgingBoard.customer.firstName} {purgingBoard.customer.lastName} ({purgingBoard.customer.customerCode})
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Total Photos in Gallery:</span>
-                  <span className="font-mono font-bold text-foreground">{purgingBoard.stats.totalItems} Assets</span>
+                  <span className="text-muted-foreground">{t('customers.totalPhotosGalleryLabel')}</span>
+                  <span className="font-mono font-bold text-foreground">{purgingBoard.stats.totalItems} {t('customers.assetsUnit')}</span>
                 </div>
               </div>
 
@@ -1409,26 +1431,26 @@ Your project details, client selection history, and billing records will remain 
               <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl space-y-2 text-xs">
                 <div className="flex items-start gap-2 text-rose-700 dark:text-rose-300 font-semibold">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>Important: This action cannot be undone</span>
+                  <span>{t('customers.importantUndoWarn')}</span>
                 </div>
                 <p className="text-[11px] text-rose-900/80 dark:text-rose-200/80 leading-relaxed pl-6">
-                  This will permanently delete all high-resolution photos and folders for this project from your cloud storage to free up space.
+                  {t('customers.purgeDialogNote')}
                 </p>
                 <div className="pt-1.5 border-t border-rose-500/20 text-[11px] text-emerald-800 dark:text-emerald-300 font-medium flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Your project details, client selection history, and billing records will remain 100% safe in the database.</span>
+                  <span>{t('customers.purgeDialogNote')}</span>
                 </div>
               </div>
 
               {/* Safety Confirmation Input */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-foreground">
-                  To confirm permanent deletion, type <strong className="font-mono text-rose-600 select-all">PURGE</strong> below:
+                  {t('customers.purgeConfirmPrompt')} (<strong className="font-mono text-rose-600 select-all">PURGE</strong>)
                 </Label>
                 <Input
                   value={purgeConfirmationText}
                   onChange={(e) => setPurgeConfirmationText(e.target.value)}
-                  placeholder="Type PURGE to confirm"
+                  placeholder={t('customers.purgePlaceholder')}
                   className="h-9 text-xs font-mono border-rose-500/30 focus-visible:ring-rose-500"
                 />
               </div>
@@ -1445,7 +1467,7 @@ Your project details, client selection history, and billing records will remain 
               }}
               disabled={isPending}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               size="sm"
@@ -1456,12 +1478,12 @@ Your project details, client selection history, and billing records will remain 
               {isPending ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Purging Cloud Files...</span>
+                  <span>{t('customers.purgingCloud')}</span>
                 </>
               ) : (
                 <>
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Permanently Delete Cloud Data</span>
+                  <span>{t('customers.permanentlyDeleteFiles')}</span>
                 </>
               )}
             </Button>
@@ -1477,17 +1499,17 @@ Your project details, client selection history, and billing records will remain 
               <div>
                 <DialogTitle className="flex items-center gap-2 text-lg font-bold">
                   <Eye className="w-5 h-5 text-primary" />
-                  <span>Operator Review: {reviewingBoard?.title}</span>
+                  <span>{t('selections.reviewModalTitle', { title: reviewingBoard?.title || '' })}</span>
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                  Client: {reviewingBoard?.customer.firstName} {reviewingBoard?.customer.lastName} ({reviewingBoard?.customer.customerCode}) • Status:{' '}
+                  {t('selections.clientColon')} {reviewingBoard?.customer.firstName} {reviewingBoard?.customer.lastName} ({reviewingBoard?.customer.customerCode}) • {t('selections.reviewModalStatusPrefix')}{' '}
                   <Badge variant="outline" className="ml-1 text-[10px] uppercase font-semibold">
-                    {reviewingBoard?.status}
+                    {reviewingBoard ? t(`selections.statuses.${reviewingBoard.status}` as any) : ''}
                   </Badge>
                 </DialogDescription>
               </div>
               <Badge variant="outline" className="text-xs px-2.5 py-1 bg-primary/10 text-primary border-primary/20 font-bold shrink-0">
-                {reviewPhotos.length} Photos Selected
+                {t('selections.photosSelectedBadge', { count: reviewPhotos.length })}
               </Badge>
             </div>
           </DialogHeader>
@@ -1497,10 +1519,10 @@ Your project details, client selection history, and billing records will remain 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Submitted Photo Proofs
+                  {t('selections.submittedPhotoProofs')}
                 </Label>
                 <span className="text-xs text-muted-foreground">
-                  {reviewPhotos.filter((p) => p.isFavorite).length} Favorited
+                  {t('selections.favoritedCount', { count: reviewPhotos.filter((p) => p.isFavorite).length })}
                 </span>
               </div>
 
@@ -1517,7 +1539,7 @@ Your project details, client selection history, and billing records will remain 
                         : 'bg-card text-muted-foreground hover:bg-muted border-border/80'
                     )}
                   >
-                    All Photos ({reviewPhotos.length})
+                    {t('selections.allPhotosFilter', { count: reviewPhotos.length })}
                   </button>
                   {reviewFolderTabs.map((f) => (
                     <button
@@ -1542,11 +1564,11 @@ Your project details, client selection history, and billing records will remain 
               {isLoadingReviewPhotos ? (
                 <div className="p-12 text-center text-xs text-muted-foreground">
                   <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
-                  Loading submitted client photos...
+                  {t('selections.loadingSubmittedPhotos')}
                 </div>
               ) : filteredReviewPhotos.length === 0 ? (
                 <div className="p-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl">
-                  No photos currently marked as selected for this filter.
+                  {t('selections.noPhotosFilter')}
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[340px] overflow-y-auto p-1 border rounded-xl bg-muted/10">
@@ -1601,20 +1623,20 @@ Your project details, client selection history, and billing records will remain 
               <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span className="text-xs font-bold uppercase tracking-wider">
-                  Unlock & Request Selection Changes
+                  {t('selections.unlockChangesHeading')}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                If the client made an error (e.g., missed family portraits or exceeded max photos), unlock the selection board to revert its status to <strong className="text-foreground">IN_PROGRESS</strong>. The message below will be prominently displayed on their private gallery.
+                {t('selections.unlockChangesDesc')}
               </p>
               <div className="space-y-1.5">
                 <Label htmlFor="operator-notes" className="text-xs font-semibold">
-                  Instructions for Client (Operator Notes) <span className="text-destructive">*</span>
+                  {t('selections.operatorNotesLabel')} <span className="text-destructive">*</span>
                 </Label>
                 <Textarea
                   id="operator-notes"
                   rows={3}
-                  placeholder="e.g., Hi Priya, please select 5 more reception photos with the grandparents so our album designer can complete the family spread."
+                  placeholder={t('selections.operatorNotesPlaceholder')}
                   value={operatorNotesInput}
                   onChange={(e) => setOperatorNotesInput(e.target.value)}
                   className="text-xs bg-background"
@@ -1631,7 +1653,7 @@ Your project details, client selection history, and billing records will remain 
               onClick={() => setReviewingBoard(null)}
               disabled={isUnlocking}
             >
-              Close
+              {t('common.close')}
             </Button>
             <Button
               type="button"
@@ -1644,12 +1666,12 @@ Your project details, client selection history, and billing records will remain 
               {isUnlocking ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Unlocking...</span>
+                  <span>{t('selections.unlockingBtn')}</span>
                 </>
               ) : (
                 <>
                   <Unlock className="w-3.5 h-3.5" />
-                  <span>Unlock & Request Changes</span>
+                  <span>{t('selections.unlockChangesBtn')}</span>
                 </>
               )}
             </Button>
