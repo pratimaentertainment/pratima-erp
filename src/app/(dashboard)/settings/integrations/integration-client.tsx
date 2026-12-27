@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { IntegrationProvider } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface IntegrationRecord {
   id: string;
@@ -58,9 +59,24 @@ interface IntegrationRecord {
 
 interface ProviderCardMeta {
   provider: IntegrationProvider;
-  title: string;
-  category: string;
-  description: string;
+  titleKey:
+    | 'settings.integrations.providers.FACEBOOK_title'
+    | 'settings.integrations.providers.GOOGLE_title'
+    | 'settings.integrations.providers.ZAPIER_title'
+    | 'settings.integrations.providers.PABBLY_title'
+    | 'settings.integrations.providers.CUSTOM_title';
+  categoryKey:
+    | 'settings.integrations.providers.FACEBOOK_category'
+    | 'settings.integrations.providers.GOOGLE_category'
+    | 'settings.integrations.providers.ZAPIER_category'
+    | 'settings.integrations.providers.PABBLY_category'
+    | 'settings.integrations.providers.CUSTOM_category';
+  descKey:
+    | 'settings.integrations.providers.FACEBOOK_desc'
+    | 'settings.integrations.providers.GOOGLE_desc'
+    | 'settings.integrations.providers.ZAPIER_desc'
+    | 'settings.integrations.providers.PABBLY_desc'
+    | 'settings.integrations.providers.CUSTOM_desc';
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -71,10 +87,9 @@ interface ProviderCardMeta {
 const PROVIDER_METAS: ProviderCardMeta[] = [
   {
     provider: 'FACEBOOK',
-    title: 'Unified Meta Lead Ads',
-    category: 'Facebook & Instagram Instant Forms',
-    description:
-      'Directly ingest leads from Facebook and Instagram Lead Ads with real-time Graph API field extraction, SHA-256 HMAC anti-spoofing verification, and automatic high-priority CRM ingestion.',
+    titleKey: 'settings.integrations.providers.FACEBOOK_title',
+    categoryKey: 'settings.integrations.providers.FACEBOOK_category',
+    descKey: 'settings.integrations.providers.FACEBOOK_desc',
     accentBg: 'bg-blue-600/10 dark:bg-blue-600/20',
     accentBorder: 'border-blue-500/30',
     accentText: 'text-blue-600 dark:text-blue-400',
@@ -83,10 +98,9 @@ const PROVIDER_METAS: ProviderCardMeta[] = [
   },
   {
     provider: 'GOOGLE',
-    title: 'Google Ads Extensions',
-    category: 'Search & Performance Max',
-    description:
-      'Hook Google Search Lead Form assets directly to your pipeline without third-party delay.',
+    titleKey: 'settings.integrations.providers.GOOGLE_title',
+    categoryKey: 'settings.integrations.providers.GOOGLE_category',
+    descKey: 'settings.integrations.providers.GOOGLE_desc',
     accentBg: 'bg-emerald-600/10 dark:bg-emerald-600/20',
     accentBorder: 'border-emerald-500/30',
     accentText: 'text-emerald-600 dark:text-emerald-400',
@@ -95,10 +109,9 @@ const PROVIDER_METAS: ProviderCardMeta[] = [
   },
   {
     provider: 'ZAPIER',
-    title: 'Zapier Automation',
-    category: 'iPaaS Workflow',
-    description:
-      'Connect 5,000+ marketing apps (Typeform, Google Sheets, Calendly) via Zapier Webhook Catch Hook.',
+    titleKey: 'settings.integrations.providers.ZAPIER_title',
+    categoryKey: 'settings.integrations.providers.ZAPIER_category',
+    descKey: 'settings.integrations.providers.ZAPIER_desc',
     accentBg: 'bg-orange-600/10 dark:bg-orange-600/20',
     accentBorder: 'border-orange-500/30',
     accentText: 'text-orange-600 dark:text-orange-400',
@@ -107,10 +120,9 @@ const PROVIDER_METAS: ProviderCardMeta[] = [
   },
   {
     provider: 'PABBLY',
-    title: 'Pabbly Connect',
-    category: 'No-Code Integration',
-    description:
-      'Cost-effective automation route for Indian payment gateways, WhatsApp bots, and local forms.',
+    titleKey: 'settings.integrations.providers.PABBLY_title',
+    categoryKey: 'settings.integrations.providers.PABBLY_category',
+    descKey: 'settings.integrations.providers.PABBLY_desc',
     accentBg: 'bg-purple-600/10 dark:bg-purple-600/20',
     accentBorder: 'border-purple-500/30',
     accentText: 'text-purple-600 dark:text-purple-400',
@@ -119,10 +131,9 @@ const PROVIDER_METAS: ProviderCardMeta[] = [
   },
   {
     provider: 'CUSTOM',
-    title: 'Custom Webhook API',
-    category: 'Developer & Custom Site',
-    description:
-      'Send JSON payloads from WordPress, Webflow, React landing pages, or bespoke booking forms.',
+    titleKey: 'settings.integrations.providers.CUSTOM_title',
+    categoryKey: 'settings.integrations.providers.CUSTOM_category',
+    descKey: 'settings.integrations.providers.CUSTOM_desc',
     accentBg: 'bg-slate-600/10 dark:bg-slate-600/20',
     accentBorder: 'border-slate-500/30',
     accentText: 'text-slate-700 dark:text-slate-300',
@@ -142,6 +153,7 @@ export function IntegrationClient({
   tenantSlug?: string;
   tenantName?: string;
 }) {
+  const { t } = useTranslation();
   const [integrations, setIntegrations] = React.useState<IntegrationRecord[]>(initialIntegrations);
   const [loadingProvider, setLoadingProvider] = React.useState<string | null>(null);
   const [revealedKeys, setRevealedKeys] = React.useState<Record<string, boolean>>({});
@@ -177,7 +189,9 @@ export function IntegrationClient({
     try {
       const res = await generateIntegrationKeyAction(provider);
       if (res.success) {
-        toast.success(res.message || `Connected ${provider}`);
+        toast.success(
+          res.message || t('settings.integrations.toastConnectedProvider', { provider })
+        );
         if (res.data) {
           setIntegrations((prev) => {
             const filtered = prev.filter((i) => i.provider !== provider);
@@ -185,10 +199,10 @@ export function IntegrationClient({
           });
         }
       } else {
-        toast.error(res.error || 'Failed to generate integration key');
+        toast.error(res.error || t('settings.integrations.toastGenKeyFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'An unexpected error occurred');
+      toast.error(err.message || t('hr.toastUnexpectedErr'));
     } finally {
       setLoadingProvider(null);
     }
@@ -197,7 +211,7 @@ export function IntegrationClient({
   const handleRevoke = async (id: string, providerName: string) => {
     if (
       !confirm(
-        `Are you sure you want to disconnect ${providerName}? Any third-party platform currently posting to this webhook will immediately receive 401 Unauthorized.`
+        t('settings.integrations.confirmDisconnectText', { provider: providerName })
       )
     ) {
       return;
@@ -207,13 +221,13 @@ export function IntegrationClient({
     try {
       const res = await revokeIntegrationKeyAction(id);
       if (res.success) {
-        toast.success(`Disconnected ${providerName}`);
+        toast.success(t('settings.integrations.toastDisconnectedProvider', { provider: providerName }));
         setIntegrations((prev) => prev.filter((i) => i.id !== id));
       } else {
-        toast.error(res.error || 'Failed to revoke integration');
+        toast.error(res.error || t('settings.integrations.toastRevokeFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'An unexpected error occurred');
+      toast.error(err.message || t('hr.toastUnexpectedErr'));
     } finally {
       setLoadingProvider(null);
     }
@@ -221,15 +235,23 @@ export function IntegrationClient({
 
   const handleToggle = async (id: string, currentActive: boolean) => {
     try {
-      const res = await toggleIntegrationStatusAction(id, !currentActive);
+      const nextActive = !currentActive;
+      const res = await toggleIntegrationStatusAction(id, nextActive);
       if (res.success) {
-        toast.success(res.message || 'Updated status');
-        setIntegrations((prev) => prev.map((i) => (i.id === id ? { ...i, isActive: !currentActive } : i)));
+        toast.success(
+          res.message ||
+            t('settings.integrations.toastStatusUpdated', {
+              status: nextActive
+                ? t('settings.integrations.statusEnabled')
+                : t('settings.integrations.statusPaused'),
+            })
+        );
+        setIntegrations((prev) => prev.map((i) => (i.id === id ? { ...i, isActive: nextActive } : i)));
       } else {
-        toast.error(res.error || 'Failed to update status');
+        toast.error(res.error || t('settings.integrations.toastStatusUpdateFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'An unexpected error occurred');
+      toast.error(err.message || t('hr.toastUnexpectedErr'));
     }
   };
 
@@ -238,11 +260,11 @@ export function IntegrationClient({
     if (type === 'key') {
       setCopiedKeyId(id);
       setTimeout(() => setCopiedKeyId(null), 2000);
-      toast.success('Key copied to clipboard');
+      toast.success(t('settings.integrations.toastKeyCopied'));
     } else {
       setCopiedUrlId(id);
       setTimeout(() => setCopiedUrlId(null), 2000);
-      toast.success('Webhook Endpoint URL copied to clipboard');
+      toast.success(t('settings.integrations.toastUrlCopied'));
     }
   };
 
@@ -265,30 +287,30 @@ export function IntegrationClient({
     return [
       {
         id: 'INSTAGRAM',
-        label: 'Instagram Bio / Ad Link',
+        label: t('settings.integrations.adLinkInstagram'),
         badge: 'Instagram',
         url: `${normalizedBaseUrl}/${tenantSlug}?source=INSTAGRAM`,
       },
       {
         id: 'FACEBOOK',
-        label: 'Facebook Ad / Page Link',
+        label: t('settings.integrations.adLinkFacebook'),
         badge: 'Facebook',
         url: `${normalizedBaseUrl}/${tenantSlug}?source=FACEBOOK`,
       },
       {
         id: 'GOOGLE_ADS',
-        label: 'Google Search Ad Link',
+        label: t('settings.integrations.adLinkGoogle'),
         badge: 'Google Ads',
         url: `${normalizedBaseUrl}/${tenantSlug}?source=GOOGLE_ADS`,
       },
     ];
-  }, [normalizedBaseUrl, tenantSlug]);
+  }, [normalizedBaseUrl, tenantSlug, t]);
 
-  const handleCopyAdLink = (id: string, url: string) => {
+  const handleCopyAdLink = (id: string, url: string, label: string) => {
     navigator.clipboard.writeText(url);
     setCopiedAdChannel(id);
     setTimeout(() => setCopiedAdChannel(null), 2000);
-    toast.success(`${id} tracked link copied!`);
+    toast.success(t('settings.integrations.toastAdLinkCopied', { label }));
   };
 
   const handleCopyAgencyGuide = () => {
@@ -348,7 +370,7 @@ export function IntegrationClient({
     navigator.clipboard.writeText(guideLines.join('\n'));
     setCopiedAgencyGuide(true);
     setTimeout(() => setCopiedAgencyGuide(false), 2500);
-    toast.success('Ad Agency setup guide copied! Ready to paste in WhatsApp.');
+    toast.success(t('settings.integrations.toastAgencyGuideCopied'));
   };
 
   const handleSaveMetaConfig = async () => {
@@ -363,16 +385,16 @@ export function IntegrationClient({
       });
 
       if (res.success) {
-        toast.success('Meta credentials saved successfully');
+        toast.success(t('settings.integrations.toastMetaCredsSaved'));
         setIntegrations((prev) =>
           prev.map((i) => (i.id === metaConfigModalIntegration.id ? res.data : i))
         );
         setMetaConfigModalIntegration(null);
       } else {
-        toast.error(res.error || 'Failed to save Meta credentials');
+        toast.error(res.error || t('settings.integrations.toastMetaCredsFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'An unexpected error occurred');
+      toast.error(err.message || t('hr.toastUnexpectedErr'));
     } finally {
       setIsSavingMetaConfig(false);
     }
@@ -386,28 +408,26 @@ export function IntegrationClient({
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Unified Omnichannel Lead Engine v3</span>
+              <span>{t('settings.integrations.bannerBadge')}</span>
             </div>
             <h2 className="text-xl font-bold tracking-tight text-foreground font-heading">
-              Automated Inbound Lead Ingestion
+              {t('settings.integrations.bannerTitle')}
             </h2>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Connect Meta Lead Ads (Facebook &amp; Instagram), Google Ads, and automation pipelines.
-              Leads are fetched in real-time via Meta Graph API, cryptographically verified with HMAC-SHA256,
-              and deposited into your CRM as High-Priority Inquiries.
+              {t('settings.integrations.bannerDesc')}
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             <div className="flex flex-col items-center justify-center p-3 rounded-xl border bg-background/60 text-center min-w-[110px]">
               <span className="text-2xl font-black text-foreground">{integrations.length}</span>
-              <span className="text-[11px] text-muted-foreground font-medium">Configured</span>
+              <span className="text-[11px] text-muted-foreground font-medium">{t('settings.integrations.configuredLabel')}</span>
             </div>
             <div className="flex flex-col items-center justify-center p-3 rounded-xl border bg-background/60 text-center min-w-[110px]">
               <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
                 {integrations.filter((i) => i.isActive).length}
               </span>
-              <span className="text-[11px] text-muted-foreground font-medium">Active</span>
+              <span className="text-[11px] text-muted-foreground font-medium">{t('common.status.active')}</span>
             </div>
           </div>
         </div>
@@ -420,13 +440,13 @@ export function IntegrationClient({
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
                 <Link2 className="w-3.5 h-3.5" />
-                <span>Zero-Code Social &amp; Paid Ad Tracking</span>
+                <span>{t('settings.integrations.zeroCodeBadge')}</span>
               </div>
               <CardTitle className="text-lg font-bold font-heading">
-                Paid Ads &amp; Social Media Lead Capture
+                {t('settings.integrations.paidAdsTitle')}
               </CardTitle>
               <CardDescription className="text-xs">
-                Use these tracked links in your Instagram bio, Facebook ads, and Google Search campaigns — every submission automatically logs its exact ad channel inside Inquiries.
+                {t('settings.integrations.paidAdsDesc')}
               </CardDescription>
             </div>
 
@@ -441,7 +461,7 @@ export function IntegrationClient({
                 <MessageCircle className="w-4 h-4" />
               )}
               <span>
-                {copiedAgencyGuide ? 'Copied Guide for WhatsApp!' : 'Copy Setup Guide for Your Ad Agency'}
+                {copiedAgencyGuide ? t('settings.integrations.copiedGuideBtn') : t('settings.integrations.copyGuideBtn')}
               </span>
             </Button>
           </div>
@@ -471,7 +491,7 @@ export function IntegrationClient({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => handleCopyAdLink(item.id, item.url)}
+                      onClick={() => handleCopyAdLink(item.id, item.url, item.label)}
                       className="h-8 px-2.5 text-xs shrink-0 gap-1"
                     >
                       {copiedAdChannel === item.id ? (
@@ -479,7 +499,7 @@ export function IntegrationClient({
                       ) : (
                         <Copy className="w-3.5 h-3.5" />
                       )}
-                      <span>{copiedAdChannel === item.id ? 'Copied' : 'Copy'}</span>
+                      <span>{copiedAdChannel === item.id ? t('settings.storage.copiedShortBtn') : t('settings.integrations.copyBtn')}</span>
                     </Button>
                   </div>
                 </div>
@@ -488,13 +508,13 @@ export function IntegrationClient({
           ) : (
             <div className="p-4 rounded-xl border border-dashed bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <span className="text-muted-foreground">
-                Configure your Studio URL Slug in Tenant Profile to generate 1-click tracked Instagram, Facebook, and Google Ad storefront links.
+                {t('settings.integrations.noSlugHint')}
               </span>
               <Link
                 href="/settings/tenant"
                 className="inline-flex items-center gap-1 font-semibold text-primary hover:underline shrink-0"
               >
-                <span>Set Studio Slug</span>
+                <span>{t('settings.integrations.setStudioSlugLink')}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -542,9 +562,9 @@ export function IntegrationClient({
                       <span>{meta.icon}</span>
                     </div>
                     <div>
-                      <CardTitle className="text-base font-bold font-heading">{meta.title}</CardTitle>
+                      <CardTitle className="text-base font-bold font-heading">{t(meta.titleKey)}</CardTitle>
                       <CardDescription className="text-xs font-medium mt-0.5">
-                        {meta.category}
+                        {t(meta.categoryKey)}
                       </CardDescription>
                     </div>
                   </div>
@@ -564,18 +584,22 @@ export function IntegrationClient({
                           integration.isActive ? 'bg-emerald-500' : 'bg-amber-500'
                         }`}
                       />
-                      <span>{integration.isActive ? 'Active' : 'Paused'}</span>
+                      <span>
+                        {integration.isActive
+                          ? t('common.status.active')
+                          : t('settings.integrations.pausedBadge')}
+                      </span>
                     </Badge>
                   ) : (
                     <Badge variant="secondary" className="text-[10px] text-muted-foreground">
-                      Available
+                      {t('settings.integrations.availableBadge')}
                     </Badge>
                   )}
                 </div>
               </CardHeader>
 
               <CardContent className="space-y-4 text-xs flex-1">
-                <p className="text-muted-foreground leading-relaxed">{meta.description}</p>
+                <p className="text-muted-foreground leading-relaxed">{t(meta.descKey)}</p>
 
                 {/* Connected View Details */}
                 {isConnected && integration && (
@@ -589,7 +613,7 @@ export function IntegrationClient({
                             className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 text-[10px] gap-1"
                           >
                             <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                            <span>HMAC Active</span>
+                            <span>{t('settings.integrations.hmacActiveBadge')}</span>
                           </Badge>
                         ) : (
                           <Badge
@@ -597,7 +621,7 @@ export function IntegrationClient({
                             className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 text-[10px] gap-1"
                           >
                             <ShieldAlert className="w-3 h-3 text-amber-600" />
-                            <span>Missing Secret</span>
+                            <span>{t('settings.integrations.missingSecretBadge')}</span>
                           </Badge>
                         )}
 
@@ -607,7 +631,7 @@ export function IntegrationClient({
                             className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 text-[10px] gap-1"
                           >
                             <Zap className="w-3 h-3 text-emerald-600" />
-                            <span>Graph API Active</span>
+                            <span>{t('settings.integrations.graphApiActiveBadge')}</span>
                           </Badge>
                         ) : (
                           <Badge
@@ -615,7 +639,7 @@ export function IntegrationClient({
                             className="bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20 text-[10px] gap-1"
                           >
                             <Key className="w-3 h-3 text-rose-600" />
-                            <span>Token Required</span>
+                            <span>{t('settings.integrations.tokenRequiredBadge')}</span>
                           </Badge>
                         )}
                       </div>
@@ -624,7 +648,7 @@ export function IntegrationClient({
                     {/* Webhook Endpoint */}
                     <div>
                       <div className="flex items-center justify-between text-[11px] font-semibold text-foreground mb-1">
-                        <span>Webhook Callback URL</span>
+                        <span>{t('settings.integrations.webhookCallbackLabel')}</span>
                         <button
                           type="button"
                           onClick={() => copyToClipboard(webhookUrl, 'url', integration.id)}
@@ -635,7 +659,11 @@ export function IntegrationClient({
                           ) : (
                             <Copy className="w-3 h-3" />
                           )}
-                          <span>{copiedUrlId === integration.id ? 'Copied' : 'Copy URL'}</span>
+                          <span>
+                            {copiedUrlId === integration.id
+                              ? t('settings.storage.copiedShortBtn')
+                              : t('settings.integrations.copyUrlBtn')}
+                          </span>
                         </button>
                       </div>
                       <div className="relative">
@@ -650,7 +678,11 @@ export function IntegrationClient({
                     {/* API Key / Verify Token */}
                     <div>
                       <div className="flex items-center justify-between text-[11px] font-semibold text-foreground mb-1">
-                        <span>{isMeta ? 'Verify Token / Key' : 'Secret API Key'}</span>
+                        <span>
+                          {isMeta
+                            ? t('settings.integrations.verifyTokenKeyLabel')
+                            : t('settings.integrations.secretApiKeyLabel')}
+                        </span>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
@@ -658,7 +690,11 @@ export function IntegrationClient({
                             className="text-muted-foreground hover:text-foreground flex items-center gap-0.5"
                           >
                             {isKeyRevealed ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                            <span>{isKeyRevealed ? 'Hide' : 'Reveal'}</span>
+                            <span>
+                              {isKeyRevealed
+                                ? t('settings.storage.hideBtn')
+                                : t('settings.integrations.revealBtn')}
+                            </span>
                           </button>
                           <span>•</span>
                           <button
@@ -677,7 +713,11 @@ export function IntegrationClient({
                             ) : (
                               <Copy className="w-3 h-3" />
                             )}
-                            <span>{copiedKeyId === integration.id ? 'Copied' : 'Copy'}</span>
+                            <span>
+                              {copiedKeyId === integration.id
+                                ? t('settings.storage.copiedShortBtn')
+                                : t('settings.integrations.copyBtn')}
+                            </span>
                           </button>
                         </div>
                       </div>
@@ -701,7 +741,9 @@ export function IntegrationClient({
                           htmlFor={`switch-${integration.id}`}
                           className="text-[11px] text-muted-foreground cursor-pointer font-medium"
                         >
-                          {integration.isActive ? 'Receiving Leads' : 'Paused'}
+                          {integration.isActive
+                            ? t('settings.integrations.receivingLeadsLabel')
+                            : t('settings.integrations.pausedBadge')}
                         </label>
                       </div>
 
@@ -712,10 +754,10 @@ export function IntegrationClient({
                             size="sm"
                             onClick={() => handleOpenMetaConfigModal(integration)}
                             className="h-7 text-[11px] px-2 text-foreground hover:bg-muted gap-1"
-                            title="Configure Meta App Secret and Page Access Token"
+                            title={t('settings.integrations.metaModalTitle')}
                           >
                             <Sliders className="w-3 h-3 text-primary" />
-                            <span>Credentials</span>
+                            <span>{t('settings.integrations.credentialsBtn')}</span>
                           </Button>
                         )}
 
@@ -726,7 +768,7 @@ export function IntegrationClient({
                           className="h-7 text-[11px] px-2 text-primary font-medium hover:bg-primary/10 gap-1"
                         >
                           <Code2 className="w-3 h-3" />
-                          <span>Inspect</span>
+                          <span>{t('settings.integrations.inspectBtn')}</span>
                         </Button>
                       </div>
                     </div>
@@ -743,21 +785,21 @@ export function IntegrationClient({
                       onClick={() => handleConnect(meta.provider)}
                       disabled={Boolean(isLoading)}
                       className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1.5"
-                      title="Rotate and regenerate secret key"
+                      title={t('settings.integrations.rotateKeyBtn')}
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                      <span>Rotate Key</span>
+                      <span>{t('settings.integrations.rotateKeyBtn')}</span>
                     </Button>
 
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleRevoke(integration.id, meta.title)}
+                      onClick={() => handleRevoke(integration.id, t(meta.titleKey))}
                       disabled={Boolean(isLoading)}
                       className="h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 gap-1.5"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Disconnect</span>
+                      <span>{t('settings.integrations.disconnectBtn')}</span>
                     </Button>
                   </>
                 ) : (
@@ -771,7 +813,7 @@ export function IntegrationClient({
                     ) : (
                       <Zap className="w-3.5 h-3.5" />
                     )}
-                    <span>Connect &amp; Setup Webhook</span>
+                    <span>{t('settings.integrations.connectSetupBtn')}</span>
                   </Button>
                 )}
               </CardFooter>
@@ -790,18 +832,17 @@ export function IntegrationClient({
             <DialogHeader>
               <DialogTitle className="text-base font-bold flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-primary" />
-                <span>Meta Lead Ads Credentials &amp; Verification</span>
+                <span>{t('settings.integrations.metaModalTitle')}</span>
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Configure your Meta Developer App credentials to enable real-time Graph API lead retrieval and
-                HMAC-SHA256 signature verification.
+                {t('settings.integrations.metaModalDesc')}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-2 text-xs">
               {/* Webhook Callback URL display */}
               <div className="p-3 bg-muted/40 rounded-lg space-y-1">
-                <span className="font-semibold text-foreground">Callback URL (for Meta App Dashboard):</span>
+                <span className="font-semibold text-foreground">{t('settings.integrations.callbackUrlMetaLabel')}</span>
                 <p className="font-mono text-[11px] text-primary break-all">
                   {appUrl}/api/webhooks/meta?key={metaConfigModalIntegration.apiKey}
                 </p>
@@ -810,8 +851,8 @@ export function IntegrationClient({
               {/* Verify Token */}
               <div className="space-y-1.5">
                 <label className="font-semibold text-foreground flex items-center justify-between">
-                  <span>Verify Token</span>
-                  <span className="text-[10px] text-muted-foreground">Must match Meta App Dashboard</span>
+                  <span>{t('settings.integrations.verifyTokenLabel')}</span>
+                  <span className="text-[10px] text-muted-foreground">{t('settings.integrations.verifyTokenHint')}</span>
                 </label>
                 <Input
                   value={metaVerifyToken}
@@ -826,7 +867,7 @@ export function IntegrationClient({
                 <div className="flex items-center justify-between">
                   <label className="font-semibold text-foreground flex items-center gap-1">
                     <Lock className="w-3.5 h-3.5 text-muted-foreground" />
-                    <span>Meta App Secret</span>
+                    <span>{t('settings.integrations.appSecretLabel')}</span>
                   </label>
                   <button
                     type="button"
@@ -834,18 +875,20 @@ export function IntegrationClient({
                     className="text-[11px] text-primary hover:underline flex items-center gap-1"
                   >
                     {isSecretRevealed ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                    <span>{isSecretRevealed ? 'Hide' : 'Reveal'}</span>
+                    <span>
+                      {isSecretRevealed ? t('settings.storage.hideBtn') : t('settings.integrations.revealBtn')}
+                    </span>
                   </button>
                 </div>
                 <Input
                   type={isSecretRevealed ? 'text' : 'password'}
                   value={metaAppSecret}
                   onChange={(e) => setMetaAppSecret(e.target.value)}
-                  placeholder="Paste Meta App Secret from App Settings > Basic"
+                  placeholder={t('settings.integrations.appSecretPlaceholder')}
                   className="font-mono text-xs h-9"
                 />
                 <p className="text-[10px] text-muted-foreground">
-                  Used to validate incoming X-Hub-Signature-256 HMAC headers and prevent spoofing.
+                  {t('settings.integrations.appSecretHint')}
                 </p>
               </div>
 
@@ -854,7 +897,7 @@ export function IntegrationClient({
                 <div className="flex items-center justify-between">
                   <label className="font-semibold text-foreground flex items-center gap-1">
                     <Key className="w-3.5 h-3.5 text-muted-foreground" />
-                    <span>Meta Page Access Token (Permanent / System User)</span>
+                    <span>{t('settings.integrations.pageTokenLabel')}</span>
                   </label>
                   <button
                     type="button"
@@ -862,31 +905,33 @@ export function IntegrationClient({
                     className="text-[11px] text-primary hover:underline flex items-center gap-1"
                   >
                     {isTokenRevealed ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                    <span>{isTokenRevealed ? 'Hide' : 'Reveal'}</span>
+                    <span>
+                      {isTokenRevealed ? t('settings.storage.hideBtn') : t('settings.integrations.revealBtn')}
+                    </span>
                   </button>
                 </div>
                 <textarea
                   rows={3}
                   value={metaPageAccessToken}
                   onChange={(e) => setMetaPageAccessToken(e.target.value)}
-                  placeholder="EAAG..."
+                  placeholder={t('settings.integrations.pageTokenPlaceholder')}
                   className="w-full p-2.5 rounded-lg border border-border bg-background font-mono text-[11px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary leading-tight resize-none"
                 />
                 <p className="text-[10px] text-muted-foreground">
-                  Required to fetch customer contact details from Graph API using the leadgen_id.
+                  {t('settings.integrations.pageTokenHint')}
                 </p>
               </div>
 
               {/* Optional Page ID */}
               <div className="space-y-1.5">
                 <label className="font-semibold text-foreground flex items-center justify-between">
-                  <span>Facebook Page ID (Optional)</span>
-                  <span className="text-[10px] text-muted-foreground">For multi-tenant routing</span>
+                  <span>{t('settings.integrations.pageIdLabel')}</span>
+                  <span className="text-[10px] text-muted-foreground">{t('settings.integrations.pageIdHint')}</span>
                 </label>
                 <Input
                   value={metaPageId}
                   onChange={(e) => setMetaPageId(e.target.value)}
-                  placeholder="e.g. 102938475610293"
+                  placeholder={t('settings.integrations.pageIdPlaceholder')}
                   className="font-mono text-xs h-9"
                 />
               </div>
@@ -899,7 +944,7 @@ export function IntegrationClient({
                 onClick={() => setMetaConfigModalIntegration(null)}
                 disabled={isSavingMetaConfig}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 size="sm"
@@ -912,7 +957,7 @@ export function IntegrationClient({
                 ) : (
                   <ShieldCheck className="w-3.5 h-3.5" />
                 )}
-                <span>Save Credentials</span>
+                <span>{t('settings.integrations.saveCredentialsBtn')}</span>
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -926,12 +971,19 @@ export function IntegrationClient({
             <DialogHeader>
               <DialogTitle className="text-base font-bold flex items-center gap-2">
                 <Code2 className="w-4 h-4 text-primary" />
-                <span>Test Webhook Payload ({sampleModalIntegration.provider === 'FACEBOOK' ? 'Unified Meta' : sampleModalIntegration.provider})</span>
+                <span>
+                  {t('settings.integrations.sampleModalTitle', {
+                    provider:
+                      sampleModalIntegration.provider === 'FACEBOOK'
+                        ? 'Unified Meta'
+                        : sampleModalIntegration.provider,
+                  })}
+                </span>
               </DialogTitle>
               <DialogDescription className="text-xs">
                 {sampleModalIntegration.provider === 'FACEBOOK'
-                  ? 'Meta Lead Ads sends real-time notifications with leadgen_id, which FRAMIQ automatically queries via Graph API.'
-                  : 'Use this sample cURL request or JSON payload to verify your webhook in Postman, Zapier, or Pabbly Connect.'}
+                  ? t('settings.integrations.sampleModalMetaDesc')
+                  : t('settings.integrations.sampleModalWebhookDesc')}
               </DialogDescription>
             </DialogHeader>
 
@@ -939,14 +991,14 @@ export function IntegrationClient({
               {sampleModalIntegration.provider === 'FACEBOOK' ? (
                 <>
                   <div className="space-y-1">
-                    <span className="font-semibold text-foreground">Meta Webhook Verification Handshake URL</span>
+                    <span className="font-semibold text-foreground">{t('settings.integrations.metaHandshakeTitle')}</span>
                     <pre className="p-3 bg-slate-900 text-slate-100 rounded-lg overflow-x-auto text-[11px] font-mono leading-relaxed">
 {`${appUrl}/api/webhooks/meta?key=${sampleModalIntegration.apiKey}`}
                     </pre>
                   </div>
 
                   <div className="space-y-1">
-                    <span className="font-semibold text-foreground">Sample Meta RTU Inbound Payload</span>
+                    <span className="font-semibold text-foreground">{t('settings.integrations.sampleRtuTitle')}</span>
                     <pre className="p-3 bg-slate-900 text-slate-100 rounded-lg overflow-x-auto text-[11px] font-mono leading-relaxed">
 {`{
   "object": "page",
@@ -975,7 +1027,7 @@ export function IntegrationClient({
               ) : (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between font-semibold">
-                    <span>cURL Command</span>
+                    <span>{t('settings.integrations.curlCommandLabel')}</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1011,12 +1063,12 @@ export function IntegrationClient({
     "notes": "3-day destination wedding in Udaipur."
   }'`;
                         navigator.clipboard.writeText(curl);
-                        toast.success('cURL command copied!');
+                        toast.success(t('settings.integrations.toastCurlCopied'));
                       }}
                       className="text-primary hover:underline flex items-center gap-1"
                     >
                       <Copy className="w-3 h-3" />
-                      <span>Copy cURL</span>
+                      <span>{t('settings.integrations.copyCurlBtn')}</span>
                     </button>
                   </div>
                   <pre className="p-3 bg-slate-900 text-slate-100 rounded-lg overflow-x-auto text-[11px] font-mono leading-relaxed">
@@ -1057,7 +1109,7 @@ export function IntegrationClient({
 
             <DialogFooter>
               <Button variant="outline" onClick={() => setSampleModalIntegration(null)}>
-                Close
+                {t('common.close')}
               </Button>
             </DialogFooter>
           </DialogContent>

@@ -34,6 +34,7 @@ import {
   testStorageConnectionAction,
 } from '@/actions/storage.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -65,6 +66,7 @@ interface StorageIntegrationClientProps {
 }
 
 export function StorageIntegrationClient({ initialIntegrations }: StorageIntegrationClientProps) {
+  const { t } = useTranslation();
   const [integrations, setIntegrations] = useState<StorageIntegrationItem[]>(initialIntegrations);
   const [isPending, startTransition] = useTransition();
 
@@ -76,13 +78,13 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
     const error = urlParams.get('error');
 
     if (success === 'google_connected') {
-      toast.success('Google Drive successfully connected via OAuth 2.0!');
+      toast.success(t('settings.storage.toastGoogleConnected'));
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (error) {
-      toast.error(`Google Drive connection failed: ${error.replace(/_/g, ' ')}`);
+      toast.error(t('settings.storage.toastGoogleFailed', { error: error.replace(/_/g, ' ') }));
       window.history.replaceState({}, document.title, window.location.pathname);
     }
-  }, []);
+  }, [t]);
 
   // Dialog states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -158,19 +160,19 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
 
     if (selectedProvider === 'AWS_S3') {
       if (!s3AccessKey.trim()) {
-        setFormError('AWS Access Key ID is required.');
+        setFormError(t('settings.storage.errS3AccessKeyReq'));
         return;
       }
       if (!s3SecretKey.trim()) {
-        setFormError('AWS Secret Access Key is required.');
+        setFormError(t('settings.storage.errS3SecretKeyReq'));
         return;
       }
       if (!s3Bucket.trim()) {
-        setFormError('S3 Bucket name is required.');
+        setFormError(t('settings.storage.errS3BucketReq'));
         return;
       }
       if (!s3Region.trim()) {
-        setFormError('AWS Region is required.');
+        setFormError(t('settings.storage.errS3RegionReq'));
         return;
       }
 
@@ -183,19 +185,19 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
       };
     } else if (selectedProvider === 'CLOUDFLARE_R2') {
       if (!r2AccountId.trim()) {
-        setFormError('Cloudflare Account ID is required.');
+        setFormError(t('settings.storage.errR2AccountIdReq'));
         return;
       }
       if (!r2AccessKey.trim()) {
-        setFormError('R2 Access Key ID is required.');
+        setFormError(t('settings.storage.errR2AccessKeyReq'));
         return;
       }
       if (!r2SecretKey.trim()) {
-        setFormError('R2 Secret Access Key is required.');
+        setFormError(t('settings.storage.errR2SecretKeyReq'));
         return;
       }
       if (!r2Bucket.trim()) {
-        setFormError('R2 Bucket name is required.');
+        setFormError(t('settings.storage.errR2BucketReq'));
         return;
       }
 
@@ -207,7 +209,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
         ...(r2PublicUrl.trim() ? { publicUrl: r2PublicUrl.trim() } : {}),
       };
     } else if (selectedProvider === 'GOOGLE_DRIVE') {
-      window.location.href = '/api/integrations/google/init';
+      window.location.assign('/api/integrations/google/init');
       return;
     }
 
@@ -223,15 +225,16 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
       const result = await saveStorageIntegrationAction(payload);
 
       if (!result.success) {
-        setFormError(result.error || 'Failed to save storage integration.');
-        toast.error(result.error || 'Failed to connect storage provider.');
+        setFormError(result.error || t('settings.storage.toastSaveFailed'));
+        toast.error(result.error || t('settings.storage.toastConnectFailed'));
         return;
       }
 
+      const providerLabel = getProviderInfo(selectedProvider).shortName;
       toast.success(
         editingIntegration
-          ? 'Storage integration updated successfully!'
-          : 'Storage provider connected securely!'
+          ? t('settings.storage.toastUpdatedSuccess', { provider: providerLabel })
+          : t('settings.storage.toastConnectedSuccess', { provider: providerLabel })
       );
 
       // Update state locally
@@ -265,7 +268,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
       const result = await toggleStorageIntegrationAction(id, nextActive);
 
       if (!result.success) {
-        toast.error(result.error || 'Failed to update provider status.');
+        toast.error(result.error || t('settings.storage.toastStatusUpdateFailed'));
         return;
       }
 
@@ -273,7 +276,11 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
         prev.map((item) => (item.id === id ? { ...item, isActive: nextActive } : item))
       );
 
-      toast.success(`Storage provider ${nextActive ? 'activated' : 'deactivated'}.`);
+      toast.success(
+        nextActive
+          ? t('settings.storage.toastProviderActivated')
+          : t('settings.storage.toastProviderDeactivated')
+      );
     });
   };
 
@@ -283,7 +290,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
       const result = await setDefaultStorageIntegrationAction(id);
 
       if (!result.success) {
-        toast.error(result.error || 'Failed to set default provider.');
+        toast.error(result.error || t('settings.storage.toastSetDefaultFailed'));
         return;
       }
 
@@ -295,7 +302,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
         }))
       );
 
-      toast.success('Default storage provider updated.');
+      toast.success(t('settings.storage.toastDefaultUpdated'));
     });
   };
 
@@ -307,12 +314,12 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
       const result = await deleteStorageIntegrationAction(deleteConfirmId);
 
       if (!result.success) {
-        toast.error(result.error || 'Failed to remove storage provider.');
+        toast.error(result.error || t('settings.storage.toastRemoveFailed'));
         return;
       }
 
       setIntegrations((prev) => prev.filter((item) => item.id !== deleteConfirmId));
-      toast.success('Storage provider disconnected successfully.');
+      toast.success(t('settings.storage.toastDisconnectedSuccess'));
       setDeleteConfirmId(null);
     });
   };
@@ -326,19 +333,19 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
 
     if (selectedProvider === 'AWS_S3') {
       if (!s3AccessKey.trim()) {
-        setFormError('AWS Access Key ID is required to test.');
+        setFormError(t('settings.storage.errTestS3AccessKeyReq'));
         return;
       }
       if (!s3SecretKey.trim()) {
-        setFormError('AWS Secret Access Key is required to test.');
+        setFormError(t('settings.storage.errTestS3SecretKeyReq'));
         return;
       }
       if (!s3Bucket.trim()) {
-        setFormError('S3 Bucket name is required to test.');
+        setFormError(t('settings.storage.errTestS3BucketReq'));
         return;
       }
       if (!s3Region.trim()) {
-        setFormError('AWS Region is required to test.');
+        setFormError(t('settings.storage.errTestS3RegionReq'));
         return;
       }
 
@@ -351,19 +358,19 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
       };
     } else if (selectedProvider === 'CLOUDFLARE_R2') {
       if (!r2AccountId.trim()) {
-        setFormError('Cloudflare Account ID is required to test.');
+        setFormError(t('settings.storage.errTestR2AccountIdReq'));
         return;
       }
       if (!r2AccessKey.trim()) {
-        setFormError('R2 Access Key ID is required to test.');
+        setFormError(t('settings.storage.errTestR2AccessKeyReq'));
         return;
       }
       if (!r2SecretKey.trim()) {
-        setFormError('R2 Secret Access Key is required to test.');
+        setFormError(t('settings.storage.errTestR2SecretKeyReq'));
         return;
       }
       if (!r2Bucket.trim()) {
-        setFormError('R2 Bucket name is required to test.');
+        setFormError(t('settings.storage.errTestR2BucketReq'));
         return;
       }
 
@@ -386,23 +393,27 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
       });
 
       if (result.success) {
-        toast.success(result.message || 'Connection verified successfully!');
+        toast.success(result.message || t('settings.storage.toastConnVerified'));
         setTestResult({
           success: true,
-          message: result.message || 'Connection verified successfully! Bucket is accessible.',
+          message:
+            result.message ||
+            t('settings.storage.toastConnVerifiedBucket', {
+              bucket: String(credentials.bucket || ''),
+            }),
         });
       } else {
-        toast.error(result.error || 'Connection test failed.');
+        toast.error(result.error || t('settings.storage.toastConnTestFailed'));
         setTestResult({
           success: false,
-          message: result.error || 'Connection failed. Please check your credentials.',
+          message: result.error || t('settings.storage.toastConnFailedCheckCreds'),
         });
       }
     } catch (err: any) {
-      toast.error(err.message || 'Failed to test connection.');
+      toast.error(err.message || t('settings.storage.toastConnTestFailed'));
       setTestResult({
         success: false,
-        message: err.message || 'Unexpected error during connection test.',
+        message: err.message || t('settings.storage.toastConnTestUnexpected'),
       });
     } finally {
       setIsTestingConnection(false);
@@ -415,12 +426,12 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
     try {
       const result = await testStorageConnectionAction({ integrationId: id });
       if (result.success) {
-        toast.success(result.message || 'Connection verified successfully!');
+        toast.success(result.message || t('settings.storage.toastConnVerified'));
       } else {
-        toast.error(result.error || 'Connection test failed.');
+        toast.error(result.error || t('settings.storage.toastConnTestFailed'));
       }
     } catch (err: any) {
-      toast.error(err.message || 'Failed to test connection.');
+      toast.error(err.message || t('settings.storage.toastConnTestFailed'));
     } finally {
       setTestingIntegrationId(null);
     }
@@ -447,7 +458,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(corsPolicyJson);
       setHasCopiedCors(true);
-      toast.success('CORS policy JSON copied to clipboard!');
+      toast.success(t('settings.storage.toastCorsCopied'));
       setTimeout(() => setHasCopiedCors(false), 3000);
     }
   };
@@ -457,30 +468,30 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
     switch (provider) {
       case 'AWS_S3':
         return {
-          title: 'Amazon Web Services S3',
+          title: t('settings.storage.providers.AWS_S3_title'),
           shortName: 'AWS S3',
           icon: Server,
           color: 'text-amber-500 bg-amber-500/10 border-amber-500/20',
           badgeColor: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
-          description: 'Industry-standard object storage. Ideal for RAW footage and lifetime archiving.',
+          description: t('settings.storage.providers.AWS_S3_desc'),
         };
       case 'CLOUDFLARE_R2':
         return {
-          title: 'Cloudflare R2 Storage',
+          title: t('settings.storage.providers.CLOUDFLARE_R2_title'),
           shortName: 'Cloudflare R2',
           icon: Cloud,
           color: 'text-orange-500 bg-orange-500/10 border-orange-500/20',
           badgeColor: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300',
-          description: 'S3-compatible object storage with ZERO egress bandwidth fees. Recommended for customer album delivery.',
+          description: t('settings.storage.providers.CLOUDFLARE_R2_desc'),
         };
       case 'GOOGLE_DRIVE':
         return {
-          title: 'Google Drive Workspace',
+          title: t('settings.storage.providers.GOOGLE_DRIVE_title'),
           shortName: 'Google Drive',
           icon: HardDrive,
           color: 'text-blue-500 bg-blue-500/10 border-blue-500/20',
           badgeColor: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300',
-          description: 'Shared enterprise drive integration for direct folder access and client photo selection links.',
+          description: t('settings.storage.providers.GOOGLE_DRIVE_desc'),
         };
       default:
         return {
@@ -489,7 +500,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
           icon: Database,
           color: 'text-slate-500 bg-slate-500/10 border-slate-500/20',
           badgeColor: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300',
-          description: 'Custom cloud storage adapter.',
+          description: t('settings.storage.providers.fallbackDesc'),
         };
     }
   };
@@ -513,9 +524,9 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="space-y-1">
-              <h3 className="font-semibold text-sm">Zero Markup Storage</h3>
+              <h3 className="font-semibold text-sm">{t('settings.storage.benefitZeroTitle')}</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Connect your personal cloud bucket. Files stream directly to your account with zero platform bandwidth markups.
+                {t('settings.storage.benefitZeroDesc')}
               </p>
             </div>
           </CardContent>
@@ -527,9 +538,9 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="space-y-1">
-              <h3 className="font-semibold text-sm">AES-256-GCM Encryption</h3>
+              <h3 className="font-semibold text-sm">{t('settings.storage.benefitEncTitle')}</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                All cloud credentials and private tokens are encrypted at rest with authenticated 256-bit cryptography.
+                {t('settings.storage.benefitEncDesc')}
               </p>
             </div>
           </CardContent>
@@ -541,9 +552,9 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               <KeyRound className="w-5 h-5" />
             </div>
             <div className="space-y-1">
-              <h3 className="font-semibold text-sm">Automated Proof Delivery</h3>
+              <h3 className="font-semibold text-sm">{t('settings.storage.benefitAutoTitle')}</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Customer gallery links, album selections, and watermark exports automatically resolve to your active cloud bucket.
+                {t('settings.storage.benefitAutoDesc')}
               </p>
             </div>
           </CardContent>
@@ -554,9 +565,9 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight">Connected Storage Providers</h2>
+            <h2 className="text-xl font-semibold tracking-tight">{t('settings.storage.connectedProvidersTitle')}</h2>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Manage your connected cloud endpoints and configure default storage targets.
+              {t('settings.storage.connectedProvidersSubtitle')}
             </p>
           </div>
           <Button
@@ -564,7 +575,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
             className="flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
-            <span>Connect Storage Provider</span>
+            <span>{t('settings.storage.connectProviderBtn')}</span>
           </Button>
         </div>
 
@@ -575,9 +586,9 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                 <Cloud className="w-8 h-8" />
               </div>
               <div className="max-w-md space-y-1">
-                <h3 className="text-lg font-semibold">No Cloud Storage Connected</h3>
+                <h3 className="text-lg font-semibold">{t('settings.storage.emptyTitle')}</h3>
                 <p className="text-sm text-muted-foreground">
-                  Connect your AWS S3, Cloudflare R2, or Google Drive workspace to start delivering customer photo albums and high-res media.
+                  {t('settings.storage.emptyDesc')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -587,7 +598,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                   className="flex items-center gap-2"
                 >
                   <Cloud className="w-4 h-4 text-orange-500" />
-                  Connect Cloudflare R2
+                  {t('settings.storage.connectR2Btn')}
                 </Button>
                 <Button
                   variant="outline"
@@ -595,7 +606,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                   className="flex items-center gap-2"
                 >
                   <Server className="w-4 h-4 text-amber-500" />
-                  Connect AWS S3
+                  {t('settings.storage.connectS3Btn')}
                 </Button>
                 <Button
                   variant="outline"
@@ -603,7 +614,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                   className="flex items-center gap-2"
                 >
                   <HardDrive className="w-4 h-4 text-blue-500" />
-                  Connect Google Drive
+                  {t('settings.storage.connectGoogleBtn')}
                 </Button>
               </div>
             </CardContent>
@@ -640,7 +651,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                         {item.isDefault && (
                           <Badge className="bg-primary/15 text-primary hover:bg-primary/20 border-primary/20 text-xs flex items-center gap-1 font-medium">
                             <Star className="w-3 h-3 fill-primary" />
-                            Default
+                            {t('settings.storage.defaultBadge')}
                           </Badge>
                         )}
                         <Badge
@@ -651,7 +662,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                               : 'bg-muted text-muted-foreground'
                           }
                         >
-                          {item.isActive ? 'Active' : 'Inactive'}
+                          {item.isActive ? t('common.status.active') : t('settings.branches.inactiveBadge')}
                         </Badge>
                       </div>
                     </div>
@@ -663,13 +674,15 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                     {/* Stats & Meta info */}
                     <div className="pt-2 border-t border-border/60 grid grid-cols-2 gap-2 text-xs">
                       <div>
-                        <span className="text-muted-foreground block">Linked Assets</span>
+                        <span className="text-muted-foreground block">{t('settings.storage.linkedAssetsLabel')}</span>
                         <span className="font-medium text-foreground">
-                          {item.recordCount} {item.recordCount === 1 ? 'file' : 'files'}
+                          {item.recordCount === 1
+                            ? t('settings.storage.fileCountOne', { count: item.recordCount })
+                            : t('settings.storage.fileCountMany', { count: item.recordCount })}
                         </span>
                       </div>
                       <div>
-                        <span className="text-muted-foreground block">Connected On</span>
+                        <span className="text-muted-foreground block">{t('settings.storage.connectedOnLabel')}</span>
                         <span className="font-medium text-foreground">{formatDate(item.createdAt)}</span>
                       </div>
                     </div>
@@ -684,14 +697,18 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                         disabled={isPending || testingIntegrationId === item.id}
                         onClick={() => handleTestExistingIntegration(item.id)}
                         className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5"
-                        title="Verify live credentials against storage endpoint"
+                        title={t('settings.storage.testConnTooltip')}
                       >
                         <ShieldCheck
                           className={`w-3.5 h-3.5 ${
                             testingIntegrationId === item.id ? 'animate-spin text-primary' : 'text-emerald-500'
                           }`}
                         />
-                        <span>{testingIntegrationId === item.id ? 'Testing...' : 'Test'}</span>
+                        <span>
+                          {testingIntegrationId === item.id
+                            ? t('settings.storage.testingBtn')
+                            : t('settings.storage.testBtn')}
+                        </span>
                       </Button>
 
                       {!item.isDefault && (
@@ -701,10 +718,10 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                           disabled={isPending}
                           onClick={() => handleSetDefault(item.id)}
                           className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                          title="Set as Default Storage Target"
+                          title={t('settings.storage.setDefaultBtn')}
                         >
                           <Star className="w-3.5 h-3.5 mr-1" />
-                          Set Default
+                          {t('settings.storage.setDefaultBtn')}
                         </Button>
                       )}
                       <Button
@@ -714,7 +731,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                         onClick={() => handleToggleActive(item.id, item.isActive)}
                         className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
                       >
-                        {item.isActive ? 'Deactivate' : 'Activate'}
+                        {item.isActive ? t('settings.team.deactivateBtn') : t('settings.team.activateBtn')}
                       </Button>
                     </div>
 
@@ -724,7 +741,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                       disabled={isPending}
                       onClick={() => setDeleteConfirmId(item.id)}
                       className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                      title="Disconnect Integration"
+                      title={t('settings.storage.disconnectTooltip')}
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
@@ -742,10 +759,10 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-amber-500" />
-                  <h3 className="font-semibold text-base">Bucket CORS Policy (AWS S3 &amp; Cloudflare R2)</h3>
+                  <h3 className="font-semibold text-base">{t('settings.storage.corsCardTitle')}</h3>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  To allow customer photo proofing and high-res video uploads to stream directly from the browser without server limits, apply this CORS policy to your bucket.
+                  {t('settings.storage.corsCardDesc')}
                 </p>
               </div>
               <Button
@@ -756,7 +773,9 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                 className="flex items-center gap-1.5 text-xs shrink-0"
               >
                 {hasCopiedCors ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{hasCopiedCors ? 'Copied Policy!' : 'Copy CORS JSON'}</span>
+                <span>
+                  {hasCopiedCors ? t('settings.storage.copiedPolicyBtn') : t('settings.storage.copyCorsJsonBtn')}
+                </span>
               </Button>
             </div>
 
@@ -768,12 +787,12 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-muted-foreground pt-1">
               <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-1">
-                <span className="font-semibold text-foreground block">AWS S3 Setup:</span>
-                <span>AWS Console &rarr; S3 &rarr; [Your Bucket] &rarr; Permissions &rarr; Cross-origin resource sharing (CORS) &rarr; Paste JSON.</span>
+                <span className="font-semibold text-foreground block">{t('settings.storage.awsS3SetupLabel')}</span>
+                <span>{t('settings.storage.awsS3SetupSteps')}</span>
               </div>
               <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-1">
-                <span className="font-semibold text-foreground block">Cloudflare R2 Setup:</span>
-                <span>Cloudflare Dashboard &rarr; R2 &rarr; [Your Bucket] &rarr; Settings &rarr; CORS Policy &rarr; Paste JSON.</span>
+                <span className="font-semibold text-foreground block">{t('settings.storage.cloudflareR2SetupLabel')}</span>
+                <span>{t('settings.storage.cloudflareR2SetupSteps')}</span>
               </div>
             </div>
           </CardContent>
@@ -786,17 +805,17 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl">
               <Cloud className="w-5 h-5 text-primary" />
-              <span>Connect Storage Provider</span>
+              <span>{t('settings.storage.modalConnectTitle')}</span>
             </DialogTitle>
             <DialogDescription>
-              Select your cloud provider and provide authenticated credentials. Keys are encrypted at rest with AES-256-GCM.
+              {t('settings.storage.modalConnectDesc')}
             </DialogDescription>
           </DialogHeader>
 
           {/* Provider Selection Tabs */}
           <div className="space-y-4 my-2">
             <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Choose Cloud Provider
+              {t('settings.storage.chooseProviderLabel')}
             </Label>
             <div className="grid grid-cols-3 gap-3">
               <button
@@ -813,7 +832,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               >
                 <Server className="w-6 h-6 mb-1.5 text-amber-500" />
                 <span className="text-sm font-semibold">AWS S3</span>
-                <span className="text-[11px] opacity-75 mt-0.5">Amazon Web Services</span>
+                <span className="text-[11px] opacity-75 mt-0.5">{t('settings.storage.awsSubLabel')}</span>
               </button>
 
               <button
@@ -830,7 +849,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               >
                 <Cloud className="w-6 h-6 mb-1.5 text-orange-500" />
                 <span className="text-sm font-semibold">Cloudflare R2</span>
-                <span className="text-[11px] opacity-75 mt-0.5">Zero Egress Fees</span>
+                <span className="text-[11px] opacity-75 mt-0.5">{t('settings.storage.zeroEgressSubLabel')}</span>
               </button>
 
               <button
@@ -847,7 +866,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               >
                 <HardDrive className="w-6 h-6 mb-1.5 text-blue-500" />
                 <span className="text-sm font-semibold">Google Drive</span>
-                <span className="text-[11px] opacity-75 mt-0.5">Workspace / Drive</span>
+                <span className="text-[11px] opacity-75 mt-0.5">{t('settings.storage.workspaceDriveSubLabel')}</span>
               </button>
             </div>
           </div>
@@ -866,7 +885,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="space-y-1.5">
                     <Label htmlFor="s3AccessKey" className="text-xs">
-                      AWS Access Key ID <span className="text-destructive">*</span>
+                      {t('settings.storage.s3AccessKeyLabel')}
                     </Label>
                     <Input
                       id="s3AccessKey"
@@ -880,7 +899,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <Label htmlFor="s3SecretKey" className="text-xs">
-                        AWS Secret Access Key <span className="text-destructive">*</span>
+                        {t('settings.storage.s3SecretKeyLabel')}
                       </Label>
                       <button
                         type="button"
@@ -888,7 +907,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                         className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
                       >
                         {showSecretKey ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        {showSecretKey ? 'Hide' : 'Show'}
+                        {showSecretKey ? t('settings.storage.hideBtn') : t('settings.storage.showBtn')}
                       </button>
                     </div>
                     <Input
@@ -905,7 +924,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="space-y-1.5">
                     <Label htmlFor="s3Bucket" className="text-xs">
-                      S3 Bucket Name <span className="text-destructive">*</span>
+                      {t('settings.storage.s3BucketLabel')}
                     </Label>
                     <Input
                       id="s3Bucket"
@@ -918,11 +937,11 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
 
                   <div className="space-y-1.5">
                     <Label htmlFor="s3Region" className="text-xs">
-                      AWS Region <span className="text-destructive">*</span>
+                      {t('settings.storage.s3RegionLabel')}
                     </Label>
                     <Input
                       id="s3Region"
-                      placeholder="ap-south-1 (Mumbai), us-east-1, etc."
+                      placeholder="ap-south-1"
                       value={s3Region}
                       onChange={(e) => setS3Region(e.target.value)}
                       required
@@ -932,16 +951,16 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
 
                 <div className="space-y-1.5">
                   <Label htmlFor="s3Endpoint" className="text-xs text-muted-foreground">
-                    Custom S3 Endpoint URL (Optional)
+                    {t('settings.storage.s3CustomEndpointLabel')}
                   </Label>
                   <Input
                     id="s3Endpoint"
-                    placeholder="https://s3.custom-gateway.com (leave empty for standard AWS)"
+                    placeholder="https://s3.custom-gateway.com"
                     value={s3Endpoint}
                     onChange={(e) => setS3Endpoint(e.target.value)}
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    Only required if using MinIO, Wasabi, or private S3 compatible gateways.
+                    {t('settings.storage.s3CustomEndpointHint')}
                   </p>
                 </div>
               </div>
@@ -952,24 +971,24 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               <div className="space-y-3.5">
                 <div className="space-y-1.5">
                   <Label htmlFor="r2AccountId" className="text-xs">
-                    Cloudflare Account ID <span className="text-destructive">*</span>
+                    {t('settings.storage.r2AccountIdLabel')}
                   </Label>
                   <Input
                     id="r2AccountId"
-                    placeholder="32-character hexadecimal account ID"
+                    placeholder="32-char hexadecimal account ID"
                     value={r2AccountId}
                     onChange={(e) => setR2AccountId(e.target.value)}
                     required
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    Found on your Cloudflare dashboard overview or R2 overview page.
+                    {t('settings.storage.r2AccountIdHint')}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="space-y-1.5">
                     <Label htmlFor="r2AccessKey" className="text-xs">
-                      R2 Access Key ID <span className="text-destructive">*</span>
+                      {t('settings.storage.r2AccessKeyLabel')}
                     </Label>
                     <Input
                       id="r2AccessKey"
@@ -983,7 +1002,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <Label htmlFor="r2SecretKey" className="text-xs">
-                        R2 Secret Access Key <span className="text-destructive">*</span>
+                        {t('settings.storage.r2SecretKeyLabel')}
                       </Label>
                       <button
                         type="button"
@@ -991,7 +1010,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                         className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
                       >
                         {showSecretKey ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        {showSecretKey ? 'Hide' : 'Show'}
+                        {showSecretKey ? t('settings.storage.hideBtn') : t('settings.storage.showBtn')}
                       </button>
                     </div>
                     <Input
@@ -1008,7 +1027,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="space-y-1.5">
                     <Label htmlFor="r2Bucket" className="text-xs">
-                      R2 Bucket Name <span className="text-destructive">*</span>
+                      {t('settings.storage.r2BucketLabel')}
                     </Label>
                     <Input
                       id="r2Bucket"
@@ -1021,7 +1040,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
 
                   <div className="space-y-1.5">
                     <Label htmlFor="r2PublicUrl" className="text-xs text-muted-foreground">
-                      Public Custom Domain / Worker URL (Optional)
+                      {t('settings.storage.r2PublicUrlLabel')}
                     </Label>
                     <Input
                       id="r2PublicUrl"
@@ -1043,17 +1062,17 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                       <HardDrive className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-semibold text-sm">Google Drive Workspace Integration</h4>
+                      <h4 className="font-semibold text-sm">{t('settings.storage.googleTitle')}</h4>
                       <p className="text-xs text-muted-foreground">
-                        Connect your studio's Google Drive securely via Google OAuth 2.0.
+                        {t('settings.storage.googleSubtitle')}
                       </p>
                     </div>
                   </div>
 
                   <ul className="text-xs text-muted-foreground space-y-1.5 pl-4 list-disc">
-                    <li>No complex Service Account keys or JSON file uploads required.</li>
-                    <li>Secure offline authorization tokens encrypted at rest with AES-256-GCM.</li>
-                    <li>Direct high-speed browser-to-cloud resumable streaming.</li>
+                    <li>{t('settings.storage.googleBullet1')}</li>
+                    <li>{t('settings.storage.googleBullet2')}</li>
+                    <li>{t('settings.storage.googleBullet3')}</li>
                   </ul>
 
                   <div className="pt-2">
@@ -1065,7 +1084,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                       className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 shadow-sm"
                     >
                       <HardDrive className="w-4 h-4" />
-                      <span>Connect Google Drive (OAuth)</span>
+                      <span>{t('settings.storage.googleOAuthBtn')}</span>
                     </Button>
                   </div>
                 </div>
@@ -1082,7 +1101,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                     onChange={(e) => setIsDefault(e.target.checked)}
                     className="rounded text-primary focus:ring-primary w-4 h-4"
                   />
-                  <span>Set as Default Storage Target for all new customer albums and media</span>
+                  <span>{t('settings.storage.setAsDefaultCheck')}</span>
                 </label>
 
                 <label className="flex items-center gap-2.5 text-xs font-medium cursor-pointer">
@@ -1092,7 +1111,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                     onChange={(e) => setIsActive(e.target.checked)}
                     className="rounded text-primary focus:ring-primary w-4 h-4"
                   />
-                  <span>Active (Enable immediate uploads and proof sharing)</span>
+                  <span>{t('settings.storage.activeImmediateCheck')}</span>
                 </label>
               </div>
             )}
@@ -1104,7 +1123,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
                     <span className="text-xs font-bold text-foreground">
-                      Bucket CORS Policy (Copy-Paste)
+                      {t('settings.storage.modalCorsLabel')}
                     </span>
                   </div>
                   <Button
@@ -1114,14 +1133,14 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                     onClick={() => setIsCorsOpen(!isCorsOpen)}
                     className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1"
                   >
-                    <span>{isCorsOpen ? 'Hide' : 'Show Policy'}</span>
+                    <span>{isCorsOpen ? t('settings.storage.hideBtn') : t('settings.storage.showPolicyBtn')}</span>
                     {isCorsOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                   </Button>
                 </div>
 
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  To allow direct browser uploads from <strong>https://pratima-erp.vercel.app</strong>, paste this CORS policy in your{' '}
-                  <strong>{selectedProvider === 'AWS_S3' ? 'AWS S3 (Permissions -> CORS)' : 'Cloudflare R2 (Settings -> CORS Policy)'}</strong>.
+                  {t('settings.storage.modalCorsNote')}{' '}
+                  <strong>{selectedProvider === 'AWS_S3' ? 'AWS S3 (Permissions -> CORS)' : 'Cloudflare R2 (Settings -> CORS Policy)'}</strong>
                 </p>
 
                 {isCorsOpen && (
@@ -1138,7 +1157,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                         className="absolute top-2 right-2 h-7 px-2 text-[10px] flex items-center gap-1 bg-white/20 hover:bg-white/30 text-white border-0"
                       >
                         {hasCopiedCors ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                        <span>{hasCopiedCors ? 'Copied' : 'Copy JSON'}</span>
+                        <span>{hasCopiedCors ? t('settings.storage.copiedShortBtn') : t('settings.storage.copyJsonBtn')}</span>
                       </Button>
                     </div>
                   </div>
@@ -1162,7 +1181,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                 )}
                 <div className="space-y-0.5">
                   <span className="font-semibold block">
-                    {testResult.success ? 'Connection Verified' : 'Connection Failed'}
+                    {testResult.success ? t('settings.storage.testResultVerified') : t('settings.storage.testResultFailed')}
                   </span>
                   <span>{testResult.message}</span>
                 </div>
@@ -1173,7 +1192,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
             <div className="p-3 rounded-lg bg-muted/40 border text-xs flex items-center gap-2 text-muted-foreground">
               <Lock className="w-3.5 h-3.5 text-primary shrink-0" />
               <span>
-                All credentials will be securely encrypted using AES-256-GCM. Plain-text keys are never stored.
+                {t('settings.storage.aesFooterNotice')}
               </span>
             </div>
 
@@ -1191,7 +1210,9 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                       isTestingConnection ? 'animate-spin text-primary' : 'text-emerald-500'
                     }`}
                   />
-                  <span>{isTestingConnection ? 'Testing Bucket...' : 'Test Connection'}</span>
+                  <span>
+                    {isTestingConnection ? t('settings.storage.testingBucketBtn') : t('settings.storage.testConnectionBtn')}
+                  </span>
                 </Button>
               )}
               <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
@@ -1201,19 +1222,19 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                   onClick={() => setIsModalOpen(false)}
                   disabled={isPending || isTestingConnection}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 {selectedProvider !== 'GOOGLE_DRIVE' && (
                   <Button type="submit" disabled={isPending || isTestingConnection} className="flex items-center gap-2">
                     {isPending ? (
                       <>
                         <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Encrypting &amp; Saving...</span>
+                        <span>{t('settings.storage.encryptingSavingBtn')}</span>
                       </>
                     ) : (
                       <>
                         <Check className="w-4 h-4" />
-                        <span>Save &amp; Connect Provider</span>
+                        <span>{t('settings.storage.saveConnectBtn')}</span>
                       </>
                     )}
                   </Button>
@@ -1233,10 +1254,10 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
           <DialogHeader>
             <DialogTitle className="text-destructive flex items-center gap-2">
               <AlertCircle className="w-5 h-5" />
-              <span>Disconnect Storage Provider?</span>
+              <span>{t('settings.storage.disconnectTitle')}</span>
             </DialogTitle>
             <DialogDescription>
-              This will safely remove your API credentials from FRAMIQ. Past delivered file links will remain preserved in historical audit records, but new uploads to this bucket will cease.
+              {t('settings.storage.disconnectDesc')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="pt-2">
@@ -1245,7 +1266,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               onClick={() => setDeleteConfirmId(null)}
               disabled={isPending}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="destructive"
@@ -1254,7 +1275,7 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               className="flex items-center gap-2"
             >
               {isPending && <RefreshCw className="w-4 h-4 animate-spin" />}
-              <span>Yes, Disconnect</span>
+              <span>{t('settings.storage.confirmDisconnectBtn')}</span>
             </Button>
           </DialogFooter>
         </DialogContent>

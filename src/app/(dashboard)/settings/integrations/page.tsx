@@ -4,10 +4,9 @@ import { headers } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 import { getIntegrationsAction } from '@/actions/integration.actions';
 import { IntegrationClient } from './integration-client';
+import { IntegrationsHeader } from './integrations-header';
 import { FeatureLockGate } from '@/components/billing/feature-lock-gate';
 import { getTenantEntitlements } from '@/services/billing/entitlement.service';
-import Link from 'next/link';
-import { ChevronLeft } from 'lucide-react';
 
 export const metadata = {
   title: 'Omnichannel Lead Integrations | FRAMIQ',
@@ -48,21 +47,7 @@ export default async function IntegrationsSettingsPage() {
   return (
     <FeatureLockGate featureKey="META_LEADS" isUnlocked={isUnlocked}>
       <div className="p-6 max-w-6xl mx-auto space-y-6">
-        <div className="flex items-center gap-4">
-          <Link
-            href="/settings"
-            className="p-2 border rounded-lg hover:bg-accent transition-colors"
-            title="Back to Settings"
-          >
-            <ChevronLeft className="w-5 h-5 text-muted-foreground" />
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Omnichannel Lead Integrations</h1>
-            <p className="text-muted-foreground mt-1">
-              Connect your studio ad campaigns, social media, Zapier, and custom landing page webhooks.
-            </p>
-          </div>
-        </div>
+        <IntegrationsHeader />
 
         <IntegrationClient
           initialIntegrations={initialIntegrations}
