@@ -10,6 +10,9 @@ import {
 import { getBillingBannerDataAction } from '@/actions/billing-banner.actions';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { getServerLocale } from '@/lib/i18n/server';
+import { translateFromDictionaries } from '@/lib/i18n/dictionaries';
+import type { TranslationParams } from '@/lib/i18n/types';
 
 export async function BillingBanner() {
   // Server-side data fetching with strict RBAC validation
@@ -20,6 +23,10 @@ export async function BillingBanner() {
     return null;
   }
 
+  const { dictionary, fallbackDictionary } = await getServerLocale();
+  const t = (key: string, params?: TranslationParams) =>
+    translateFromDictionaries(dictionary, fallbackDictionary, key, params);
+
   const {
     daysRemaining,
     isExpired,
@@ -29,34 +36,42 @@ export async function BillingBanner() {
     expiryDateFormatted,
   } = data;
 
+  const dayUnit = daysRemaining === 1 ? t('settings.billing.daySingle') : t('settings.billing.dayPlural');
+  const formattedPlan = planName ? `"${planName}" ` : '';
+
   const title = isExpired
     ? isTrial
-      ? 'Free Trial Expired'
-      : 'Subscription Expired'
+      ? t('billingGate.freeTrialExpired')
+      : t('billingGate.subExpired')
     : isUrgent
-      ? 'Immediate Attention Required'
+      ? t('billingGate.immediateAttention')
       : isTrial
-        ? 'Trial Expiring Soon'
-        : 'Subscription Renewal Notice';
+        ? t('billingGate.trialExpiringSoon')
+        : t('billingGate.renewalNotice');
 
   let description = '';
   if (isExpired) {
     description = isTrial
-      ? 'Your 15-day free studio trial has ended. Upgrade to a paid plan to restore full client proofing, shoot scheduling, and team features.'
-      : `Your ${planName ? `"${planName}" ` : ''}subscription is expired. Settle your billing to prevent service interruption across all branches.`;
+      ? t('billingGate.descTrialExpired')
+      : t('billingGate.descSubExpired', { plan: formattedPlan });
   } else if (isTrial) {
-    description = `Your 15-day free trial expires in ${daysRemaining} ${
-      daysRemaining === 1 ? 'day' : 'days'
-    } (${expiryDateFormatted}). Upgrade now to lock in current pricing and ensure seamless studio workflows.`;
+    description = t('billingGate.descTrialDays', {
+      days: daysRemaining,
+      unit: dayUnit,
+      date: expiryDateFormatted,
+    });
   } else {
-    description = `Your ${planName ? `"${planName}" ` : ''}plan expires in ${daysRemaining} ${
-      daysRemaining === 1 ? 'day' : 'days'
-    } (${expiryDateFormatted}). Renew today to keep your studio quotas active.`;
+    description = t('billingGate.descSubDays', {
+      plan: formattedPlan,
+      days: daysRemaining,
+      unit: dayUnit,
+      date: expiryDateFormatted,
+    });
   }
 
   return (
     <aside
-      aria-label="Billing Alert Banner"
+      aria-label={t('billingGate.bannerAria')}
       className={cn(
         'w-full border-b transition-colors px-4 py-2.5 sm:px-6 sm:py-3 z-30',
         isUrgent
@@ -105,7 +120,7 @@ export async function BillingBanner() {
                       : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
                   )}
                 >
-                  {daysRemaining} {daysRemaining === 1 ? 'day left' : 'days left'}
+                  {t('billingGate.daysLeftBadge', { days: daysRemaining, unit: dayUnit })}
                 </span>
               )}
             </div>
@@ -127,7 +142,7 @@ export async function BillingBanner() {
               'text-xs font-semibold gap-1.5 shadow-xs h-8'
             )}
           >
-            <span>{isExpired ? 'Renew Access' : 'Upgrade Plan'}</span>
+            <span>{isExpired ? t('billingGate.renewAccessBtn') : t('billingGate.upgradePlanBtn')}</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>

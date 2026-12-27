@@ -20,6 +20,9 @@ import {
   BillingPlansTable,
   type SerializedPlan,
 } from '@/components/billing/billing-plans-table';
+import { getServerLocale } from '@/lib/i18n/server';
+import { translateFromDictionaries } from '@/lib/i18n/dictionaries';
+import type { TranslationParams } from '@/lib/i18n/types';
 
 export interface SubscriptionLockScreenProps {
   tenantId: string;
@@ -47,7 +50,8 @@ export async function SubscriptionLockScreen({
   userName,
 }: SubscriptionLockScreenProps) {
   // 1. Fetch available plans from cached catalog and current subscription status from DB
-  const [allPlans, tenantSub, tenantRecord] = await Promise.all([
+  const [{ dictionary, fallbackDictionary }, allPlans, tenantSub, tenantRecord] = await Promise.all([
+    getServerLocale(),
     getCachedSubscriptionPlans(),
     prisma.tenantSubscription.findUnique({
       where: { tenantId },
@@ -64,6 +68,8 @@ export async function SubscriptionLockScreen({
       },
     }),
   ]);
+  const t = (key: string, params?: TranslationParams) =>
+    translateFromDictionaries(dictionary, fallbackDictionary, key, params);
 
   // 2. Serialize Decimal fields for Client Component boundary
   const serializedPlans: SerializedPlan[] = allPlans.map((p) => ({
@@ -105,7 +111,7 @@ export async function SubscriptionLockScreen({
                 variant="outline"
                 className="border-destructive/30 text-destructive bg-destructive/10 text-[10px] font-bold px-1.5 py-0 uppercase"
               >
-                Access Locked
+                {t('billingGate.accessLockedBadge')}
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
@@ -138,10 +144,10 @@ export async function SubscriptionLockScreen({
               size="sm"
               type="submit"
               className="text-xs gap-1.5 h-8 border-border/80 hover:bg-muted"
-              title="Sign out of FRAMIQ"
+              title={t('billingGate.signOutTooltip')}
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>Sign Out</span>
+              <span>{t('nav.signOut')}</span>
             </Button>
           </form>
         </div>
@@ -167,19 +173,19 @@ export async function SubscriptionLockScreen({
               variant="secondary"
               className="bg-destructive/10 text-destructive border-destructive/20 text-xs font-semibold px-3 py-1"
             >
-              {isTrial ? '15-Day Free Trial Ended' : 'Subscription Suspended'}
+              {isTrial ? t('billingGate.trialEndedBadge') : t('billingGate.subSuspendedBadge')}
             </Badge>
 
             <h1 className="text-2xl sm:text-4xl font-extrabold font-heading text-foreground tracking-tight">
               {isTrial
-                ? 'Your Free Trial Has Expired'
-                : 'Your Subscription Has Expired'}
+                ? t('billingGate.lockHeroTrialTitle')
+                : t('billingGate.lockHeroSubTitle')}
             </h1>
 
             <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl mx-auto">
-              Your {isTrial ? 'Trial' : 'Subscription'} has expired. To continue using FRAMIQ
-              and access your leads, shoot calendar, client proofing galleries, and accounting ledgers,
-              please upgrade your plan.
+              {isTrial
+                ? t('billingGate.lockHeroTrialDesc')
+                : t('billingGate.lockHeroSubDesc')}
             </p>
           </div>
 
@@ -190,14 +196,14 @@ export async function SubscriptionLockScreen({
                 <CheckCircle2 className="h-4 w-4" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-foreground">Zero Data Loss Guarantee</h4>
+                <h4 className="text-xs font-bold text-foreground">{t('billingGate.zeroLossTitle')}</h4>
                 <p className="text-[11px] text-muted-foreground">
-                  All your client databases, shoot bookings, albums, and financial ledgers remain 100% encrypted and intact.
+                  {t('billingGate.zeroLossDesc')}
                 </p>
               </div>
             </div>
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-              Instant Workspace Reactivation
+              {t('billingGate.instantReactivation')}
             </span>
           </div>
         </div>
@@ -206,10 +212,10 @@ export async function SubscriptionLockScreen({
         <div className="space-y-4">
           <div className="text-center sm:text-left">
             <h2 className="text-lg font-bold font-heading text-foreground">
-              Select a Plan to Unlock Your Studio
+              {t('billingGate.selectPlanHeading')}
             </h2>
             <p className="text-xs text-muted-foreground">
-              Choose your preferred tier and billing cycle below. Payments are processed securely via Razorpay with instant workspace reactivation.
+              {t('billingGate.selectPlanSub')}
             </p>
           </div>
 
@@ -226,7 +232,7 @@ export async function SubscriptionLockScreen({
       <footer className="w-full max-w-7xl mx-auto pt-6 border-t border-border/40 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
-          <span>PCI-DSS Level 1 &amp; ISO 27001 Certified Payment Infrastructure powered by Razorpay</span>
+          <span>{t('settings.billing.footerSecurity')}</span>
         </div>
 
         <div className="flex items-center gap-4 text-[11px]">
@@ -236,7 +242,7 @@ export async function SubscriptionLockScreen({
           </span>
           <span className="flex items-center gap-1">
             <Headphones className="h-3.5 w-3.5" />
-            Priority Billing Desk
+            {t('billingGate.priorityBillingDesk')}
           </span>
         </div>
       </footer>

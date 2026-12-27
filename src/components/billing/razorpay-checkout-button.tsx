@@ -12,6 +12,7 @@ import type {
   RazorpayFailureResponse,
 } from '@/types/razorpay';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface RazorpayCheckoutButtonProps {
   planId?: string;
@@ -46,7 +47,7 @@ export function RazorpayCheckoutButton({
   billingCycle = 'MONTHLY',
   addonKeys,
   dealerCode,
-  buttonText = 'Upgrade Now',
+  buttonText,
   className,
   variant = 'default',
   size = 'default',
@@ -55,8 +56,10 @@ export function RazorpayCheckoutButton({
   onSuccess,
   onError,
 }: RazorpayCheckoutButtonProps) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [isLoading, setIsLoading] = React.useState(false);
+  const resolvedButtonText = buttonText ?? t('billingGate.checkoutUpgradeNow');
 
   const handleCheckout = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -85,7 +88,7 @@ export function RazorpayCheckoutButton({
 
       if (!orderResponse.ok || !orderData.success) {
         throw new Error(
-          orderData.error || 'Failed to initialize payment order. Please check your credentials.'
+          orderData.error || t('billingGate.checkoutErrOrder')
         );
       }
 
@@ -93,7 +96,7 @@ export function RazorpayCheckoutButton({
       const scriptReady = await loadRazorpayScript();
       if (!scriptReady || typeof window.Razorpay !== 'function') {
         throw new Error(
-          'Unable to load Razorpay payment gateway. Please verify your network connection.'
+          t('billingGate.checkoutErrGateway')
         );
       }
 
@@ -123,13 +126,13 @@ export function RazorpayCheckoutButton({
           confirm_close: true,
           ondismiss: () => {
             setIsLoading(false);
-            toast.info('Checkout cancelled');
+            toast.info(t('billingGate.checkoutCancelled'));
           },
         },
         handler: (response: RazorpaySuccessResponse) => {
           (async () => {
             try {
-              toast.loading('Verifying secure payment and activating entitlements...', {
+              toast.loading(t('billingGate.checkoutVerifying'), {
                 id: 'razorpay-verify',
               });
 
@@ -154,10 +157,10 @@ export function RazorpayCheckoutButton({
               const verifyData = await verifyResponse.json();
 
               if (!verifyResponse.ok || !verifyData.success) {
-                throw new Error(verifyData.error || 'Payment signature verification failed.');
+                throw new Error(verifyData.error || t('billingGate.checkoutErrVerifySig'));
               }
 
-              toast.success('Payment verified! Entitlements activated successfully.', {
+              toast.success(t('billingGate.checkoutSuccess'), {
                 id: 'razorpay-verify',
               });
 
@@ -171,7 +174,7 @@ export function RazorpayCheckoutButton({
               setIsLoading(false);
               console.error('[Razorpay Verification Error]', verifyErr);
               const errorMsg =
-                verifyErr.message || 'Payment verification failed. Please contact support.';
+                verifyErr.message || t('billingGate.checkoutErrVerifySupport');
               toast.error(errorMsg, { id: 'razorpay-verify' });
               if (onError) {
                 onError(errorMsg);
@@ -189,8 +192,8 @@ export function RazorpayCheckoutButton({
         const reason =
           failureResponse?.error?.description ||
           failureResponse?.error?.reason ||
-          'Payment processing failed.';
-        toast.error(`Payment Failed: ${reason}`);
+          t('billingGate.checkoutErrFailed');
+        toast.error(t('billingGate.checkoutErrFailedToast', { reason }));
         if (onError) {
           onError(reason);
         }
@@ -200,7 +203,7 @@ export function RazorpayCheckoutButton({
     } catch (err: any) {
       setIsLoading(false);
       console.error('[RazorpayCheckoutButton Error]', err);
-      const message = err.message || 'An unexpected error occurred during checkout.';
+      const message = err.message || t('hr.toastUnexpectedErr');
       toast.error(message);
       if (onError) {
         onError(message);
@@ -220,12 +223,12 @@ export function RazorpayCheckoutButton({
       {isLoading ? (
         <>
           <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-          <span>Opening Checkout...</span>
+          <span>{t('billingGate.checkoutOpening')}</span>
         </>
       ) : (
         <>
           {showIcon && <CreditCard className="h-4 w-4 shrink-0" />}
-          <span>{buttonText}</span>
+          <span>{resolvedButtonText}</span>
         </>
       )}
     </Button>

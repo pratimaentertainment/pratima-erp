@@ -4,6 +4,7 @@ import * as React from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronRight, Home } from 'lucide-react';
+import { useTranslation } from '@/providers/i18n-context';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -76,25 +77,26 @@ export function BreadcrumbLabelOverride({
 export function Breadcrumbs() {
   const pathname = usePathname();
   const { overrides } = React.useContext(BreadcrumbContext);
+  const { t } = useTranslation();
 
   // Route-specific clean crumbs for consolidated sidebar entries
   if (pathname === '/operations/follow-ups') {
     return (
-      <nav aria-label="Breadcrumb" className="flex items-center text-sm text-muted-foreground">
+      <nav aria-label={t('shell.breadcrumbAria')} className="flex items-center text-sm text-muted-foreground">
         <Link
           href="/dashboard"
           className="hover:text-foreground transition-colors flex items-center"
-          aria-label="Home"
+          aria-label={t('shell.breadcrumbHome')}
         >
           <Home size={14} />
         </Link>
         <ChevronRight size={14} className="mx-1 opacity-50" />
         <Link href="/dashboard" className="hover:text-foreground transition-colors">
-          Dashboard
+          {t('nav.dashboard')}
         </Link>
         <ChevronRight size={14} className="mx-1 opacity-50" />
         <span className="font-medium text-foreground" aria-current="page">
-          Follow-ups
+          {t('nav.followUps')}
         </span>
       </nav>
     );
@@ -103,15 +105,15 @@ export function Breadcrumbs() {
   const segments = pathname.split('/').filter(Boolean);
 
   if (segments.length === 0) {
-    return <div className="text-sm font-medium text-foreground">Dashboard</div>;
+    return <div className="text-sm font-medium text-foreground">{t('nav.dashboard')}</div>;
   }
 
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center text-sm text-muted-foreground">
+    <nav aria-label={t('shell.breadcrumbAria')} className="flex items-center text-sm text-muted-foreground">
       <Link
         href="/"
         className="hover:text-foreground transition-colors flex items-center"
-        aria-label="Home"
+        aria-label={t('shell.breadcrumbHome')}
       >
         <Home size={14} />
       </Link>
@@ -124,7 +126,7 @@ export function Breadcrumbs() {
         const formattedSegment =
           overrideLabel ||
           (UUID_REGEX.test(segment)
-            ? 'Details'
+            ? t('shell.breadcrumbDetails')
             : segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, ' '));
 
         return (

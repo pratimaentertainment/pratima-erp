@@ -4,6 +4,8 @@ import type { QuotationDto } from '@/features/quotations/types';
 import { buildContextAndAuthorize } from '@/lib/application/utils/context';
 import { QuotationRepository } from '@/repositories/quotation.repository';
 import { serializePrisma } from '@/lib/serialize';
+import { getServerLocale } from '@/lib/i18n/server';
+import { translateFromDictionaries } from '@/lib/i18n/dictionaries';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,10 +74,18 @@ export default async function QuotationListPage({
     }
   }
 
-  const { data, total } = await getQuotationsAction(page, limit, filters);
+  const [{ dictionary, fallbackDictionary }, { data, total }] = await Promise.all([
+    getServerLocale(),
+    getQuotationsAction(page, limit, filters),
+  ]);
+  const loadingLabel = translateFromDictionaries(
+    dictionary,
+    fallbackDictionary,
+    'shell.loadingQuotations'
+  );
 
   return (
-    <React.Suspense fallback={<div className="p-8 text-center text-muted-foreground">Loading quotations...</div>}>
+    <React.Suspense fallback={<div className="p-8 text-center text-muted-foreground">{loadingLabel}</div>}>
       <QuotationListView data={data} totalRows={total} />
     </React.Suspense>
   );

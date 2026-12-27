@@ -131,8 +131,8 @@ async function runTests() {
   // Suite 3: Full Key Parity, Zero Empty Values, Zero Native Digits Across All 11 Non-English Dictionaries
   const enLeaves = collectLeafEntries(en);
   const enMap = new Map(enLeaves.map((e) => [e.key, e.value]));
-  assert.ok(enMap.size > 4103, `Expected expanded M4-H3 dictionary (>4103 keys), got ${enMap.size}`);
-  for (const requiredSection of ['common.', 'inquiries.', 'leads.', 'followUps.', 'quotations.', 'bookings.', 'invoices.', 'payouts.', 'reports.', 'ledgers.', 'vouchers.', 'financePanels.', 'support.', 'customers.', 'packages.', 'selections.', 'postProduction.', 'dispatch.', 'inventory.', 'opsHub.', 'marketing.', 'hr.', 'settings.', 'settings.team.', 'settings.roles.', 'settings.storefront.', 'settings.storage.', 'settings.integrations.', 'profile.', 'masters.', 'franchise.'] as const) {
+  assert.ok(enMap.size > 4308, `Expected expanded M4-Polish dictionary (>4308 keys), got ${enMap.size}`);
+  for (const requiredSection of ['common.', 'inquiries.', 'leads.', 'followUps.', 'quotations.', 'bookings.', 'invoices.', 'payouts.', 'reports.', 'ledgers.', 'vouchers.', 'financePanels.', 'support.', 'customers.', 'packages.', 'selections.', 'postProduction.', 'dispatch.', 'inventory.', 'opsHub.', 'marketing.', 'hr.', 'settings.', 'settings.team.', 'settings.roles.', 'settings.storefront.', 'settings.storage.', 'settings.integrations.', 'profile.', 'masters.', 'franchise.', 'shell.', 'analytics.', 'billingGate.'] as const) {
     const sectionCount = Array.from(enMap.keys()).filter((k) => k.startsWith(requiredSection)).length;
     assert.ok(sectionCount > 0, `Expected non-empty "${requiredSection}" keys in English dictionary`);
   }
@@ -173,7 +173,7 @@ async function runTests() {
   }
   passedSuites += 2; // Suites 3 & 4
   console.log(
-    `✓ Suite 3 passed: 100% ${enMap.size}-key parity (4103 -> ${enMap.size}), non-empty strings & zero native regional digits across all 11 dictionaries`
+    `✓ Suite 3 passed: 100% ${enMap.size}-key parity (4308 -> ${enMap.size}), non-empty strings & zero native regional digits across all 11 dictionaries`
   );
   console.log(`✓ Suite 4 passed: 100% {{param}} placeholder parity across all 12 locales`);
 

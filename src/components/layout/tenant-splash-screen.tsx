@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Camera, Sparkles } from 'lucide-react';
 import { ActiveContextTenant } from '@/lib/context';
 import { useOptionalAppContext } from '@/providers/app-context';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface TenantSplashScreenProps {
   tenant?: ActiveContextTenant | null;
@@ -21,6 +22,7 @@ const useIsomorphicLayoutEffect =
 
 export function TenantSplashScreen({ tenant: propTenant, children }: TenantSplashScreenProps) {
   const context = useOptionalAppContext();
+  const { t } = useTranslation();
   const tenant = propTenant || context?.currentTenant;
 
   // Initialize isVisible to true synchronously to eliminate initial paint FOUC
@@ -168,7 +170,7 @@ export function TenantSplashScreen({ tenant: propTenant, children }: TenantSplas
                   {tenantName}
                 </h1>
                 <p className="text-xs sm:text-sm font-medium text-muted-foreground tracking-widest uppercase">
-                  Studio Management System
+                  {t('shell.splashSubtitle')}
                 </p>
               </motion.div>
 
@@ -187,7 +189,7 @@ export function TenantSplashScreen({ tenant: propTenant, children }: TenantSplas
                 transition={{ duration: 0.4, delay: 0.3 }}
                 className="mt-3 text-[11px] text-muted-foreground/80 font-mono tracking-wide"
               >
-                Workspace ready
+                {t('shell.splashReady')}
               </motion.p>
             </div>
 
@@ -211,7 +213,7 @@ export function TenantSplashScreen({ tenant: propTenant, children }: TenantSplas
             >
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-ping" />
               <span className="text-[11px] sm:text-[12px] font-medium tracking-wider text-muted-foreground/90 uppercase select-none">
-                Click anywhere to enter studio
+                {t('shell.splashClickHint')}
               </span>
             </motion.div>
           </motion.div>

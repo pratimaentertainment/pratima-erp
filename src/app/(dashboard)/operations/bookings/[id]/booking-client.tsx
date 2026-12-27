@@ -21,6 +21,7 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 export interface BookingClientProps {
   booking: BookingVoucherData;
@@ -28,6 +29,7 @@ export interface BookingClientProps {
 
 export function BookingClient({ booking }: BookingClientProps) {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const customer = booking.customer;
   const customerName =
@@ -72,7 +74,7 @@ export function BookingClient({ booking }: BookingClientProps) {
   const handleCopyLink = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(voucherUrl);
-      toast.success('Public voucher link copied to clipboard!');
+      toast.success(t('shell.toastVoucherLinkCopied'));
     }
   };
 
@@ -92,7 +94,7 @@ export function BookingClient({ booking }: BookingClientProps) {
                 <ArrowLeft className="w-4 h-4" />
               </Button>
               <h1 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-                Booking: {booking.bookingNumber}
+                {t('shell.bookingToolbarHeading', { number: booking.bookingNumber })}
               </h1>
               <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 font-bold text-xs">
                 <CalendarCheck className="w-3.5 h-3.5 mr-1" />
@@ -100,7 +102,8 @@ export function BookingClient({ booking }: BookingClientProps) {
               </Badge>
             </div>
             <p className="text-xs text-slate-500 pl-10">
-              {booking.title} • Client: <span className="font-semibold text-slate-700">{customerName}</span> ({customer.phone || 'No phone'})
+              {booking.title} • {t('shell.bookingClientLabel')}{' '}
+              <span className="font-semibold text-slate-700">{customerName}</span> ({customer.phone || t('shell.noPhone')})
             </p>
           </div>
 
@@ -113,7 +116,7 @@ export function BookingClient({ booking }: BookingClientProps) {
               className="text-xs h-9 gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-50"
             >
               <Copy className="w-3.5 h-3.5 text-slate-500" />
-              <span>Copy Link</span>
+              <span>{t('bookings.copyLink')}</span>
             </Button>
 
             <Button
@@ -123,7 +126,7 @@ export function BookingClient({ booking }: BookingClientProps) {
               className="text-xs h-9 gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-50"
             >
               <Printer className="w-3.5 h-3.5 text-slate-500" />
-              <span>Download / Print</span>
+              <span>{t('shell.downloadPrintBtn')}</span>
             </Button>
 
             <a
@@ -133,7 +136,7 @@ export function BookingClient({ booking }: BookingClientProps) {
               className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 px-3.5 rounded-lg shadow-sm transition-colors"
             >
               <MessageCircle className="w-4 h-4 fill-white" />
-              <span>Share Voucher on WhatsApp</span>
+              <span>{t('shell.shareVoucherWhatsappBtn')}</span>
             </a>
           </div>
         </div>
@@ -144,7 +147,7 @@ export function BookingClient({ booking }: BookingClientProps) {
         {/* Journey Tracker Component (Hidden on Print) */}
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm print:hidden">
           <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4">
-            Production & Post-Sale Journey Status
+            {t('shell.journeyStatusTitle')}
           </h3>
           <JourneyTracker
             status={booking.journeyStatus || 'BOOKED'}

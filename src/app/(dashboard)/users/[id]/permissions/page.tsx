@@ -5,6 +5,9 @@ import { redirect } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { prisma } from '@/lib/prisma';
+import { getServerLocale } from '@/lib/i18n/server';
+import { translateFromDictionaries } from '@/lib/i18n/dictionaries';
+import type { TranslationParams } from '@/lib/i18n/types';
 
 export const metadata = {
   title: 'Effective Permissions | FRAMIQ',
@@ -25,17 +28,22 @@ export default async function EffectivePermissionsPage({ params }: { params: { i
   }
 
   // Use the RoleService cache / DB call
-  const permissions = await RoleService.getEffectivePermissions(targetUserId);
-  const allPermissionsGrouped = await PermissionRepository.findAllGroupedByModule();
+  const [{ dictionary, fallbackDictionary }, permissions, allPermissionsGrouped] = await Promise.all([
+    getServerLocale(),
+    RoleService.getEffectivePermissions(targetUserId),
+    PermissionRepository.findAllGroupedByModule(),
+  ]);
+  const t = (key: string, params?: TranslationParams) =>
+    translateFromDictionaries(dictionary, fallbackDictionary, key, params);
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex flex-col space-y-1">
         <h2 className="text-2xl font-bold tracking-tight">
-          Effective Permissions: {targetUser.name}
+          {t('shell.permissionsPageTitle', { name: targetUser.name || '' })}
         </h2>
         <p className="text-muted-foreground">
-          This shows all active permissions for this user across all assigned roles. This is a read-only view.
+          {t('shell.permissionsPageDesc')}
         </p>
       </div>
 

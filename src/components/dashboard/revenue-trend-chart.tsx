@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { MonthlyRevenueTrend } from '@/services/dashboard.service';
 import { BarChart3 } from 'lucide-react';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface RevenueTrendChartProps {
   data: MonthlyRevenueTrend[];
@@ -38,13 +39,11 @@ function formatINR(val: number): string {
   return `₹${(Number.isFinite(safeVal) ? safeVal : 0).toLocaleString('en-IN')}`;
 }
 
-const CustomTooltip = ({ active, payload, label, mode }: any) => {
+const CustomTooltip = ({ active, payload, label, revenueLabel, expenseLabel, netMarginLabel }: any) => {
   if (active && payload && payload.length) {
     const revenue = Number(payload.find((p: any) => p.dataKey === 'revenue')?.value || 0);
     const expenses = Number(payload.find((p: any) => p.dataKey === 'expenses')?.value || 0);
     const profit = revenue - expenses;
-    const revenueLabel = mode === 'ledger' ? 'Revenue:' : 'Collected:';
-    const expenseLabel = mode === 'ledger' ? 'Expenses:' : 'Paid Outlays:';
 
     return (
       <div className="bg-popover border border-border/80 shadow-lg rounded-xl p-3 text-xs space-y-1.5 min-w-[180px]">
@@ -54,19 +53,19 @@ const CustomTooltip = ({ active, payload, label, mode }: any) => {
         <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-medium">
           <span className="flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            {revenueLabel}
+            {revenueLabel}:
           </span>
           <span>{formatINR(revenue)}</span>
         </div>
         <div className="flex items-center justify-between text-rose-600 dark:text-rose-400 font-medium">
           <span className="flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-rose-500" />
-            {expenseLabel}
+            {expenseLabel}:
           </span>
           <span>{formatINR(expenses)}</span>
         </div>
         <div className="border-t border-border pt-1 flex items-center justify-between font-bold text-foreground">
-          <span>Net Margin:</span>
+          <span>{netMarginLabel}</span>
           <span className={profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
             {formatINR(profit)}
           </span>
@@ -80,6 +79,7 @@ const CustomTooltip = ({ active, payload, label, mode }: any) => {
 const emptySubscribe = () => () => {};
 
 export function RevenueTrendChart({ data, mode = 'operational' }: RevenueTrendChartProps) {
+  const { t } = useTranslation();
   const isMounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -104,10 +104,13 @@ export function RevenueTrendChart({ data, mode = 'operational' }: RevenueTrendCh
   const totalProfitInPeriod = totalRevenueInPeriod - totalExpensesInPeriod;
   const hasAnyData = safeData.some((d) => d.revenue > 0 || d.expenses > 0);
 
+  const revenueSeriesLabel = mode === 'ledger' ? t('analytics.revenueLabel') : t('analytics.collectedLabel');
+  const expenseSeriesLabel = mode === 'ledger' ? t('analytics.expensesLabel') : t('analytics.paidOutlaysLabel');
+
   if (!isMounted) {
     return (
       <div className="h-[320px] min-w-0 w-full flex items-center justify-center bg-muted/10 rounded-xl border border-dashed text-muted-foreground text-sm">
-        Loading financial analytics...
+        {t('analytics.loadingChart')}
       </div>
     );
   }
@@ -119,7 +122,7 @@ export function RevenueTrendChart({ data, mode = 'operational' }: RevenueTrendCh
         <div className="flex flex-wrap items-center gap-4">
           <div>
             <span className="text-muted-foreground block text-[11px]">
-              {mode === 'ledger' ? '6-Month Revenue' : '6-Month Collected'}
+              {mode === 'ledger' ? t('analytics.sixMonthRevenue') : t('analytics.sixMonthCollected')}
             </span>
             <span className="font-bold text-sm text-foreground">
               {formatINR(totalRevenueInPeriod)}
@@ -127,14 +130,14 @@ export function RevenueTrendChart({ data, mode = 'operational' }: RevenueTrendCh
           </div>
           <div className="border-l pl-4">
             <span className="text-muted-foreground block text-[11px]">
-              {mode === 'ledger' ? '6-Month Expenses' : '6-Month Paid Outlays'}
+              {mode === 'ledger' ? t('analytics.sixMonthExpenses') : t('analytics.sixMonthPaidOutlays')}
             </span>
             <span className="font-bold text-sm text-rose-600 dark:text-rose-400">
               {formatINR(totalExpensesInPeriod)}
             </span>
           </div>
           <div className="border-l pl-4">
-            <span className="text-muted-foreground block text-[11px]">Net Studio Margin</span>
+            <span className="text-muted-foreground block text-[11px]">{t('analytics.netStudioMargin')}</span>
             <span
               className={`font-bold text-sm ${
                 totalProfitInPeriod >= 0
@@ -150,11 +153,11 @@ export function RevenueTrendChart({ data, mode = 'operational' }: RevenueTrendCh
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium text-xs">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <span>{mode === 'ledger' ? 'Operating Revenue' : 'Payments Collected'}</span>
+            <span>{mode === 'ledger' ? t('analytics.operatingRevenue') : t('analytics.paymentsCollected')}</span>
           </div>
           <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-medium text-xs">
             <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-            <span>{mode === 'ledger' ? 'Expenses & Payouts' : 'Paid Outlays'}</span>
+            <span>{mode === 'ledger' ? t('analytics.expensesPayouts') : t('analytics.paidOutlaysLabel')}</span>
           </div>
         </div>
       </div>
@@ -166,10 +169,10 @@ export function RevenueTrendChart({ data, mode = 'operational' }: RevenueTrendCh
             <div className="bg-background/90 backdrop-blur-xs border border-dashed border-border rounded-xl px-4 py-3 shadow-xs">
               <BarChart3 className="h-5 w-5 text-muted-foreground mx-auto mb-1.5" />
               <p className="text-xs font-semibold text-foreground">
-                No revenue or payment entries recorded in the last 6 months
+                {t('analytics.emptyTitle')}
               </p>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                Record booking payments or post financial vouchers to populate monthly analytics.
+                {t('analytics.emptyDesc')}
               </p>
             </div>
           </div>
@@ -203,11 +206,19 @@ export function RevenueTrendChart({ data, mode = 'operational' }: RevenueTrendCh
               tickFormatter={formatCurrencyCompact}
               tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
             />
-            <Tooltip content={<CustomTooltip mode={mode} />} />
+            <Tooltip
+              content={
+                <CustomTooltip
+                  revenueLabel={revenueSeriesLabel}
+                  expenseLabel={expenseSeriesLabel}
+                  netMarginLabel={t('analytics.netMarginLabel')}
+                />
+              }
+            />
             <Area
               type="monotone"
               dataKey="revenue"
-              name={mode === 'ledger' ? 'Revenue' : 'Collected'}
+              name={revenueSeriesLabel}
               stroke="#10b981"
               strokeWidth={2.5}
               fillOpacity={1}
@@ -216,7 +227,7 @@ export function RevenueTrendChart({ data, mode = 'operational' }: RevenueTrendCh
             <Area
               type="monotone"
               dataKey="expenses"
-              name={mode === 'ledger' ? 'Expenses' : 'Paid Outlays'}
+              name={expenseSeriesLabel}
               stroke="#f43f5e"
               strokeWidth={2}
               fillOpacity={1}
