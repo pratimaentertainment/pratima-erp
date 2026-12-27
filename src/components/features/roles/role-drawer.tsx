@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RoleForm } from './role-form';
 import { RoleColumnData } from './columns';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface RoleDrawerProps {
   open: boolean;
@@ -13,19 +14,25 @@ interface RoleDrawerProps {
 }
 
 export function RoleDrawer({ open, onOpenChange, role, isCloning }: RoleDrawerProps) {
+  const { t } = useTranslation();
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="sm:max-w-md">
         <SheetHeader>
           <SheetTitle>
-            {isCloning ? 'Clone Role' : role ? 'Edit Role' : 'Create Role'}
+            {isCloning
+              ? t('settings.roles.cloneRoleTitle')
+              : role
+                ? t('settings.roles.editRoleTitle')
+                : t('settings.roles.createRoleBtn')}
           </SheetTitle>
           <SheetDescription>
-            {isCloning 
-              ? `Create a duplicate of the ${role?.name} role.`
-              : role 
-                ? 'Update the details of the role.' 
-                : 'Create a new role for your tenant.'}
+            {isCloning
+              ? t('settings.roles.cloneRoleDesc', { name: role?.name || '' })
+              : role
+                ? t('settings.roles.editRoleDesc')
+                : t('settings.roles.createRoleDesc')}
           </SheetDescription>
         </SheetHeader>
         <div className="mt-6">

@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { updateRolePermissionsAction } from '@/actions/role.actions';
 import { useRouter } from 'next/navigation';
 import { Permission, RolePermission } from '@prisma/client';
+import { useTranslation } from '@/providers/i18n-context';
 
 export function PermissionMatrix({ 
   role, 
@@ -16,6 +17,7 @@ export function PermissionMatrix({
   role: { id: string, name: string, isSystem: boolean, permissions: (RolePermission & { permission: Permission })[] }, 
   groupedPermissions: Record<string, Permission[]>
 }) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
   
@@ -50,7 +52,7 @@ export function PermissionMatrix({
     setLoading(false);
     
     if (res.success) {
-      toast.success('Permissions updated successfully.');
+      toast.success(t('settings.roles.toastPermissionsSaved'));
       router.refresh();
     } else {
       toast.error(res.error);
@@ -110,7 +112,7 @@ export function PermissionMatrix({
       {!role.isSystem && (
         <div className="flex justify-end sticky bottom-4">
           <Button onClick={onSave} disabled={loading} size="lg" className="shadow-lg">
-            {loading ? 'Saving...' : 'Save Permissions'}
+            {loading ? t('common.saving') : t('settings.roles.savePermissionsBtn')}
           </Button>
         </div>
       )}

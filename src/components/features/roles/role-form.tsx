@@ -11,7 +11,7 @@ import { RoleColumnData } from './columns';
 import { createRoleAction, updateRoleAction, cloneRoleAction } from '@/actions/role.actions';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
-import { z } from 'zod';
+import { useTranslation } from '@/providers/i18n-context';
 
 type FormValues = {
   name: string;
@@ -27,13 +27,14 @@ export function RoleForm({
   isCloning: boolean,
   onSuccess: () => void 
 }) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(isCloning ? cloneRoleSchema : roleSchema) as any,
     defaultValues: {
-      name: isCloning ? `${role?.name || ''} (Copy)` : role?.name || '',
+      name: isCloning ? `${role?.name || ''} ${t('settings.roles.copySuffix')}` : role?.name || '',
       description: isCloning ? undefined : role?.description || '',
     },
   });
@@ -53,7 +54,13 @@ export function RoleForm({
     setLoading(false);
 
     if (res.success) {
-      toast.success(`Role ${isCloning ? 'cloned' : role ? 'updated' : 'created'} successfully`);
+      toast.success(
+        isCloning
+          ? t('settings.roles.toastRoleCloned')
+          : role
+            ? t('settings.roles.toastRoleUpdated')
+            : t('settings.roles.toastRoleCreated')
+      );
       form.reset();
       onSuccess();
       router.refresh();
@@ -70,9 +77,9 @@ export function RoleForm({
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Role Name</FormLabel>
+              <FormLabel>{t('settings.roles.colRoleName')}</FormLabel>
               <FormControl>
-                <Input placeholder="e.g. Lead Photographer" {...field} />
+                <Input placeholder={t('settings.roles.roleNamePlaceholder')} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -85,9 +92,9 @@ export function RoleForm({
             name="description"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Description</FormLabel>
+                <FormLabel>{t('settings.roles.colDescription')}</FormLabel>
                 <FormControl>
-                  <Input placeholder="Optional description..." {...field} />
+                  <Input placeholder={t('settings.roles.descOptionalPlaceholder')} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -97,7 +104,7 @@ export function RoleForm({
 
         <div className="flex justify-end pt-4">
           <Button type="submit" disabled={loading}>
-            {loading ? 'Saving...' : 'Save Role'}
+            {loading ? t('common.saving') : t('settings.roles.saveRoleBtn')}
           </Button>
         </div>
       </form>

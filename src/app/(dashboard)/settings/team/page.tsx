@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import { serializePrisma } from '@/lib/serialize';
 import { TeamManagementClient } from './team-management-client';
+import { TeamHeader } from './team-header';
 
 export const metadata = {
   title: 'Team & Dynamic Agreements | FRAMIQ',
@@ -53,13 +54,7 @@ export default async function TeamSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Team & Dynamic Agreements</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Oversee in-house staff, freelance artists, equipment profiles, compliance, and dynamic legal agreements.
-        </p>
-      </div>
-
+      <TeamHeader />
       <TeamManagementClient
         initialTeam={serializePrisma(teamMembers)}
         templates={serializePrisma(templates)}

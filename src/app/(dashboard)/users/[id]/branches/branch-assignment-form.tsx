@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface BranchAssignmentFormProps {
   userId: string;
@@ -15,6 +16,7 @@ interface BranchAssignmentFormProps {
 }
 
 export function BranchAssignmentForm({ userId, allBranches, initialAssignments }: BranchAssignmentFormProps) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   
   // Transform initial into a mutable map for UI state
@@ -73,22 +75,22 @@ export function BranchAssignmentForm({ userId, allBranches, initialAssignments }
     setLoading(false);
 
     if (result.success) {
-      toast.success('Branch assignments updated successfully');
+      toast.success(t('settings.branches.toastAssignUpdated'));
     } else {
-      toast.error(result.error || 'Failed to update branch assignments');
+      toast.error(result.error || t('settings.branches.toastAssignFailed'));
     }
   };
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Assign Branches</CardTitle>
-        <CardDescription>Select which branches this user can access and mark their primary default branch.</CardDescription>
+        <CardTitle>{t('settings.branches.assignCardTitle')}</CardTitle>
+        <CardDescription>{t('settings.branches.assignCardDesc')}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
           {allBranches.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No branches available in the system.</p>
+            <p className="text-sm text-muted-foreground">{t('settings.branches.noBranchesAvail')}</p>
           ) : (
             <div className="space-y-4">
               {allBranches.map(branch => {
@@ -100,7 +102,8 @@ export function BranchAssignmentForm({ userId, allBranches, initialAssignments }
                     <div className="space-y-0.5">
                       <Label className="text-base font-semibold">{branch.name}</Label>
                       <p className="text-sm text-muted-foreground">
-                        Code: {branch.code || 'N/A'} {branch.isHeadOffice ? '(Head Office)' : ''}
+                        {t('settings.branches.codePrefix', { code: branch.code || 'N/A' })}{' '}
+                        {branch.isHeadOffice ? `(${t('settings.branches.headOfficeTitle')})` : ''}
                       </p>
                     </div>
                     
@@ -108,7 +111,7 @@ export function BranchAssignmentForm({ userId, allBranches, initialAssignments }
                       {isAssigned && (
                         <div className="flex items-center space-x-2">
                           <Label className={`text-sm cursor-pointer ${isPrimary ? 'text-primary font-bold' : 'text-muted-foreground'}`}>
-                            {isPrimary ? 'Primary Branch' : 'Make Primary'}
+                            {isPrimary ? t('settings.branches.primaryBranch') : t('settings.branches.makePrimary')}
                           </Label>
                           <Switch 
                             checked={isPrimary}
@@ -119,7 +122,7 @@ export function BranchAssignmentForm({ userId, allBranches, initialAssignments }
                       )}
                       
                       <div className="flex items-center space-x-2 border-l pl-6">
-                        <Label className="text-sm">Access</Label>
+                        <Label className="text-sm">{t('settings.branches.accessLabel')}</Label>
                         <Switch 
                           checked={isAssigned}
                           onCheckedChange={(checked: boolean) => handleToggleBranch(branch.id, checked)}
@@ -134,7 +137,7 @@ export function BranchAssignmentForm({ userId, allBranches, initialAssignments }
 
           <div className="flex justify-end pt-4">
             <Button onClick={onSave} disabled={loading || allBranches.length === 0}>
-              {loading ? 'Saving...' : 'Save Assignments'}
+              {loading ? t('common.saving') : t('settings.branches.saveAssignmentsBtn')}
             </Button>
           </div>
         </div>

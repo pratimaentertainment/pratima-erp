@@ -2,6 +2,7 @@
 
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { BranchForm } from './branch-form';
+import { useTranslation } from '@/providers/i18n-context';
 
 interface BranchDrawerProps {
   open: boolean;
@@ -10,13 +11,17 @@ interface BranchDrawerProps {
 }
 
 export function BranchDrawer({ open, onOpenChange, branch }: BranchDrawerProps) {
+  const { t } = useTranslation();
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="sm:max-w-[600px] overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>{branch ? 'Edit Branch' : 'Add New Branch'}</SheetTitle>
+          <SheetTitle>
+            {branch ? t('settings.branches.editDrawerTitle') : t('settings.branches.addDrawerTitle')}
+          </SheetTitle>
           <SheetDescription>
-            {branch ? 'Modify the details of this branch.' : 'Create a new operational branch for the tenant.'}
+            {branch ? t('settings.branches.editDrawerDesc') : t('settings.branches.addDrawerDesc')}
           </SheetDescription>
         </SheetHeader>
         <div className="mt-6">

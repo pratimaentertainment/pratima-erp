@@ -46,6 +46,7 @@ import {
   updateTeamMemberAction,
 } from '@/actions/team.actions';
 import { toast } from 'sonner';
+import { useTranslation } from '@/providers/i18n-context';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -131,10 +132,24 @@ const PRESET_SKILLS = [
   'Shoot Director',
 ];
 
+const PRESET_SKILL_KEY_MAP: Record<string, string> = {
+  'Candid Photography': 'candidPhotography',
+  Cinematography: 'cinematography',
+  'Traditional Photography': 'traditionalPhotography',
+  'Traditional Videography': 'traditionalVideography',
+  'Drone Pilot': 'dronePilot',
+  'Same-Day Editor': 'sameDayEditor',
+  'Album Designer': 'albumDesigner',
+  'Grip & Lighting': 'gripLighting',
+  'Audio & Sound': 'audioSound',
+  'Shoot Director': 'shootDirector',
+};
+
 export function TeamManagementClient({
   initialTeam = [],
   templates = [],
 }: TeamManagementClientProps) {
+  const { t } = useTranslation();
   const [team, setTeam] = useState<TeamMember[]>(initialTeam);
   const [searchTerm, setSearchTerm] = useState('');
   const [employmentFilter, setEmploymentFilter] = useState<string>('ALL');
@@ -339,7 +354,7 @@ export function TeamManagementClient({
     e.preventDefault();
 
     if (!formName.trim()) {
-      setFormError('Please enter member name.');
+      setFormError(t('settings.team.errEnterName'));
       return;
     }
 
@@ -370,11 +385,11 @@ export function TeamManagementClient({
             setTeam((prev) =>
               prev.map((m) => (m.id === editingMember.id ? { ...m, ...res.data } : m))
             );
-            toast.success(`Team member "${formName}" updated successfully!`);
+            toast.success(t('settings.team.toastMemberUpdated', { name: formName }));
             setIsFormOpen(false);
           } else {
-            setFormError(res.error || 'Failed to update team member');
-            toast.error(res.error || 'Failed to update team member');
+            setFormError(res.error || t('settings.team.toastUpdateFailed'));
+            toast.error(res.error || t('settings.team.toastUpdateFailed'));
           }
         } else {
           const res = await addTeamMemberAction({
@@ -405,18 +420,18 @@ export function TeamManagementClient({
               });
               setIsCredentialsModalOpen(true);
               setHasCopiedCredentials(false);
-              toast.success(`Staff member "${formName}" registered with auto-generated credentials!`);
+              toast.success(t('settings.team.toastStaffRegistered', { name: formName }));
             } else {
-              toast.success(`Freelance specialist "${formName}" registered and agreement snapshotted!`);
+              toast.success(t('settings.team.toastFreelancerRegistered', { name: formName }));
             }
           } else {
-            setFormError(res.error || 'Failed to create team member');
-            toast.error(res.error || 'Failed to create team member');
+            setFormError(res.error || t('settings.team.toastCreateFailed'));
+            toast.error(res.error || t('settings.team.toastCreateFailed'));
           }
         }
       } catch (err: any) {
-        setFormError(err?.message || 'An unexpected error occurred');
-        toast.error(err?.message || 'An unexpected error occurred');
+        setFormError(err?.message || t('hr.toastUnexpectedErr'));
+        toast.error(err?.message || t('hr.toastUnexpectedErr'));
       }
     });
   };
@@ -444,12 +459,12 @@ export function TeamManagementClient({
             email: res.data.email,
             temporaryPassword: res.data.temporaryPassword,
           });
-          toast.success(`Password reset successfully for ${resettingMember.name}!`);
+          toast.success(t('settings.team.toastPassResetSuccess', { name: resettingMember.name }));
         } else {
-          toast.error(res.error || 'Failed to reset password');
+          toast.error(res.error || t('settings.team.toastPassResetFailed'));
         }
       } catch (err: any) {
-        toast.error(err?.message || 'Failed to reset password');
+        toast.error(err?.message || t('settings.team.toastPassResetFailed'));
       }
     });
   };
@@ -458,8 +473,8 @@ export function TeamManagementClient({
   const handleToggleStatus = (member: TeamMember) => {
     const nextStatus = member.isActive === false;
     const confirmMessage = nextStatus
-      ? `Reactivate account for "${member.name}"? They will regain access to assignments and system login.`
-      : `Are you sure you want to deactivate "${member.name}"? This soft-deactivation protects historical contracts, assignments, and financial records while preventing login and future ceremony roster assignments.`;
+      ? t('settings.team.confirmReactivate', { name: member.name })
+      : t('settings.team.confirmDeactivate', { name: member.name });
 
     if (!confirm(confirmMessage)) return;
 
@@ -481,17 +496,17 @@ export function TeamManagementClient({
           }
           if (!nextStatus) {
             toast.warning(
-              `"${member.name}" deactivated. Login and future assignments are prevented; historical data remains intact.`,
+              t('settings.team.toastDeactivated', { name: member.name }),
               { duration: 6000 }
             );
           } else {
-            toast.success(`"${member.name}" activated successfully.`);
+            toast.success(t('settings.team.toastActivated', { name: member.name }));
           }
         } else {
-          toast.error(res.error || 'Failed to update member status');
+          toast.error(res.error || t('settings.team.toastStatusFailed'));
         }
       } catch (err: any) {
-        toast.error(err?.message || 'An unexpected error occurred');
+        toast.error(err?.message || t('hr.toastUnexpectedErr'));
       }
     });
   };
@@ -500,8 +515,8 @@ export function TeamManagementClient({
   const handleToggleBlacklist = (member: TeamMember) => {
     const targetStatus = !member.isBlacklisted;
     const confirmMessage = targetStatus
-      ? `Are you sure you want to blacklist "${member.name}"? They will be flagged on all event assignments.`
-      : `Remove blacklist restriction from "${member.name}"?`;
+      ? t('settings.team.confirmBlacklist', { name: member.name })
+      : t('settings.team.confirmUnblacklist', { name: member.name });
 
     if (!confirm(confirmMessage)) return;
 
@@ -519,14 +534,14 @@ export function TeamManagementClient({
           }
           toast.success(
             targetStatus
-              ? `${member.name} has been blacklisted.`
-              : `${member.name} restriction has been lifted.`
+              ? t('settings.team.toastBlacklisted', { name: member.name })
+              : t('settings.team.toastUnblacklisted', { name: member.name })
           );
         } else {
-          toast.error(res.error || 'Failed to update blacklist status');
+          toast.error(res.error || t('settings.team.toastBlacklistFailed'));
         }
       } catch (err: any) {
-        toast.error(err?.message || 'An error occurred');
+        toast.error(err?.message || t('hr.toastUnexpectedErr'));
       }
     });
   };
@@ -547,7 +562,7 @@ export function TeamManagementClient({
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="px-3 py-1 text-xs font-mono">
-            {team.length} Team Members Registered
+            {t('settings.team.membersRegistered', { count: team.length })}
           </Badge>
         </div>
 
@@ -555,13 +570,13 @@ export function TeamManagementClient({
           <Link href="/settings/agreements">
             <Button variant="outline" size="sm" type="button" className="gap-1.5 text-xs shadow-xs">
               <FileText className="w-3.5 h-3.5 text-primary" />
-              Agreement Templates
+              {t('settings.team.agreementTemplatesBtn')}
             </Button>
           </Link>
 
           <Button onClick={handleOpenAddMember} size="sm" className="gap-1.5 text-xs shadow-xs">
             <Plus className="w-3.5 h-3.5" />
-            Add Team Member
+            {t('settings.team.addMemberBtn')}
           </Button>
         </div>
       </div>
@@ -574,7 +589,7 @@ export function TeamManagementClient({
               <Users className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Total Crew</p>
+              <p className="text-xs font-medium text-muted-foreground">{t('settings.team.kpiTotalCrew')}</p>
               <h4 className="text-xl font-bold tracking-tight">{kpiStats.total}</h4>
             </div>
           </CardContent>
@@ -586,7 +601,7 @@ export function TeamManagementClient({
               <Briefcase className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-medium text-muted-foreground">In-House Staff</p>
+              <p className="text-xs font-medium text-muted-foreground">{t('settings.team.kpiInHouseStaff')}</p>
               <h4 className="text-xl font-bold tracking-tight text-blue-700 dark:text-blue-300">
                 {kpiStats.inHouse}
               </h4>
@@ -600,7 +615,7 @@ export function TeamManagementClient({
               <Camera className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Freelance Talent</p>
+              <p className="text-xs font-medium text-muted-foreground">{t('settings.team.kpiFreelanceTalent')}</p>
               <h4 className="text-xl font-bold tracking-tight text-amber-700 dark:text-amber-300">
                 {kpiStats.freelance}
               </h4>
@@ -614,7 +629,7 @@ export function TeamManagementClient({
               <ShieldAlert className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Blacklisted</p>
+              <p className="text-xs font-medium text-muted-foreground">{t('settings.team.kpiBlacklisted')}</p>
               <h4 className="text-xl font-bold tracking-tight text-red-700 dark:text-red-300">
                 {kpiStats.blacklisted}
               </h4>
@@ -631,7 +646,7 @@ export function TeamManagementClient({
             <div className="relative flex-1 w-full">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Search by name, email, phone, company, address, or skill..."
+                placeholder={t('settings.team.searchPlaceholder')}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-9 text-sm"
@@ -642,12 +657,12 @@ export function TeamManagementClient({
             <div className="w-full md:w-44">
               <Select value={employmentFilter} onValueChange={(val) => setEmploymentFilter(val || 'ALL')}>
                 <SelectTrigger className="w-full text-xs">
-                  <SelectValue placeholder="Employment Type" />
+                  <SelectValue placeholder={t('settings.team.employmentTypePlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">All Classifications</SelectItem>
-                  <SelectItem value="IN_HOUSE">In-House Only</SelectItem>
-                  <SelectItem value="FREELANCE">Freelance Only</SelectItem>
+                  <SelectItem value="ALL">{t('settings.team.allClassifications')}</SelectItem>
+                  <SelectItem value="IN_HOUSE">{t('settings.team.inHouseOnly')}</SelectItem>
+                  <SelectItem value="FREELANCE">{t('settings.team.freelanceOnly')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -656,12 +671,12 @@ export function TeamManagementClient({
             <div className="w-full md:w-36">
               <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val || 'ALL')}>
                 <SelectTrigger className="w-full text-xs">
-                  <SelectValue placeholder="Account Status" />
+                  <SelectValue placeholder={t('settings.team.accountStatusPlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">All Accounts</SelectItem>
-                  <SelectItem value="ACTIVE">Active ({kpiStats.active})</SelectItem>
-                  <SelectItem value="INACTIVE">Inactive ({kpiStats.inactive})</SelectItem>
+                  <SelectItem value="ALL">{t('settings.team.allAccounts')}</SelectItem>
+                  <SelectItem value="ACTIVE">{t('settings.team.activeCountOpt', { count: kpiStats.active })}</SelectItem>
+                  <SelectItem value="INACTIVE">{t('settings.team.inactiveCountOpt', { count: kpiStats.inactive })}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -670,12 +685,12 @@ export function TeamManagementClient({
             <div className="w-full md:w-40">
               <Select value={blacklistFilter} onValueChange={(val) => setBlacklistFilter(val || 'ALL')}>
                 <SelectTrigger className="w-full text-xs">
-                  <SelectValue placeholder="Compliance" />
+                  <SelectValue placeholder={t('settings.team.compliancePlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">All Compliance</SelectItem>
-                  <SelectItem value="ACTIVE">Good Standing</SelectItem>
-                  <SelectItem value="BLACKLISTED">Blacklisted ({kpiStats.blacklisted})</SelectItem>
+                  <SelectItem value="ALL">{t('settings.team.allCompliance')}</SelectItem>
+                  <SelectItem value="ACTIVE">{t('settings.team.goodStanding')}</SelectItem>
+                  <SelectItem value="BLACKLISTED">{t('settings.team.blacklistedCountOpt', { count: kpiStats.blacklisted })}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -688,13 +703,13 @@ export function TeamManagementClient({
         <Table>
           <TableHeader className="bg-muted/40">
             <TableRow>
-              <TableHead className="w-[280px]">Member & Role</TableHead>
-              <TableHead>Contact & Address</TableHead>
-              <TableHead>Employment Type</TableHead>
-              <TableHead>Skills & Specialization</TableHead>
-              <TableHead>Agreements</TableHead>
-              <TableHead>Compliance Status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="w-[280px]">{t('settings.team.colMemberRole')}</TableHead>
+              <TableHead>{t('settings.team.colContactAddress')}</TableHead>
+              <TableHead>{t('settings.team.colEmploymentType')}</TableHead>
+              <TableHead>{t('settings.team.colSkillsSpec')}</TableHead>
+              <TableHead>{t('settings.team.colAgreements')}</TableHead>
+              <TableHead>{t('settings.team.colComplianceStatus')}</TableHead>
+              <TableHead className="text-right">{t('common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -702,8 +717,8 @@ export function TeamManagementClient({
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                   <Users className="w-8 h-8 mx-auto opacity-40 mb-2" />
-                  <p className="font-medium text-sm">No team members found</p>
-                  <p className="text-xs">Try adjusting your filters or click &quot;Add Team Member&quot;.</p>
+                  <p className="font-medium text-sm">{t('settings.team.noMembersTitle')}</p>
+                  <p className="text-xs">{t('settings.team.noMembersDesc')}</p>
                 </TableCell>
               </TableRow>
             ) : (
@@ -757,7 +772,7 @@ export function TeamManagementClient({
                             {member.companyName ? (
                               <span className="font-medium text-foreground/80">{member.companyName} • </span>
                             ) : null}
-                            {member.designation || member.employeeCode || 'Team Member'}
+                            {member.designation || member.employeeCode || t('settings.team.teamMemberFallback')}
                           </div>
                         </div>
                       </div>
@@ -795,20 +810,20 @@ export function TeamManagementClient({
                             variant="outline"
                             className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 text-xs font-semibold"
                           >
-                            Freelancer
+                            {t('settings.team.freelancerBadge')}
                           </Badge>
                         ) : (
                           <Badge
                             variant="outline"
                             className="bg-blue-50 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300 text-xs font-semibold"
                           >
-                            In-House Staff
+                            {t('settings.team.kpiInHouseStaff')}
                           </Badge>
                         )}
                         {!isFreelancer && member.monthlySalary !== null && member.monthlySalary !== undefined && (
                           <div className="flex items-center gap-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mt-1">
                             <IndianRupee className="w-3 h-3 shrink-0" />
-                            <span>{Number(member.monthlySalary).toLocaleString('en-IN')}/mo</span>
+                            <span>{Number(member.monthlySalary).toLocaleString('en-IN')}{t('settings.team.perMonthShort')}</span>
                           </div>
                         )}
                       </div>
@@ -823,15 +838,15 @@ export function TeamManagementClient({
                               key={idx}
                               className="text-[10px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground font-medium"
                             >
-                              {skill}
+                              {PRESET_SKILL_KEY_MAP[skill] ? t(`settings.team.skills.${PRESET_SKILL_KEY_MAP[skill]}`) : skill}
                             </span>
                           ))
                         ) : (
-                          <span className="text-xs text-muted-foreground italic">General Crew</span>
+                          <span className="text-xs text-muted-foreground italic">{t('settings.team.generalCrew')}</span>
                         )}
                         {member.skills && member.skills.length > 3 && (
                           <span className="text-[10px] text-muted-foreground font-semibold">
-                            +{member.skills.length - 3} more
+                            {t('settings.team.moreCount', { count: member.skills.length - 3 })}
                           </span>
                         )}
                       </div>
@@ -844,19 +859,19 @@ export function TeamManagementClient({
                           <div className="flex items-center gap-1">
                             <FileCheck2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                              {acceptedAgreements.length} Signed
+                              {t('settings.team.signedCount', { count: acceptedAgreements.length })}
                             </span>
                           </div>
                           {member.userAgreements && member.userAgreements.length > acceptedAgreements.length && (
                             <span className="text-[10px] text-amber-600 font-medium block">
-                              {member.userAgreements.length - acceptedAgreements.length} Pending
+                              {t('settings.team.pendingCount', { count: member.userAgreements.length - acceptedAgreements.length })}
                             </span>
                           )}
                         </div>
                       ) : (
                         <div className="flex items-center gap-1 text-xs text-muted-foreground">
                           <FileText className="w-3.5 h-3.5 opacity-40 shrink-0" />
-                          <span className="italic">No contract attached</span>
+                          <span className="italic">{t('settings.team.noContractAttached')}</span>
                         </div>
                       )}
                     </TableCell>
@@ -870,12 +885,12 @@ export function TeamManagementClient({
                             className="text-xs font-semibold bg-zinc-100 text-zinc-600 border-zinc-300 dark:bg-zinc-800 dark:text-zinc-400 gap-1"
                           >
                             <UserX className="w-3 h-3 text-zinc-500" />
-                            Inactive
+                            {t('settings.branches.inactiveBadge')}
                           </Badge>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 px-2 py-0.5 rounded">
                             <CheckCircle2 className="w-3 h-3" />
-                            Active
+                            {t('common.status.active')}
                           </span>
                         )}
                         {member.isBlacklisted && (
@@ -884,7 +899,7 @@ export function TeamManagementClient({
                             className="text-[10px] font-bold gap-1"
                           >
                             <ShieldAlert className="w-2.5 h-2.5" />
-                            Blacklisted
+                            {t('settings.team.kpiBlacklisted')}
                           </Badge>
                         )}
                       </div>
@@ -898,10 +913,10 @@ export function TeamManagementClient({
                           size="sm"
                           onClick={() => handleOpenEditMember(member)}
                           className="h-8 px-2 text-xs gap-1 text-blue-600 hover:text-blue-700"
-                          title="Edit Member"
+                          title={t('settings.team.editMemberTooltip')}
                         >
                           <Edit className="w-3.5 h-3.5" />
-                          Edit
+                          {t('common.edit')}
                         </Button>
 
                         <Button
@@ -909,7 +924,7 @@ export function TeamManagementClient({
                           size="sm"
                           onClick={() => handleOpenDetail(member)}
                           className="h-8 px-2 text-xs gap-1"
-                          title="View Details"
+                          title={t('settings.team.viewDetailsTooltip')}
                         >
                           <Eye className="w-3.5 h-3.5 text-primary" />
                         </Button>
@@ -917,10 +932,10 @@ export function TeamManagementClient({
                         <DropdownMenu>
                           <DropdownMenuTrigger
                             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-                            title="More Options"
+                            title={t('settings.team.moreOptionsTooltip')}
                           >
                             <MoreHorizontal className="h-4 w-4" />
-                            <span className="sr-only">Actions</span>
+                            <span className="sr-only">{t('common.actions')}</span>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-48">
                             <DropdownMenuItem
@@ -935,12 +950,12 @@ export function TeamManagementClient({
                               {member.isActive === false ? (
                                 <>
                                   <UserCheck className="mr-2 h-4 w-4 text-emerald-600" />
-                                  <span>Activate Member</span>
+                                  <span>{t('settings.team.activateMember')}</span>
                                 </>
                               ) : (
                                 <>
                                   <UserX className="mr-2 h-4 w-4 text-amber-600" />
-                                  <span>Deactivate Member</span>
+                                  <span>{t('settings.team.deactivateMember')}</span>
                                 </>
                               )}
                             </DropdownMenuItem>
@@ -953,7 +968,7 @@ export function TeamManagementClient({
                                   className="cursor-pointer text-blue-700 focus:text-blue-800 dark:text-blue-400"
                                 >
                                   <KeyRound className="mr-2 h-4 w-4 text-blue-600 dark:text-blue-400" />
-                                  <span>Reset Password</span>
+                                  <span>{t('settings.team.resetPasswordAction')}</span>
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                               </>
@@ -969,7 +984,7 @@ export function TeamManagementClient({
                               }`}
                             >
                               <ShieldAlert className="mr-2 h-4 w-4" />
-                              <span>{member.isBlacklisted ? 'Lift Blacklist' : 'Flag / Blacklist'}</span>
+                              <span>{member.isBlacklisted ? t('settings.team.liftBlacklist') : t('settings.team.flagBlacklist')}</span>
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -989,12 +1004,12 @@ export function TeamManagementClient({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Users className="w-5 h-5 text-primary" />
-              {editingMember ? `Edit Member: ${editingMember.name}` : 'Register New Team Member'}
+              {editingMember ? t('settings.team.modalEditTitle', { name: editingMember.name }) : t('settings.team.modalRegisterTitle')}
             </DialogTitle>
             <DialogDescription>
               {editingMember
-                ? 'Update talent details, address, company profile, and equipment.'
-                : 'Onboard an in-house crew technician or freelance specialist with automatic agreement snapshotting.'}
+                ? t('settings.team.modalEditDesc')
+                : t('settings.team.modalRegisterDesc')}
             </DialogDescription>
           </DialogHeader>
 
@@ -1009,10 +1024,10 @@ export function TeamManagementClient({
             {/* Basic Info */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="memberName">Full Name *</Label>
+                <Label htmlFor="memberName">{t('settings.team.fullNameStar')}</Label>
                 <Input
                   id="memberName"
-                  placeholder="e.g., Arjun Verma"
+                  placeholder={t('settings.team.fullNamePlaceholder')}
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   required
@@ -1021,14 +1036,14 @@ export function TeamManagementClient({
 
               <div className="space-y-1.5">
                 <Label htmlFor="memberEmail">
-                  Email Address {formEmploymentType === EmploymentType.IN_HOUSE ? '(Optional — Auto-generated)' : ''}
+                  {t('settings.team.emailLabel')} {formEmploymentType === EmploymentType.IN_HOUSE ? t('settings.team.emailOptionalHint') : ''}
                 </Label>
                 <Input
                   id="memberEmail"
                   type="email"
                   placeholder={
                     formEmploymentType === EmploymentType.IN_HOUSE
-                      ? 'Leave blank to auto-generate standardized studio email'
+                      ? t('settings.team.emailAutoPlaceholder')
                       : 'arjun@example.com'
                   }
                   value={formEmail}
@@ -1039,7 +1054,7 @@ export function TeamManagementClient({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="memberPhone">Phone Number</Label>
+                <Label htmlFor="memberPhone">{t('settings.tenant.phoneNumber')}</Label>
                 <Input
                   id="memberPhone"
                   placeholder="+91 98765 43210"
@@ -1049,10 +1064,10 @@ export function TeamManagementClient({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="memberDesignation">Job Title / Designation</Label>
+                <Label htmlFor="memberDesignation">{t('settings.team.designationLabel')}</Label>
                 <Input
                   id="memberDesignation"
-                  placeholder="e.g., Senior Video Editor"
+                  placeholder={t('settings.team.designationPlaceholder')}
                   value={formDesignation}
                   onChange={(e) => setFormDesignation(e.target.value)}
                 />
@@ -1060,19 +1075,19 @@ export function TeamManagementClient({
 
               {formEmploymentType === EmploymentType.IN_HOUSE && (
                 <div className="space-y-1.5 col-span-1 sm:col-span-2">
-                  <Label htmlFor="memberRole">System Access Role</Label>
+                  <Label htmlFor="memberRole">{t('settings.team.systemAccessRoleLabel')}</Label>
                   <Select value={formRole} onValueChange={(val) => setFormRole(val || '')}>
                     <SelectTrigger id="memberRole" className="w-full">
-                      <SelectValue placeholder="Assign organizational role (optional)" />
+                      <SelectValue placeholder={t('settings.team.assignRolePlaceholder')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="BRANCH_MANAGER">Branch Manager (Branch Operations)</SelectItem>
-                      <SelectItem value="PROJECT_MANAGER">Project Manager (Shoot Logistics & Delivery)</SelectItem>
-                      <SelectItem value="SALES_MANAGER">Sales Manager (CRM, Quotes & Conversion)</SelectItem>
-                      <SelectItem value="EDITOR">Post-Production Editor (Cut & Master Delivery)</SelectItem>
-                      <SelectItem value="DESIGNER">Graphic / Album Designer (Proofing & Print)</SelectItem>
-                      <SelectItem value="FREELANCER">External Contractor</SelectItem>
-                      <SelectItem value="Admin">Tenant Administrator</SelectItem>
+                      <SelectItem value="BRANCH_MANAGER">{t('settings.team.roleBranchManager')}</SelectItem>
+                      <SelectItem value="PROJECT_MANAGER">{t('settings.team.roleProjectManager')}</SelectItem>
+                      <SelectItem value="SALES_MANAGER">{t('settings.team.roleSalesManager')}</SelectItem>
+                      <SelectItem value="EDITOR">{t('settings.team.roleEditor')}</SelectItem>
+                      <SelectItem value="DESIGNER">{t('settings.team.roleDesigner')}</SelectItem>
+                      <SelectItem value="FREELANCER">{t('settings.team.roleFreelancer')}</SelectItem>
+                      <SelectItem value="Admin">{t('settings.team.roleAdmin')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1084,11 +1099,11 @@ export function TeamManagementClient({
               <div className="space-y-1.5">
                 <Label htmlFor="memberCompany" className="flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
-                  Business / Studio Name
+                  {t('settings.team.businessNameLabel')}
                 </Label>
                 <Input
                   id="memberCompany"
-                  placeholder="e.g., Verma Visuals Studio"
+                  placeholder={t('settings.team.businessNamePlaceholder')}
                   value={formCompanyName}
                   onChange={(e) => setFormCompanyName(e.target.value)}
                 />
@@ -1097,11 +1112,11 @@ export function TeamManagementClient({
               <div className="space-y-1.5">
                 <Label htmlFor="memberAddress" className="flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-muted-foreground" />
-                  Residential / Studio Address
+                  {t('settings.team.addressLabel')}
                 </Label>
                 <Input
                   id="memberAddress"
-                  placeholder="e.g., 402 Lotus Hub, Mumbai"
+                  placeholder={t('settings.team.addressPlaceholder')}
                   value={formAddress}
                   onChange={(e) => setFormAddress(e.target.value)}
                 />
@@ -1110,20 +1125,20 @@ export function TeamManagementClient({
 
             {/* Employment Type */}
             <div className="space-y-1.5">
-              <Label htmlFor="memberEmpType">Employment Classification *</Label>
+              <Label htmlFor="memberEmpType">{t('settings.team.empClassificationStar')}</Label>
               <Select
                 value={formEmploymentType}
                 onValueChange={(val) => handleEmploymentTypeChange((val as EmploymentType) || EmploymentType.IN_HOUSE)}
               >
                 <SelectTrigger id="memberEmpType" className="w-full">
-                  <SelectValue placeholder="Select classification" />
+                  <SelectValue placeholder={t('settings.team.selectClassification')} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={EmploymentType.IN_HOUSE}>
-                    In-House Staff (Monthly Payroll)
+                    {t('settings.team.empInHouseOption')}
                   </SelectItem>
                   <SelectItem value={EmploymentType.FREELANCE}>
-                    Freelance Specialist (Per-Event Payout & NDA Contract)
+                    {t('settings.team.empFreelanceOption')}
                   </SelectItem>
                 </SelectContent>
               </Select>
@@ -1134,7 +1149,7 @@ export function TeamManagementClient({
               <div className="space-y-1.5 p-3 rounded-lg border bg-blue-50/50 border-blue-200 dark:bg-blue-950/30 dark:border-blue-800">
                 <Label htmlFor="memberSalary" className="flex items-center gap-1.5 text-xs font-semibold text-blue-900 dark:text-blue-200">
                   <IndianRupee className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  Monthly Salary (₹)
+                  {t('settings.team.monthlySalaryLabel')}
                 </Label>
                 <Input
                   id="memberSalary"
@@ -1147,7 +1162,7 @@ export function TeamManagementClient({
                   className="bg-background text-xs"
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  Fixed monthly base compensation for full-time studio personnel.
+                  {t('settings.team.monthlySalaryHint')}
                 </p>
               </div>
             )}
@@ -1164,19 +1179,19 @@ export function TeamManagementClient({
                 {formEmploymentType === EmploymentType.FREELANCE ? (
                   <>
                     <Camera className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <span>Freelance Specialist Onboarding Workflow</span>
+                    <span>{t('settings.team.workflowFreelanceTitle')}</span>
                   </>
                 ) : (
                   <>
                     <Briefcase className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                    <span>In-House Personnel Workflow</span>
+                    <span>{t('settings.team.workflowInHouseTitle')}</span>
                   </>
                 )}
               </div>
               <p className="text-[11px] opacity-90">
                 {formEmploymentType === EmploymentType.FREELANCE
-                  ? 'Freelancers require equipment registration and an immutable signed agreement snapshot before ceremony deployment.'
-                  : 'In-house crew are managed via standard payroll. Service agreements are optional.'}
+                  ? t('settings.team.workflowFreelanceDesc')
+                  : t('settings.team.workflowInHouseDesc')}
               </p>
 
               {/* Default Agreement Template Selection (With Auto-Selection) */}
@@ -1184,11 +1199,11 @@ export function TeamManagementClient({
                 <div className="pt-2 border-t border-border/40 space-y-1.5">
                   <Label htmlFor="assignTpl" className="text-xs font-medium flex items-center gap-1">
                     <FileCheck2 className="w-3.5 h-3.5 text-primary" />
-                    Attach Onboarding Agreement Template (Auto-Interpolates Tags):
+                    {t('settings.team.attachTplLabel')}
                   </Label>
                   <Select value={formTemplateId} onValueChange={(v) => setFormTemplateId(v || '')}>
                     <SelectTrigger id="assignTpl" className="bg-background text-xs">
-                      <SelectValue placeholder="Select agreement template" />
+                      <SelectValue placeholder={t('settings.team.selectTplPlaceholder')} />
                     </SelectTrigger>
                     <SelectContent>
                       {templates.map((tpl) => (
@@ -1199,7 +1214,9 @@ export function TeamManagementClient({
                     </SelectContent>
                   </Select>
                   <p className="text-[10px] text-muted-foreground">
-                    Tags like {`{{freelancer_name}}`}, {`{{freelancer_phone}}`}, {`{{company_name}}`}, and {`{{address}}`} will be permanently compiled into an immutable legal snapshot.
+                    {t('settings.team.tplTagsHint', {
+                      tags: '{{freelancer_name}}, {{freelancer_phone}}, {{company_name}}, {{address}}',
+                    })}
                   </p>
                 </div>
               )}
@@ -1210,16 +1227,16 @@ export function TeamManagementClient({
               <div className="flex items-center justify-between">
                 <Label htmlFor="memberEquip" className="flex items-center gap-1">
                   <Wrench className="w-3.5 h-3.5 text-muted-foreground" />
-                  Production Gear & Equipment List
+                  {t('settings.team.gearListLabel')}
                 </Label>
                 {formEmploymentType === EmploymentType.FREELANCE && (
-                  <span className="text-[10px] text-amber-600 font-medium">Recommended for Freelancers</span>
+                  <span className="text-[10px] text-amber-600 font-medium">{t('settings.team.recommendedFreelancers')}</span>
                 )}
               </div>
               <Textarea
                 id="memberEquip"
                 rows={2}
-                placeholder="e.g., Sony FX3, 24-70mm GM II, DJI Ronin RS3 Pro, DJI Mavic 3 Cine"
+                placeholder={t('settings.team.gearPlaceholder')}
                 value={formEquipment}
                 onChange={(e) => setFormEquipment(e.target.value)}
                 className="text-xs"
@@ -1230,11 +1247,14 @@ export function TeamManagementClient({
             <div className="space-y-2">
               <Label className="flex items-center gap-1 text-xs">
                 <Sparkles className="w-3.5 h-3.5 text-primary" />
-                Skills & Specializations
+                {t('settings.team.skillsLabel')}
               </Label>
               <div className="flex flex-wrap gap-1.5">
                 {PRESET_SKILLS.map((skill) => {
                   const isSelected = formSkills.includes(skill);
+                  const displaySkill = PRESET_SKILL_KEY_MAP[skill]
+                    ? t(`settings.team.skills.${PRESET_SKILL_KEY_MAP[skill]}`)
+                    : skill;
                   return (
                     <button
                       key={skill}
@@ -1247,7 +1267,7 @@ export function TeamManagementClient({
                       }`}
                     >
                       {isSelected && <Check className="w-3 h-3" />}
-                      {skill}
+                      {displaySkill}
                     </button>
                   );
                 })}
@@ -1256,7 +1276,7 @@ export function TeamManagementClient({
               {/* Custom Skill Input */}
               <div className="flex items-center gap-2 pt-1">
                 <Input
-                  placeholder="Type other skill and hit enter..."
+                  placeholder={t('settings.team.customSkillPlaceholder')}
                   value={customSkillInput}
                   onChange={(e) => setCustomSkillInput(e.target.value)}
                   onKeyDown={handleAddCustomSkill}
@@ -1269,7 +1289,7 @@ export function TeamManagementClient({
                   onClick={handleAddCustomSkill}
                   className="h-8 text-xs"
                 >
-                  Add Skill
+                  {t('settings.team.addSkillBtn')}
                 </Button>
               </div>
 
@@ -1281,7 +1301,7 @@ export function TeamManagementClient({
                       variant="secondary"
                       className="text-[11px] gap-1 pl-2 pr-1 py-0.5"
                     >
-                      {s}
+                      {PRESET_SKILL_KEY_MAP[s] ? t(`settings.team.skills.${PRESET_SKILL_KEY_MAP[s]}`) : s}
                       <button
                         type="button"
                         onClick={() => handleRemoveSkill(s)}
@@ -1300,18 +1320,18 @@ export function TeamManagementClient({
               <div className="space-y-1.5 p-3 bg-muted/30 border rounded-lg">
                 <Label htmlFor="memberPassword" className="text-xs flex items-center gap-1">
                   <KeyRound className="w-3.5 h-3.5 text-muted-foreground" />
-                  Initial Login Password (Optional)
+                  {t('settings.team.initialPassLabel')}
                 </Label>
                 <Input
                   id="memberPassword"
                   type="password"
-                  placeholder="Defaults to: Pratima@123"
+                  placeholder={t('settings.team.initialPassPlaceholder')}
                   value={formPassword}
                   onChange={(e) => setFormPassword(e.target.value)}
                   className="text-xs h-8"
                 />
                 <p className="text-[10px] text-muted-foreground">
-                  The user can change their password anytime via their security settings.
+                  {t('settings.team.initialPassHint')}
                 </p>
               </div>
             )}
@@ -1323,18 +1343,18 @@ export function TeamManagementClient({
                 onClick={() => setIsFormOpen(false)}
                 disabled={isSaving}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isSaving} className="gap-1.5">
                 {isSaving ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Saving...
+                    {t('common.saving')}
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    {editingMember ? 'Save Changes' : 'Register Member'}
+                    {editingMember ? t('common.saveChanges') : t('settings.team.registerMemberBtn')}
                   </>
                 )}
               </Button>
@@ -1349,10 +1369,10 @@ export function TeamManagementClient({
           <DialogHeader>
             <div className="flex items-center gap-2 text-emerald-600">
               <ShieldCheck className="h-6 w-6" />
-              <DialogTitle className="text-lg font-bold">Staff Login Credentials Created</DialogTitle>
+              <DialogTitle className="text-lg font-bold">{t('settings.team.credsTitle')}</DialogTitle>
             </div>
             <DialogDescription className="text-xs">
-              Official ERP portal credentials have been provisioned for <strong>{newCredentials?.name}</strong>. Provide these details to the staff member.
+              {t('settings.team.credsDescPrefix')} <strong>{newCredentials?.name}</strong>{t('settings.team.credsDescSuffix')}
             </DialogDescription>
           </DialogHeader>
 
@@ -1361,7 +1381,7 @@ export function TeamManagementClient({
               <div className="p-4 bg-muted/40 rounded-xl border space-y-3">
                 <div>
                   <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    Login Email / Username
+                    {t('settings.team.loginEmailLabel')}
                   </label>
                   <div className="flex items-center justify-between gap-2 mt-1 p-2 bg-background rounded-md border text-xs font-mono select-all">
                     <span>{newCredentials.email}</span>
@@ -1372,7 +1392,7 @@ export function TeamManagementClient({
                       className="h-6 px-2 text-xs"
                       onClick={() => {
                         navigator.clipboard.writeText(newCredentials.email);
-                        toast.success('Email copied to clipboard!');
+                        toast.success(t('settings.team.toastEmailCopied'));
                       }}
                     >
                       <Copy className="h-3 w-3" />
@@ -1382,7 +1402,7 @@ export function TeamManagementClient({
 
                 <div>
                   <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    Temporary Password
+                    {t('settings.team.tempPassLabel')}
                   </label>
                   <div className="flex items-center justify-between gap-2 mt-1 p-2 bg-background rounded-md border text-xs font-mono font-bold text-primary select-all">
                     <span>{newCredentials.temporaryPassword}</span>
@@ -1393,7 +1413,7 @@ export function TeamManagementClient({
                       className="h-6 px-2 text-xs"
                       onClick={() => {
                         navigator.clipboard.writeText(newCredentials.temporaryPassword);
-                        toast.success('Password copied to clipboard!');
+                        toast.success(t('settings.team.toastPassCopied'));
                       }}
                     >
                       <Copy className="h-3 w-3" />
@@ -1403,7 +1423,7 @@ export function TeamManagementClient({
               </div>
 
               <div className="p-3 bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 rounded-lg text-xs text-blue-900 dark:text-blue-300">
-                <span className="font-semibold">Security Notice:</span> The employee can use these credentials to log in at the studio portal immediately.
+                <span className="font-semibold">{t('settings.team.securityNoticeLabel')}</span> {t('settings.team.securityNoticeText')}
               </div>
             </div>
           )}
@@ -1419,23 +1439,23 @@ export function TeamManagementClient({
                 const text = `FRAMIQ Staff Login\nStaff: ${newCredentials.name}\nPortal: ${portalUrl}\nEmail: ${newCredentials.email}\nTemporary Password: ${newCredentials.temporaryPassword}`;
                 navigator.clipboard.writeText(text);
                 setHasCopiedCredentials(true);
-                toast.success('All login credentials copied to clipboard!');
+                toast.success(t('settings.team.toastCredsCopied'));
               }}
             >
               {hasCopiedCredentials ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  Copied!
+                  {t('settings.team.copiedBtn')}
                 </>
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5" />
-                  Copy Login Details
+                  {t('settings.team.copyLoginDetailsBtn')}
                 </>
               )}
             </Button>
             <Button type="button" onClick={() => setIsCredentialsModalOpen(false)}>
-              Done
+              {t('settings.team.doneBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1447,10 +1467,10 @@ export function TeamManagementClient({
           <DialogHeader>
             <div className="flex items-center gap-2 text-blue-600">
               <KeyRound className="h-5 w-5" />
-              <DialogTitle className="text-lg font-bold">Reset Staff Password</DialogTitle>
+              <DialogTitle className="text-lg font-bold">{t('settings.team.resetModalTitle')}</DialogTitle>
             </div>
             <DialogDescription className="text-xs">
-              Reset login credentials for <strong>{resettingMember?.name}</strong> ({resettingMember?.email}).
+              {t('settings.team.resetModalDescPrefix')} <strong>{resettingMember?.name}</strong> ({resettingMember?.email}).
             </DialogDescription>
           </DialogHeader>
 
@@ -1459,11 +1479,11 @@ export function TeamManagementClient({
               <div className="p-4 bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 rounded-xl space-y-3">
                 <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-semibold text-xs">
                   <CheckCircle2 className="h-4 w-4" />
-                  Password Successfully Reset
+                  {t('settings.team.passResetDoneTitle')}
                 </div>
                 <div>
                   <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    New Temporary Password
+                    {t('settings.team.newTempPassLabel')}
                   </label>
                   <div className="flex items-center justify-between gap-2 mt-1 p-2 bg-background rounded-md border text-xs font-mono font-bold text-primary select-all">
                     <span>{resetResult.temporaryPassword}</span>
@@ -1474,7 +1494,7 @@ export function TeamManagementClient({
                       className="h-6 px-2 text-xs"
                       onClick={() => {
                         navigator.clipboard.writeText(resetResult.temporaryPassword);
-                        toast.success('Temporary password copied!');
+                        toast.success(t('settings.team.toastTempPassCopied'));
                       }}
                     >
                       <Copy className="h-3 w-3" />
@@ -1493,23 +1513,23 @@ export function TeamManagementClient({
                     const text = `FRAMIQ Password Reset\nStaff: ${resettingMember.name}\nEmail: ${resetResult.email}\nTemporary Password: ${resetResult.temporaryPassword}`;
                     navigator.clipboard.writeText(text);
                     setHasCopiedReset(true);
-                    toast.success('Credentials copied to clipboard!');
+                    toast.success(t('settings.team.toastResetDetailsCopied'));
                   }}
                 >
                   {hasCopiedReset ? (
                     <>
                       <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      Copied!
+                      {t('settings.team.copiedBtn')}
                     </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      Copy Details
+                      {t('settings.team.copyDetailsBtn')}
                     </>
                   )}
                 </Button>
                 <Button type="button" onClick={() => setIsResetPasswordOpen(false)}>
-                  Close
+                  {t('common.close')}
                 </Button>
               </DialogFooter>
             </div>
@@ -1517,18 +1537,18 @@ export function TeamManagementClient({
             <div className="space-y-4 py-2">
               <div className="space-y-2">
                 <Label htmlFor="resetPasswordInput" className="text-xs">
-                  Custom New Password (Optional)
+                  {t('settings.team.customNewPassLabel')}
                 </Label>
                 <Input
                   id="resetPasswordInput"
                   type="password"
-                  placeholder="Leave empty to auto-generate a secure random password"
+                  placeholder={t('settings.team.customNewPassPlaceholder')}
                   value={resetCustomPassword}
                   onChange={(e) => setResetCustomPassword(e.target.value)}
                   className="text-xs"
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  If left empty, a secure temporary password will be automatically generated.
+                  {t('settings.team.customNewPassHint')}
                 </p>
               </div>
 
@@ -1539,7 +1559,7 @@ export function TeamManagementClient({
                   onClick={() => setIsResetPasswordOpen(false)}
                   disabled={isResetting}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="button"
@@ -1550,12 +1570,12 @@ export function TeamManagementClient({
                   {isResetting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Resetting...
+                      {t('settings.team.resettingBtn')}
                     </>
                   ) : (
                     <>
                       <KeyRound className="h-4 w-4" />
-                      Confirm Password Reset
+                      {t('settings.team.confirmPassResetBtn')}
                     </>
                   )}
                 </Button>
@@ -1588,16 +1608,16 @@ export function TeamManagementClient({
                       {selectedMember.name}
                       {selectedMember.isBlacklisted && (
                         <Badge variant="destructive" className="text-[10px]">
-                          Blacklisted
+                          {t('settings.team.kpiBlacklisted')}
                         </Badge>
                       )}
                     </DialogTitle>
                     <DialogDescription className="text-xs flex items-center gap-1.5 flex-wrap">
                       {selectedMember.companyName ? `${selectedMember.companyName} • ` : ''}
-                      {selectedMember.designation || 'Team Specialist'} •{' '}
+                      {selectedMember.designation || t('settings.team.teamSpecialistFallback')} •{' '}
                       {selectedMember.employmentType === 'FREELANCE'
-                        ? 'Freelance Specialist'
-                        : 'In-House Personnel'}
+                        ? t('settings.team.freelanceSpecialistBadge')
+                        : t('settings.team.inHousePersonnelBadge')}
                       <Badge
                         variant={selectedMember.isActive !== false ? 'outline' : 'secondary'}
                         className={`text-[10px] ml-1 ${
@@ -1606,7 +1626,7 @@ export function TeamManagementClient({
                             : 'bg-zinc-100 text-zinc-600 border-zinc-300'
                         }`}
                       >
-                        {selectedMember.isActive !== false ? 'Active Account' : 'Inactive'}
+                        {selectedMember.isActive !== false ? t('settings.team.activeAccountBadge') : t('settings.branches.inactiveBadge')}
                       </Badge>
                     </DialogDescription>
                   </div>
@@ -1617,20 +1637,20 @@ export function TeamManagementClient({
                 {/* Contact & Business Section */}
                 <div className="grid grid-cols-2 gap-3 p-3 bg-muted/40 rounded-lg">
                   <div>
-                    <span className="text-muted-foreground font-medium">Email:</span>
+                    <span className="text-muted-foreground font-medium">{t('common.email')}:</span>
                     <p className="font-semibold text-foreground truncate mt-0.5">
                       {selectedMember.email}
                     </p>
                   </div>
                   <div>
-                    <span className="text-muted-foreground font-medium">Phone:</span>
+                    <span className="text-muted-foreground font-medium">{t('common.phone')}:</span>
                     <p className="font-semibold text-foreground mt-0.5">
-                      {selectedMember.phone || 'Not recorded'}
+                      {selectedMember.phone || t('settings.team.phoneNotRecorded')}
                     </p>
                   </div>
                   {selectedMember.companyName && (
                     <div className="col-span-2">
-                      <span className="text-muted-foreground font-medium">Business / Entity:</span>
+                      <span className="text-muted-foreground font-medium">{t('settings.team.businessEntityLabel')}</span>
                       <p className="font-semibold text-foreground mt-0.5">
                         {selectedMember.companyName}
                       </p>
@@ -1638,7 +1658,7 @@ export function TeamManagementClient({
                   )}
                   {selectedMember.address && (
                     <div className="col-span-2">
-                      <span className="text-muted-foreground font-medium">Registered Address:</span>
+                      <span className="text-muted-foreground font-medium">{t('settings.team.registeredAddressLabel')}</span>
                       <p className="font-semibold text-foreground mt-0.5">
                         {selectedMember.address}
                       </p>
@@ -1646,12 +1666,12 @@ export function TeamManagementClient({
                   )}
                   {selectedMember.employmentType === 'IN_HOUSE' && (
                     <div className="col-span-2">
-                      <span className="text-muted-foreground font-medium">Monthly Compensation:</span>
+                      <span className="text-muted-foreground font-medium">{t('settings.team.monthlyCompLabel')}</span>
                       <p className="font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5 flex items-center gap-1">
                         <IndianRupee className="w-3.5 h-3.5" />
                         {selectedMember.monthlySalary !== null && selectedMember.monthlySalary !== undefined
-                          ? `₹${Number(selectedMember.monthlySalary).toLocaleString('en-IN')}/month`
-                          : 'Not specified'}
+                          ? `₹${Number(selectedMember.monthlySalary).toLocaleString('en-IN')}${t('settings.team.perMonthFull')}`
+                          : t('settings.team.notSpecified')}
                       </p>
                     </div>
                   )}
@@ -1660,17 +1680,17 @@ export function TeamManagementClient({
                 {/* Skills */}
                 <div className="space-y-1.5">
                   <span className="text-muted-foreground font-semibold uppercase text-[10px] tracking-wider">
-                    Specializations & Skills
+                    {t('settings.team.skillsLabel')}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {selectedMember.skills && selectedMember.skills.length > 0 ? (
                       selectedMember.skills.map((skill, idx) => (
                         <Badge key={idx} variant="secondary" className="text-xs">
-                          {skill}
+                          {PRESET_SKILL_KEY_MAP[skill] ? t(`settings.team.skills.${PRESET_SKILL_KEY_MAP[skill]}`) : skill}
                         </Badge>
                       ))
                     ) : (
-                      <p className="text-muted-foreground italic">No specialized skills tagged.</p>
+                      <p className="text-muted-foreground italic">{t('settings.team.noSkillsTagged')}</p>
                     )}
                   </div>
                 </div>
@@ -1678,14 +1698,14 @@ export function TeamManagementClient({
                 {/* Equipment & Gear */}
                 <div className="space-y-1.5">
                   <span className="text-muted-foreground font-semibold uppercase text-[10px] tracking-wider">
-                    Equipment & Production Gear
+                    {t('settings.team.equipHeaderLabel')}
                   </span>
                   <div className="p-3 border rounded-lg bg-card text-foreground">
                     {selectedMember.equipmentList ? (
                       <p className="whitespace-pre-line">{selectedMember.equipmentList}</p>
                     ) : (
                       <p className="text-muted-foreground italic">
-                        No equipment registered yet.
+                        {t('settings.team.noEquipRegistered')}
                       </p>
                     )}
                   </div>
@@ -1694,7 +1714,7 @@ export function TeamManagementClient({
                 {/* Legal Agreements Snapshot List */}
                 <div className="space-y-1.5">
                   <span className="text-muted-foreground font-semibold uppercase text-[10px] tracking-wider">
-                    Legal Agreements & Snapshots
+                    {t('settings.team.legalAgreementsHeader')}
                   </span>
                   <div className="space-y-2">
                     {selectedMember.userAgreements && selectedMember.userAgreements.length > 0 ? (
@@ -1707,10 +1727,10 @@ export function TeamManagementClient({
                             <FileText className="w-4 h-4 text-primary" />
                             <div>
                               <span className="font-semibold text-foreground block">
-                                {asgn.template?.name || 'Contract Agreement'}
+                                {asgn.template?.name || t('settings.team.contractAgreementFallback')}
                               </span>
                               <span className="text-[10px] text-muted-foreground">
-                                Status: {asgn.status}
+                                {t('settings.team.statusColon', { status: asgn.status })}
                               </span>
                             </div>
                           </div>
@@ -1723,7 +1743,7 @@ export function TeamManagementClient({
                                 className="h-7 px-2 text-[11px] gap-1"
                               >
                                 <ScrollText className="w-3.5 h-3.5 text-primary" />
-                                View Snapshot
+                                {t('settings.team.viewSnapshotBtn')}
                               </Button>
                             )}
                             <Badge
@@ -1737,7 +1757,7 @@ export function TeamManagementClient({
                       ))
                     ) : (
                       <p className="text-muted-foreground italic p-2 rounded border border-dashed text-center">
-                        No contracts or NDA agreements linked yet.
+                        {t('settings.team.noContractsLinked')}
                       </p>
                     )}
                   </div>
@@ -1755,7 +1775,7 @@ export function TeamManagementClient({
                     className="gap-1 text-xs"
                   >
                     <Edit className="w-3.5 h-3.5" />
-                    Edit Profile
+                    {t('settings.team.editProfileBtn')}
                   </Button>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -1773,12 +1793,12 @@ export function TeamManagementClient({
                       {selectedMember.isActive !== false ? (
                         <>
                           <UserX className="w-3.5 h-3.5" />
-                          Deactivate
+                          {t('settings.team.deactivateBtn')}
                         </>
                       ) : (
                         <>
                           <UserCheck className="w-3.5 h-3.5" />
-                          Activate
+                          {t('settings.team.activateBtn')}
                         </>
                       )}
                     </Button>
@@ -1791,14 +1811,14 @@ export function TeamManagementClient({
                       {isPending ? (
                         <Loader2 className="w-4 h-4 animate-spin mr-1" />
                       ) : null}
-                      {selectedMember.isBlacklisted ? 'Lift Blacklist' : 'Blacklist Member'}
+                      {selectedMember.isBlacklisted ? t('settings.team.liftBlacklist') : t('settings.team.blacklistMemberBtn')}
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => setIsDetailOpen(false)}
                     >
-                      Close
+                      {t('common.close')}
                     </Button>
                   </div>
                 </div>
@@ -1816,20 +1836,22 @@ export function TeamManagementClient({
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <ScrollText className="w-5 h-5 text-primary" />
-                  Immutable Legal Snapshot: {snapshotAgreement.template?.name || 'Contract Agreement'}
+                  {t('settings.team.snapshotModalTitle', {
+                    name: snapshotAgreement.template?.name || t('settings.team.contractAgreementFallback'),
+                  })}
                 </DialogTitle>
                 <DialogDescription>
-                  Permanently compiled agreement snapshot with interpolated artist and business details.
+                  {t('settings.team.snapshotModalDesc')}
                 </DialogDescription>
               </DialogHeader>
 
               <div className="p-4 bg-muted/30 border rounded-xl font-mono text-xs whitespace-pre-wrap leading-relaxed">
-                {snapshotAgreement.compiledContent || 'No compiled snapshot content available.'}
+                {snapshotAgreement.compiledContent || t('settings.team.noSnapshotContent')}
               </div>
 
               <DialogFooter className="pt-2">
                 <Button variant="outline" onClick={() => setIsSnapshotOpen(false)}>
-                  Close
+                  {t('common.close')}
                 </Button>
               </DialogFooter>
             </>

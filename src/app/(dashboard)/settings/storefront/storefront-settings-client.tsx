@@ -66,6 +66,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/providers/i18n-context';
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -80,6 +81,7 @@ interface StorefrontSettingsClientProps {
 }
 
 export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClientProps) {
+  const { t } = useTranslation();
   const { tenant, commitmentTenets, byosCapability, gmb, publicBaseUrl } = initialData;
 
   const [config, setConfig] = useState<StorefrontConfig>(initialData.config);
@@ -108,11 +110,11 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
     slot: 'hero' | 'og'
   ): Promise<{ url: string; storageKey: string } | null> => {
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
-      toast.error('Please upload a JPEG, PNG, WebP, or AVIF image.');
+      toast.error(t('settings.storefront.toastInvalidImageType'));
       return null;
     }
     if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
-      toast.error('Image file size must be under 5 MB.');
+      toast.error(t('settings.storefront.toastMaxSize'));
       return null;
     }
 
@@ -126,7 +128,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
       });
 
       if (!initRes.success || !initRes.data) {
-        toast.error(initRes.error || 'Could not initialize BYOS upload.');
+        toast.error(initRes.error || t('settings.storefront.toastInitByosFailed'));
         return null;
       }
 
@@ -141,13 +143,13 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             xhr.setRequestHeader(k, v);
           });
           xhr.onload = () => resolve({ status: xhr.status, responseText: xhr.responseText });
-          xhr.onerror = () => reject(new Error('Network error during direct BYOS upload (check bucket CORS).'));
+          xhr.onerror = () => reject(new Error(t('settings.storefront.toastUploadUnexpected')));
           xhr.send(file);
         }
       );
 
       if (uploadResponse.status < 200 || uploadResponse.status >= 300) {
-        toast.error(`BYOS upload rejected (HTTP ${uploadResponse.status}). Check your storage CORS/permissions.`);
+        toast.error(t('settings.storefront.toastUploadHttpError', { status: uploadResponse.status }));
         return null;
       }
 
@@ -171,7 +173,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
       }
 
       if (!resolvedKey || !resolvedUrl) {
-        toast.error('Upload succeeded, but failed to extract a valid public image reference.');
+        toast.error(t('settings.storefront.toastExtractRefFailed'));
         return null;
       }
 
@@ -186,13 +188,13 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
       });
 
       if (!finRes.success || !finRes.data) {
-        toast.error(finRes.error || 'Failed to finalize uploaded image.');
+        toast.error(finRes.error || t('settings.storefront.toastFinalizeFailed'));
         return null;
       }
 
       return finRes.data;
     } catch (err: any) {
-      toast.error(err?.message || 'Unexpected error uploading image to BYOS.');
+      toast.error(err?.message || t('settings.storefront.toastUploadUnexpected'));
       return null;
     } finally {
       setUploadingSlot(null);
@@ -205,7 +207,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
     if (!file) return;
 
     if (config.heroImages.length >= 5) {
-      toast.error('Maximum 5 hero slider photos allowed.');
+      toast.error(t('settings.storefront.toastMax5Hero'));
       return;
     }
 
@@ -225,7 +227,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
         },
       ],
     }));
-    toast.success('Hero photo uploaded to your BYOS storage. Click Save Changes to publish.');
+    toast.success(t('settings.storefront.toastHeroByosSuccess'));
   };
 
   const handleOgFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -240,17 +242,17 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
       ...prev,
       ogImageUrl: uploaded.url,
     }));
-    toast.success('WhatsApp OG preview uploaded to your BYOS storage. Click Save Changes to publish.');
+    toast.success(t('settings.storefront.toastOgByosSuccess'));
   };
 
   const handleAddUrlSlide = () => {
     if (config.heroImages.length >= 5) {
-      toast.error('Maximum 5 hero slider photos allowed.');
+      toast.error(t('settings.storefront.toastMax5Hero'));
       return;
     }
     const trimmedUrl = customUrlInput.trim();
     if (!isSafeStorefrontImageUrl(trimmedUrl)) {
-      toast.error('Please enter a valid public https:// image URL.');
+      toast.error(t('settings.storefront.toastInvalidHttpsUrl'));
       return;
     }
 
@@ -268,7 +270,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
     setCustomUrlInput('');
     setCustomAltInput('');
     setShowAddUrlBox(false);
-    toast.success('Image URL added to Hero Slider.');
+    toast.success(t('settings.storefront.toastSlideAdded'));
   };
 
   const handlePickGmbPhoto = (photoUrl: string, attribution?: string | null) => {
@@ -278,17 +280,17 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
         ogImageUrl: photoUrl,
       }));
       setGmbPickerTarget(null);
-      toast.success('Selected Google Business photo for WhatsApp OG preview.');
+      toast.success(t('settings.storefront.toastGmbOgPicked'));
       return;
     }
 
     if (config.heroImages.length >= 5) {
-      toast.error('Maximum 5 hero slider photos allowed.');
+      toast.error(t('settings.storefront.toastMax5Hero'));
       return;
     }
 
     if (config.heroImages.some((img) => img.url === photoUrl)) {
-      toast.info('This photo is already in your Hero Slider.');
+      toast.info(t('settings.storefront.toastAlreadyInHero'));
       return;
     }
 
@@ -303,7 +305,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
         },
       ],
     }));
-    toast.success('Added Google Business photo to Hero Slider.');
+    toast.success(t('settings.storefront.toastGmbHeroAdded'));
   };
 
   const handleMoveSlide = (index: number, direction: -1 | 1) => {
@@ -352,23 +354,23 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
       const res = await saveStorefrontSettingsAction(cleanedPayload);
       if (res.success && res.data) {
         setConfig(res.data);
-        toast.success('Storefront settings saved and published!');
+        toast.success(t('settings.storefront.toastSavedPublished'));
       } else {
-        toast.error(res.error || 'Failed to save storefront settings.');
+        toast.error(res.error || t('settings.storefront.toastSaveFailed'));
       }
     } catch (err: any) {
-      toast.error(err?.message || 'Unexpected error saving storefront settings.');
+      toast.error(err?.message || t('settings.storefront.toastSaveUnexpected'));
     } finally {
       setIsSaving(false);
     }
   };
 
   const resolvedOgTitle =
-    config.ogTitle.trim() || `${tenant.name} | Photography & Cinema Studio`;
+    config.ogTitle.trim() || t('settings.storefront.ogTitlePlaceholder', { name: tenant.name });
   const resolvedOgDescription =
     config.ogDescription.trim() ||
     tenant.bio?.trim() ||
-    `Welcome to the official portfolio and booking portal for ${tenant.name}.`;
+    t('settings.storefront.ogDescFallback', { name: tenant.name });
   const resolvedOgImage =
     config.ogImageUrl.trim() ||
     config.heroImages[0]?.url ||
@@ -388,14 +390,14 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
         <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
           <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
           <span>
-            Live Storefront URL:{' '}
+            {t('settings.storefront.liveUrlLabel')}{' '}
             {liveStorefrontPath ? (
               <code className="font-mono text-foreground font-semibold">
                 {publicBaseUrl}
                 {liveStorefrontPath}
               </code>
             ) : (
-              <span className="text-amber-600 font-medium">No studio slug set yet</span>
+              <span className="text-amber-600 font-medium">{t('settings.storefront.noSlugYet')}</span>
             )}
           </span>
         </div>
@@ -409,7 +411,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-border bg-background text-xs font-semibold text-foreground hover:bg-accent transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>Preview Live Storefront</span>
+              <span>{t('settings.storefront.previewLiveBtn')}</span>
             </a>
           )}
 
@@ -422,12 +424,12 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             {isSaving ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Saving...</span>
+                <span>{t('common.saving')}</span>
               </>
             ) : (
               <>
                 <Save className="w-3.5 h-3.5" />
-                <span>Save Changes</span>
+                <span>{t('common.saveChanges')}</span>
               </>
             )}
           </Button>
@@ -439,10 +441,10 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
         <CardHeader>
           <CardTitle className="text-lg font-bold flex items-center gap-2">
             <Palette className="w-5 h-5 text-primary" />
-            <span>1. Theme &amp; Brand Accent</span>
+            <span>{t('settings.storefront.sec1Title')}</span>
           </CardTitle>
           <CardDescription>
-            Choose a cohesive palette and brand highlight for your public storefront, buttons, and Google review cards.
+            {t('settings.storefront.sec1Desc')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -478,7 +480,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                         className="text-[10px] font-bold uppercase tracking-wider"
                         style={{ color: meta.previewText }}
                       >
-                        {meta.tagline}
+                        {t(`settings.storefront.themes.${themeKey}.tagline`)}
                       </span>
                       {isSelected && (
                         <span
@@ -505,9 +507,11 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                   </div>
 
                   <div>
-                    <h3 className="text-sm font-bold text-foreground">{meta.name}</h3>
+                    <h3 className="text-sm font-bold text-foreground">
+                      {t(`settings.storefront.themes.${themeKey}.name`)}
+                    </h3>
                     <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                      {meta.description}
+                      {t(`settings.storefront.themes.${themeKey}.description`)}
                     </p>
                   </div>
                 </button>
@@ -517,7 +521,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
 
           {/* 4 Accent Swatches */}
           <div className="space-y-2.5 pt-2 border-t border-border/60">
-            <Label className="text-xs font-semibold">Brand Accent Swatch</Label>
+            <Label className="text-xs font-semibold">{t('settings.storefront.brandAccentLabel')}</Label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {STOREFRONT_ACCENT_COLORS.map((accentKey) => {
                 const meta = STOREFRONT_ACCENT_CONFIG[accentKey];
@@ -545,7 +549,9 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                     >
                       {isSelected && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
                     </span>
-                    <span className="text-xs font-semibold text-foreground">{meta.name}</span>
+                    <span className="text-xs font-semibold text-foreground">
+                      {t(`settings.storefront.accents.${accentKey}`)}
+                    </span>
                   </button>
                 );
               })}
@@ -555,7 +561,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
           {/* Live Mini Hero Preview */}
           <div className="space-y-2 pt-2 border-t border-border/60">
             <Label className="text-xs font-semibold text-muted-foreground">
-              Live Mini Hero Preview
+              {t('settings.storefront.liveMiniPreviewLabel')}
             </Label>
             <div
               className="relative rounded-2xl overflow-hidden border p-6 sm:p-8 flex flex-col items-center text-center justify-center min-h-[210px]"
@@ -576,16 +582,16 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] font-semibold">
                   <Sparkles className={cn('w-3 h-3', activeAccent.accentTextDarkBgClass)} />
                   <span>
-                    {config.heroEyebrow.trim() || 'Award-Winning Wedding & Portrait Visuals'}
+                    {config.heroEyebrow.trim() || t('settings.storefront.defaultHeroEyebrow')}
                   </span>
                 </span>
                 <h4 className="text-lg sm:text-2xl font-extrabold tracking-tight leading-snug">
-                  {config.heroTitle.trim() || `Capturing Timeless Moments With ${tenant.name}`}
+                  {config.heroTitle.trim() || t('settings.storefront.defaultHeroTitle', { name: tenant.name })}
                 </h4>
                 <p className="text-xs text-slate-200 line-clamp-2 max-w-md mx-auto">
                   {config.heroSubtitle.trim() ||
                     tenant.bio ||
-                    'Handcrafted wedding cinematography, candid imagery, and heirloom photo albums.'}
+                    t('settings.storefront.defaultHeroSubtitle')}
                 </p>
                 <div className="pt-1 flex items-center justify-center gap-2">
                   <span
@@ -594,10 +600,10 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                       activeAccent.heroPrimaryBtnClass
                     )}
                   >
-                    Book Your Shoot / Get a Quote
+                    {t('settings.storefront.defaultPrimaryCta')}
                   </span>
                   <span className="inline-flex items-center px-3.5 py-1.5 rounded-full text-[11px] font-semibold bg-white/95 text-neutral-900 border border-neutral-300">
-                    Moments on Google
+                    {t('settings.storefront.defaultSecondaryCta')}
                   </span>
                 </div>
               </div>
@@ -613,10 +619,10 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             <div>
               <CardTitle className="text-lg font-bold flex items-center gap-2">
                 <ImagePlus className="w-5 h-5 text-primary" />
-                <span>2. Hero Banner &amp; Cross-Fade Slider ({config.heroImages.length}/5)</span>
+                <span>{t('settings.storefront.sec2Title', { count: config.heroImages.length })}</span>
               </CardTitle>
               <CardDescription>
-                Upload directly to your connected BYOS cloud storage, reuse your live Google Business photos, or paste a public HTTPS URL.
+                {t('settings.storefront.sec2Desc')}
               </CardDescription>
             </div>
             <Badge
@@ -629,7 +635,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               )}
             >
               <Cloud className="w-3.5 h-3.5" />
-              <span>BYOS: {byosCapability.providerLabel}</span>
+              <span>{t('bookings.byosPrefix', { provider: byosCapability.providerLabel })}</span>
             </Badge>
           </div>
         </CardHeader>
@@ -652,8 +658,8 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               <div className="space-y-0.5 leading-relaxed">
                 <p className="font-semibold">
                   {byosCapability.canDirectUpload
-                    ? `Zero-Platform-Storage Active (${byosCapability.providerLabel})`
-                    : 'BYOS Public Upload Not Ready'}
+                    ? t('settings.storefront.byosActiveTitle', { provider: byosCapability.providerLabel })
+                    : t('settings.storefront.byosNotReadyTitle')}
                 </p>
                 <p className="text-[11px] opacity-85">{byosCapability.statusReason}</p>
               </div>
@@ -665,7 +671,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-background border border-border text-xs font-bold text-foreground hover:bg-accent shrink-0 w-fit"
               >
                 <Cloud className="w-3.5 h-3.5" />
-                <span>Connect BYOS Storage</span>
+                <span>{t('settings.storefront.connectByosBtn')}</span>
               </Link>
             )}
           </div>
@@ -694,12 +700,12 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               {uploadingSlot === 'hero' ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Uploading to BYOS...</span>
+                  <span>{t('settings.storefront.uploadingByosBtn')}</span>
                 </>
               ) : (
                 <>
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Upload to My Storage (BYOS)</span>
+                  <span>{t('settings.storefront.uploadByosBtn')}</span>
                 </>
               )}
             </Button>
@@ -713,7 +719,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               className="gap-1.5 text-xs font-semibold"
             >
               <MapPin className="w-3.5 h-3.5 text-blue-500" />
-              <span>Pick from Google (GMB)</span>
+              <span>{t('settings.storefront.pickGmbBtn')}</span>
               {gmb.photos.length > 0 && (
                 <Badge variant="secondary" className="text-[10px] h-4 px-1.5">
                   {gmb.photos.length}
@@ -730,7 +736,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               className="gap-1.5 text-xs font-semibold"
             >
               <Link2 className="w-3.5 h-3.5" />
-              <span>Add Image URL</span>
+              <span>{t('settings.storefront.addImageUrlBtn')}</span>
             </Button>
           </div>
 
@@ -739,7 +745,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             <div className="p-4 rounded-xl border bg-muted/30 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-7 space-y-1">
-                  <Label className="text-[11px] font-semibold">Public Image URL (https://) *</Label>
+                  <Label className="text-[11px] font-semibold">{t('settings.storefront.publicImageUrlLabel')}</Label>
                   <Input
                     value={customUrlInput}
                     onChange={(e) => setCustomUrlInput(e.target.value)}
@@ -748,11 +754,11 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                   />
                 </div>
                 <div className="sm:col-span-5 space-y-1">
-                  <Label className="text-[11px] font-semibold">Alt Text (Optional)</Label>
+                  <Label className="text-[11px] font-semibold">{t('settings.storefront.altTextOptionalLabel')}</Label>
                   <Input
                     value={customAltInput}
                     onChange={(e) => setCustomAltInput(e.target.value)}
-                    placeholder="e.g. Royal Palace Wedding Entry"
+                    placeholder={t('settings.storefront.altTextPlaceholder')}
                     className="h-8 text-xs"
                   />
                 </div>
@@ -765,7 +771,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                   onClick={() => setShowAddUrlBox(false)}
                   className="h-8 text-xs"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="button"
@@ -773,7 +779,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                   onClick={handleAddUrlSlide}
                   className="h-8 text-xs font-semibold"
                 >
-                  Add Slide
+                  {t('settings.storefront.addSlideBtn')}
                 </Button>
               </div>
             </div>
@@ -784,10 +790,10 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             <div className="p-6 rounded-xl border border-dashed text-center space-y-1.5 bg-muted/20">
               <Images className="w-7 h-7 text-muted-foreground/60 mx-auto" />
               <p className="text-xs font-semibold text-foreground">
-                No custom Hero Slider photos selected
+                {t('settings.storefront.noSlidesTitle')}
               </p>
               <p className="text-[11px] text-muted-foreground max-w-md mx-auto">
-                When empty, the storefront displays its default theme background. Add up to 5 photos using BYOS upload, Google Business photos, or HTTPS URLs.
+                {t('settings.storefront.noSlidesDesc')}
               </p>
             </div>
           ) : (
@@ -827,7 +833,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                     <Input
                       value={slide.alt || ''}
                       onChange={(e) => handleUpdateSlideAlt(index, e.target.value)}
-                      placeholder="Image alt description (for accessibility & SEO)"
+                      placeholder={t('settings.storefront.slideAltPlaceholder')}
                       className="h-8 text-xs"
                     />
                   </div>
@@ -840,7 +846,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                       disabled={index === 0}
                       onClick={() => handleMoveSlide(index, -1)}
                       className="h-7 w-7 p-0"
-                      title="Move up"
+                      title={t('settings.storefront.moveUpTitle')}
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                     </Button>
@@ -851,7 +857,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                       disabled={index === config.heroImages.length - 1}
                       onClick={() => handleMoveSlide(index, 1)}
                       className="h-7 w-7 p-0"
-                      title="Move down"
+                      title={t('settings.storefront.moveDownTitle')}
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                     </Button>
@@ -861,7 +867,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                       size="sm"
                       onClick={() => handleRemoveSlide(index)}
                       className="h-7 w-7 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
-                      title="Remove slide"
+                      title={t('settings.storefront.removeSlideTitle')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </Button>
@@ -874,47 +880,47 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
           {/* Optional Hero Copy Overrides */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-border/60">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Hero Eyebrow Pill (Optional)</Label>
+              <Label className="text-xs font-semibold">{t('settings.storefront.heroEyebrowLabel')}</Label>
               <Input
                 value={config.heroEyebrow}
                 onChange={(e) => setConfig((prev) => ({ ...prev, heroEyebrow: e.target.value }))}
-                placeholder="Award-Winning Wedding & Portrait Visuals"
+                placeholder={t('settings.storefront.defaultHeroEyebrow')}
                 maxLength={80}
                 className="text-xs h-9"
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Hero Main Heading (Optional)</Label>
+              <Label className="text-xs font-semibold">{t('settings.storefront.heroTitleLabel')}</Label>
               <Input
                 value={config.heroTitle}
                 onChange={(e) => setConfig((prev) => ({ ...prev, heroTitle: e.target.value }))}
-                placeholder={`Capturing Timeless Moments With ${tenant.name}`}
+                placeholder={t('settings.storefront.defaultHeroTitle', { name: tenant.name })}
                 maxLength={140}
                 className="text-xs h-9"
               />
               <p className="text-[11px] text-muted-foreground">
-                Leave blank to default to studio name heading automatically.
+                {t('settings.storefront.heroTitleHint')}
               </p>
             </div>
             <div className="md:col-span-2 space-y-1.5">
-              <Label className="text-xs font-semibold">Hero Subtitle / Tagline (Optional)</Label>
+              <Label className="text-xs font-semibold">{t('settings.storefront.heroSubtitleLabel')}</Label>
               <Textarea
                 rows={2}
                 value={config.heroSubtitle}
                 onChange={(e) => setConfig((prev) => ({ ...prev, heroSubtitle: e.target.value }))}
                 placeholder={
                   tenant.bio ||
-                  'Handcrafted wedding cinematography, candid imagery, and heirloom photo albums curated for modern couples.'
+                  t('settings.storefront.defaultHeroSubtitleLong')
                 }
                 maxLength={320}
                 className="text-xs resize-none"
               />
               <p className="text-[11px] text-muted-foreground">
-                Leave blank to automatically display your studio bio from Tenant Settings.
+                {t('settings.storefront.heroSubtitleHint')}
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Studio Founded Year (Optional Trust Metric)</Label>
+              <Label className="text-xs font-semibold">{t('settings.storefront.foundedYearLabel')}</Label>
               <Input
                 type="number"
                 min={1950}
@@ -932,20 +938,20 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                 className="text-xs h-9"
               />
               <p className="text-[11px] text-muted-foreground">
-                Shows verified years of experience alongside real package counts &amp; Google rating.
+                {t('settings.storefront.foundedYearHint')}
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Coverage Regions / Service Areas (Optional)</Label>
+              <Label className="text-xs font-semibold">{t('settings.storefront.serviceAreasLabel')}</Label>
               <Input
                 value={config.serviceAreas || ''}
                 onChange={(e) => setConfig((prev) => ({ ...prev, serviceAreas: e.target.value }))}
-                placeholder="e.g., Pune, Mumbai & Destination"
+                placeholder={t('settings.storefront.serviceAreasPlaceholder')}
                 maxLength={120}
                 className="text-xs h-9"
               />
               <p className="text-[11px] text-muted-foreground">
-                Leave blank to display your Studio City &amp; State from Tenant Settings.
+                {t('settings.storefront.serviceAreasHint')}
               </p>
             </div>
           </div>
@@ -959,15 +965,15 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             <div>
               <CardTitle className="text-lg font-bold flex items-center gap-2">
                 <Award className="w-5 h-5 text-amber-500" />
-                <span>3. Why Choose Us / Craft Pillars</span>
+                <span>{t('settings.storefront.sec3Title')}</span>
               </CardTitle>
               <CardDescription>
-                Control visibility of your studio&apos;s Commitment &amp; Craft Tenets grid on the public storefront.
+                {t('settings.storefront.sec3Desc')}
               </CardDescription>
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
               <Label htmlFor="toggle-why-choose-us" className="text-xs font-semibold">
-                {config.showWhyChooseUs ? 'Shown on Storefront' : 'Hidden'}
+                {config.showWhyChooseUs ? t('settings.storefront.shownOnStorefront') : t('settings.storefront.hiddenBadge')}
               </Label>
               <Switch
                 id="toggle-why-choose-us"
@@ -1002,13 +1008,13 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
 
           <div className="flex items-center justify-between pt-2 border-t border-border/60 text-xs">
             <span className="text-muted-foreground">
-              Tenets are shared cleanly across your quotations and storefront.
+              {t('settings.storefront.tenetsSharedHint')}
             </span>
             <Link
               href="/settings/tenant"
               className="font-semibold text-primary hover:underline inline-flex items-center gap-1"
             >
-              <span>Edit Tenets in Studio Settings</span>
+              <span>{t('settings.storefront.editTenetsLink')}</span>
               <ExternalLink className="w-3 h-3" />
             </Link>
           </div>
@@ -1020,28 +1026,28 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
         <CardHeader>
           <CardTitle className="text-lg font-bold flex items-center gap-2">
             <Share2 className="w-5 h-5 text-emerald-500" />
-            <span>4. WhatsApp &amp; Social Share Preview (OpenGraph)</span>
+            <span>{t('settings.storefront.sec4Title')}</span>
           </CardTitle>
           <CardDescription>
-            Customize how your studio storefront link renders when shared on WhatsApp, Instagram DMs, or Facebook.
+            {t('settings.storefront.sec4Desc')}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Inputs */}
           <div className="lg:col-span-7 space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Share Title (`og:title`)</Label>
+              <Label className="text-xs font-semibold">{t('settings.storefront.ogTitleLabel')}</Label>
               <Input
                 value={config.ogTitle}
                 onChange={(e) => setConfig((prev) => ({ ...prev, ogTitle: e.target.value }))}
-                placeholder={`${tenant.name} | Photography & Cinema Studio`}
+                placeholder={t('settings.storefront.ogTitlePlaceholder', { name: tenant.name })}
                 maxLength={120}
                 className="text-xs h-9"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Share Description (`og:description`)</Label>
+              <Label className="text-xs font-semibold">{t('settings.storefront.ogDescLabel')}</Label>
               <Textarea
                 rows={2}
                 value={config.ogDescription}
@@ -1050,7 +1056,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                 }
                 placeholder={
                   tenant.bio ||
-                  `Explore wedding galleries, signature packages, and check availability with ${tenant.name}.`
+                  t('settings.storefront.ogDescPlaceholder', { name: tenant.name })
                 }
                 maxLength={260}
                 className="text-xs resize-none"
@@ -1058,11 +1064,11 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-semibold">Preview Thumbnail (`og:image`)</Label>
+              <Label className="text-xs font-semibold">{t('settings.storefront.ogImageLabel')}</Label>
               <Input
                 value={config.ogImageUrl}
                 onChange={(e) => setConfig((prev) => ({ ...prev, ogImageUrl: e.target.value }))}
-                placeholder="https://... (leave blank to use 1st Hero image or studio logo)"
+                placeholder={t('settings.storefront.ogImagePlaceholder')}
                 className="text-xs h-9"
               />
 
@@ -1085,12 +1091,12 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                   {uploadingSlot === 'og' ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Uploading...</span>
+                      <span>{t('settings.storefront.uploadingBtn')}</span>
                     </>
                   ) : (
                     <>
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Upload OG Image (BYOS)</span>
+                      <span>{t('settings.storefront.uploadOgBtn')}</span>
                     </>
                   )}
                 </Button>
@@ -1103,7 +1109,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                   className="h-8 text-xs gap-1.5"
                 >
                   <MapPin className="w-3.5 h-3.5 text-blue-500" />
-                  <span>Pick from GMB</span>
+                  <span>{t('settings.storefront.pickGmbShortBtn')}</span>
                 </Button>
 
                 {config.ogImageUrl && (
@@ -1114,7 +1120,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                     onClick={() => setConfig((prev) => ({ ...prev, ogImageUrl: '' }))}
                     className="h-8 text-xs text-muted-foreground"
                   >
-                    Clear Custom OG Image
+                    {t('settings.storefront.clearOgBtn')}
                   </Button>
                 )}
               </div>
@@ -1124,7 +1130,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                 <p className="text-[11px] text-muted-foreground flex items-start gap-1.5">
                   <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-blue-500" />
                   <span>
-                    For fastest, permanent WhatsApp link crawler previews, Cloudflare R2 Public URLs or direct static HTTPS image links are recommended.
+                    {t('settings.storefront.ogCrawlerHint')}
                   </span>
                 </p>
               )}
@@ -1134,7 +1140,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
           {/* Right Live WhatsApp Card Preview */}
           <div className="lg:col-span-5 space-y-2">
             <Label className="text-xs font-semibold text-muted-foreground">
-              Live WhatsApp Link Preview
+              {t('settings.storefront.liveWhatsappPreviewLabel')}
             </Label>
             <div className="rounded-2xl p-3 bg-[#e7ffdb] dark:bg-emerald-950/50 border border-emerald-500/20 max-w-sm">
               <div className="rounded-xl overflow-hidden bg-background border border-border/80 shadow-xs">
@@ -1148,7 +1154,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                   </div>
                 ) : (
                   <div className="aspect-video w-full bg-muted flex items-center justify-center text-xs text-muted-foreground">
-                    No preview image configured
+                    {t('settings.storefront.noPreviewImage')}
                   </div>
                 )}
                 <div className="p-3 space-y-1">
@@ -1181,7 +1187,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
           </div>
           <div className="text-xs space-y-0.5">
             <div className="font-bold text-foreground flex items-center gap-2">
-              <span>Google Business Profile Integration</span>
+              <span>{t('settings.storefront.gmbStatusTitle')}</span>
               <Badge
                 variant="outline"
                 className={cn(
@@ -1191,15 +1197,16 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                     : 'border-border text-muted-foreground'
                 )}
               >
-                {gmb.connected ? 'Connected' : 'Not Connected'}
+                {gmb.connected ? t('settings.storefront.gmbConnectedBadge') : t('settings.storefront.gmbNotConnectedBadge')}
               </Badge>
             </div>
             <p className="text-muted-foreground">
               {gmb.connected
-                ? `Photos (${gmb.photos.length}) & Reviews${
-                    gmb.rating ? ` (${gmb.rating.toFixed(1)} ★)` : ''
-                  } automatically stay live on your Storefront via your existing GMB connection.`
-                : 'Connect your Google Business Profile to stream live Moments & Verified Reviews onto your Storefront.'}
+                ? t('settings.storefront.gmbConnectedSummary', {
+                    count: gmb.photos.length,
+                    rating: gmb.rating ? ` (${gmb.rating.toFixed(1)} ★)` : '',
+                  })
+                : t('settings.storefront.gmbDisconnectedSummary')}
             </p>
           </div>
         </div>
@@ -1208,7 +1215,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
           href="/settings/tenant"
           className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg border border-border bg-background hover:bg-accent transition-colors shrink-0 w-fit"
         >
-          <span>Manage GMB in Tenant Settings</span>
+          <span>{t('settings.storefront.manageGmbBtn')}</span>
           <ExternalLink className="w-3.5 h-3.5" />
         </Link>
       </div>
@@ -1220,10 +1227,10 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             <div>
               <CardTitle className="text-lg font-bold flex items-center gap-2">
                 <Star className="w-5 h-5 text-amber-500" />
-                <span>5. Client Testimonials Carousel</span>
+                <span>{t('settings.storefront.sec5Title')}</span>
               </CardTitle>
               <CardDescription>
-                Add verified client testimonials to appear in the Storefront Reviews Carousel alongside synced Google reviews. When zero reviews exist, the section stays hidden automatically.
+                {t('settings.storefront.sec5Desc')}
               </CardDescription>
             </div>
             <Button
@@ -1251,14 +1258,14 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               className="h-8 text-xs gap-1.5 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Testimonial</span>
+              <span>{t('settings.storefront.addTestimonialBtn')}</span>
             </Button>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
           {(config.testimonials || []).length === 0 ? (
             <div className="p-5 rounded-xl border border-dashed text-center text-xs text-muted-foreground bg-muted/20">
-              No custom client testimonials added yet. Synced Google Business reviews still appear automatically when connected.
+              {t('settings.storefront.noTestimonialsHint')}
             </div>
           ) : (
             (config.testimonials || []).map((item, idx) => (
@@ -1268,12 +1275,12 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-foreground">
-                    Testimonial #{idx + 1}
+                    {t('settings.storefront.testimonialNum', { num: idx + 1 })}
                   </span>
                   <div className="flex items-center gap-3">
                     <div className="flex items-center gap-2">
                       <Label className="text-[11px] text-muted-foreground">
-                        {item.published !== false ? 'Published' : 'Draft'}
+                        {item.published !== false ? t('settings.storefront.publishedLabel') : t('settings.storefront.draftLabel')}
                       </Label>
                       <Switch
                         checked={item.published !== false}
@@ -1297,7 +1304,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                         }))
                       }
                       className="h-7 w-7 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
-                      title="Remove testimonial"
+                      title={t('settings.storefront.removeTestimonialTitle')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </Button>
@@ -1314,7 +1321,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                         return { ...prev, testimonials: updated };
                       })
                     }
-                    placeholder="Client Name *"
+                    placeholder={t('settings.storefront.clientNamePlaceholder')}
                     className="h-8 text-xs"
                   />
                   <Input
@@ -1326,7 +1333,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                         return { ...prev, testimonials: updated };
                       })
                     }
-                    placeholder="Event (e.g., Wedding)"
+                    placeholder={t('settings.storefront.eventPlaceholder')}
                     className="h-8 text-xs"
                   />
                   <Input
@@ -1338,7 +1345,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                         return { ...prev, testimonials: updated };
                       })
                     }
-                    placeholder="Month / Year (e.g., Nov 2026)"
+                    placeholder={t('settings.storefront.monthYearPlaceholder')}
                     className="h-8 text-xs"
                   />
                   <select
@@ -1354,7 +1361,9 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                   >
                     {[5, 4, 3, 2, 1].map((r) => (
                       <option key={r} value={r}>
-                        {r} Star{r > 1 ? 's' : ''}
+                        {r > 1
+                          ? t('settings.storefront.starPlural', { count: r })
+                          : t('settings.storefront.starSingle', { count: r })}
                       </option>
                     ))}
                   </select>
@@ -1370,7 +1379,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                       return { ...prev, testimonials: updated };
                     })
                   }
-                  placeholder="Client review quote (minimum 8 characters) *"
+                  placeholder={t('settings.storefront.quotePlaceholder')}
                   maxLength={1000}
                   className="text-xs resize-none"
                 />
@@ -1387,16 +1396,16 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             <div>
               <CardTitle className="text-lg font-bold flex items-center gap-2">
                 <HelpCircle className="w-5 h-5 text-primary" />
-                <span>6. Storefront Frequently Asked Questions (FAQ)</span>
+                <span>{t('settings.storefront.sec6Title')}</span>
               </CardTitle>
               <CardDescription>
-                Address common booking questions right above your Inquiry Form. Leave empty to display studio-tailored default photography FAQs automatically.
+                {t('settings.storefront.sec6Desc')}
               </CardDescription>
             </div>
             <div className="flex items-center gap-3 shrink-0">
               <div className="flex items-center gap-2">
                 <Label htmlFor="toggle-faq-section" className="text-xs font-semibold">
-                  {config.showFaq !== false ? 'Shown' : 'Hidden'}
+                  {config.showFaq !== false ? t('settings.storefront.shownBadge') : t('settings.storefront.hiddenBadge')}
                 </Label>
                 <Switch
                   id="toggle-faq-section"
@@ -1427,7 +1436,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                 className="h-8 text-xs gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Custom FAQ</span>
+                <span>{t('settings.storefront.addCustomFaqBtn')}</span>
               </Button>
             </div>
           </div>
@@ -1435,13 +1444,15 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
         <CardContent className="space-y-3">
           {(config.faqs || []).length === 0 ? (
             <div className="p-4 rounded-xl border border-dashed text-xs text-muted-foreground bg-muted/20">
-              Using studio-neutral default FAQs personalized with <strong>{tenant.name}</strong> (advance confirmation, delivery milestones, travel, custom packages, proofing, rescheduling). Add custom Q&amp;As above to override them.
+              {t('settings.storefront.defaultFaqsNotice', { name: tenant.name })}
             </div>
           ) : (
             (config.faqs || []).map((faq, idx) => (
               <div key={faq.id || `faq-${idx}`} className="p-4 rounded-xl border bg-card/70 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-foreground">FAQ #{idx + 1}</span>
+                  <span className="text-xs font-bold text-foreground">
+                    {t('settings.storefront.faqNum', { num: idx + 1 })}
+                  </span>
                   <Button
                     type="button"
                     variant="ghost"
@@ -1453,7 +1464,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                       }))
                     }
                     className="h-7 w-7 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
-                    title="Remove FAQ"
+                    title={t('settings.storefront.removeFaqTitle')}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </Button>
@@ -1467,7 +1478,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                       return { ...prev, faqs: updated };
                     })
                   }
-                  placeholder="Question (min 4 characters) *"
+                  placeholder={t('settings.storefront.questionPlaceholder')}
                   maxLength={220}
                   className="h-8 text-xs font-medium"
                 />
@@ -1481,7 +1492,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
                       return { ...prev, faqs: updated };
                     })
                   }
-                  placeholder="Clear, concise answer (min 8 characters) *"
+                  placeholder={t('settings.storefront.answerPlaceholder')}
                   maxLength={1500}
                   className="text-xs resize-none"
                 />
@@ -1501,7 +1512,7 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg border border-border bg-background text-xs font-semibold text-foreground hover:bg-accent transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>Preview Live Storefront</span>
+            <span>{t('settings.storefront.previewLiveBtn')}</span>
           </a>
         )}
         <Button
@@ -1513,12 +1524,12 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
           {isSaving ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Saving Storefront...</span>
+              <span>{t('settings.storefront.savingStorefrontBtn')}</span>
             </>
           ) : (
             <>
               <Save className="w-4 h-4" />
-              <span>Save Changes</span>
+              <span>{t('common.saveChanges')}</span>
             </>
           )}
         </Button>
@@ -1537,20 +1548,19 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               <MapPin className="w-5 h-5 text-blue-500" />
               <span>
                 {gmbPickerTarget === 'og'
-                  ? 'Select WhatsApp Preview Image from Google Business'
-                  : 'Add Hero Slider Photos from Google Business'}
+                  ? t('settings.storefront.gmbOgTitle')
+                  : t('settings.storefront.gmbHeroTitle')}
               </span>
             </DialogTitle>
             <DialogDescription className="text-xs leading-relaxed">
-              Reuse photos already fetched from your connected Google Business Profile with zero extra upload bandwidth.
+              {t('settings.storefront.gmbPickerDesc')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="p-3 rounded-xl border border-blue-500/20 bg-blue-500/5 text-[11px] text-muted-foreground flex items-start gap-2">
             <Info className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
             <span>
-              Google Business photos load via FRAMIQ&apos;s secure server proxy (
-              <code>/api/gmb/photo</code>). Note that Google Places photo references may rotate over time — for permanent hero/OG banners, prefer BYOS storage or a permanent public HTTPS URL.
+              {t('settings.storefront.gmbProxyNotice')}
             </span>
           </div>
 
@@ -1559,17 +1569,17 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
               <MapPin className="w-8 h-8 text-muted-foreground/60 mx-auto" />
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-foreground">
-                  Google Business Profile Not Connected
+                  {t('settings.storefront.gmbNotConnectedTitle')}
                 </p>
                 <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                  Connect your Google Maps / Business Place ID in Tenant Settings to browse your verified studio photos here.
+                  {t('settings.storefront.gmbNotConnectedDesc')}
                 </p>
               </div>
               <Link
                 href="/settings/tenant"
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
               >
-                <span>Connect GMB in Tenant Settings</span>
+                <span>{t('settings.storefront.connectGmbTenantBtn')}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -1577,10 +1587,10 @@ export function StorefrontSettingsClient({ initialData }: StorefrontSettingsClie
             <div className="py-10 text-center space-y-2 border border-dashed rounded-xl bg-muted/20">
               <Images className="w-8 h-8 text-muted-foreground/60 mx-auto" />
               <p className="text-sm font-semibold text-foreground">
-                No Google Business Photos Returned
+                {t('settings.storefront.gmbNoPhotosTitle')}
               </p>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Verify your Place ID in Tenant Settings or click Sync GMB Photos Now there.
+                {t('settings.storefront.gmbNoPhotosDesc')}
               </p>
             </div>
           ) : (

@@ -3,24 +3,28 @@
 import * as React from 'react';
 import { useReactTable, getCoreRowModel, flexRender, getPaginationRowModel } from '@tanstack/react-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { RoleColumnData, columns } from './columns';
+import { RoleColumnData, createRoleColumns } from './columns';
 import { Button } from '@/components/ui/button';
 import { RoleDrawer } from './role-drawer';
 import { deleteRoleAction } from '@/actions/role.actions';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
+import { useTranslation } from '@/providers/i18n-context';
 
 export function RoleTable({ data }: { data: RoleColumnData[] }) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [selectedRole, setSelectedRole] = React.useState<RoleColumnData | null>(null);
   const [isCloning, setIsCloning] = React.useState(false);
 
+  const columns = React.useMemo(() => createRoleColumns(t), [t]);
+
   const handleDelete = async (roleId: string) => {
-    if (!confirm('Are you sure you want to delete this role? This will remove it from all users.')) return;
+    if (!confirm(t('settings.roles.confirmDeleteRole'))) return;
     const res = await deleteRoleAction(roleId);
     if (res.success) {
-      toast.success('Role deleted');
+      toast.success(t('settings.roles.toastRoleDeleted'));
       router.refresh();
     } else {
       toast.error(res.error);
@@ -51,13 +55,13 @@ export function RoleTable({ data }: { data: RoleColumnData[] }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold tracking-tight">Roles</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{t('settings.roles.rolesHeading')}</h2>
         <Button onClick={() => {
           setSelectedRole(null);
           setIsCloning(false);
           setDrawerOpen(true);
         }}>
-          Create Role
+          {t('settings.roles.createRoleBtn')}
         </Button>
       </div>
 
@@ -90,7 +94,7 @@ export function RoleTable({ data }: { data: RoleColumnData[] }) {
             ) : (
               <TableRow>
                 <TableCell colSpan={columns.length} className="h-24 text-center">
-                  No roles found.
+                  {t('settings.roles.noRolesFound')}
                 </TableCell>
               </TableRow>
             )}
@@ -104,7 +108,7 @@ export function RoleTable({ data }: { data: RoleColumnData[] }) {
           onClick={() => table.previousPage()}
           disabled={!table.getCanPreviousPage()}
         >
-          Previous
+          {t('bookings.tasks.previousBtn')}
         </Button>
         <Button
           variant="outline"
@@ -112,7 +116,7 @@ export function RoleTable({ data }: { data: RoleColumnData[] }) {
           onClick={() => table.nextPage()}
           disabled={!table.getCanNextPage()}
         >
-          Next
+          {t('common.next')}
         </Button>
       </div>
 
