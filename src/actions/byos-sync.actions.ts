@@ -17,6 +17,7 @@ import {
   getOrCreateCustomerFolder,
 } from '@/services/storage/google-drive.service';
 import { createGoogleDriveResumableUploadSession } from '@/lib/storage.service';
+import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
 
 /**
  * Validates active tenant user session.
@@ -119,19 +120,13 @@ export async function generateByosPresignedUrlAction(input: z.infer<typeof gener
 
       const uploadUrl = await getSignedUrl(s3Client, putCommand, { expiresIn: 3600 });
 
-      let finalUrl = '';
-      if (isR2 && credentials.publicUrl) {
-        finalUrl = `${credentials.publicUrl.replace(/\/$/, '')}/${objectKey}`;
-      } else if (credentials.endpoint) {
-        finalUrl = `${credentials.endpoint.replace(/\/$/, '')}/${credentials.bucket}/${objectKey}`;
-      } else {
-        finalUrl = `https://${credentials.bucket}.s3.${region}.amazonaws.com/${objectKey}`;
-      }
+      const finalUrl = isR2
+        ? buildR2StorageUrl(credentials, objectKey)
+        : buildS3StorageUrl({ ...credentials, region }, objectKey);
 
       return {
         success: true,
         data: {
-          isSimulated: false,
           uploadUrl,
           finalUrl,
           objectKey,
@@ -208,7 +203,6 @@ export async function generateByosPresignedUrlAction(input: z.infer<typeof gener
           return {
             success: true,
             data: {
-              isSimulated: false,
               uploadUrl: resumableSessionUrl,
               finalUrl: '', // Google Drive resumable session URLs must never be stored as finalUrl. Final URL is constructed from the returned file ID.
               objectKey,
@@ -218,26 +212,25 @@ export async function generateByosPresignedUrlAction(input: z.infer<typeof gener
             },
           };
         } catch (gErr: any) {
-          console.warn('[BYOS_GDRIVE_SESSION_WARN] Falling back to direct URL mode:', gErr?.message);
+          console.error('[BYOS_GDRIVE_SESSION_ERROR]', gErr?.message);
+          return {
+            success: false,
+            error: gErr?.message?.includes('invalid_grant')
+              ? 'Google Drive authorization expired or was revoked. Please reconnect Google Drive in Settings -> Cloud Storage (BYOS).'
+              : (gErr?.message || 'Failed to initialize Google Drive upload session. Please reconnect Google Drive in Settings -> Cloud Storage (BYOS).'),
+          };
         }
       }
+      return {
+        success: false,
+        error: 'Google Drive refresh token is missing. Please reconnect Google Drive in Settings -> Cloud Storage (BYOS).',
+      };
     }
 
-    // Default / Simulation Mode:
-    // When BYOS credentials are being tested or in local dev, provide direct simulation URLs
-    const simulatedEndpoint = `https://byos-simulated-cloud.pratimaerp.com/upload/${objectKey}`;
-    const simulatedFinalUrl = `https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80`;
-
     return {
-      success: true,
-      data: {
-        isSimulated: true,
-        uploadUrl: simulatedEndpoint,
-        finalUrl: simulatedFinalUrl,
-        objectKey,
-        method: 'PUT' as const,
-        headers: { 'Content-Type': validated.mimeType },
-      },
+      success: false,
+      error:
+        'No active Bring Your Own Storage (BYOS) provider is configured. Please connect Google Drive, Cloudflare R2, or AWS S3 in Settings -> Cloud Storage (BYOS) before uploading.',
     };
   } catch (error: any) {
     console.error('[GENERATE_BYOS_PRESIGNED_URL_ERROR]', error);

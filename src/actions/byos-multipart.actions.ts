@@ -15,6 +15,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { StorageProvider, TaskStatus, WorkflowType } from '@prisma/client';
+import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
 
 /**
  * Validates active tenant user session.
@@ -103,14 +104,10 @@ function constructPublicUrl(
   provider: StorageProvider,
   key: string
 ): string {
-  if (credentials.cdnUrl) {
-    return `${credentials.cdnUrl.replace(/\/$/, '')}/${key}`;
-  }
   if (provider === StorageProvider.CLOUDFLARE_R2) {
-    return `https://${credentials.bucket}.${credentials.accountId}.r2.dev/${key}`;
+    return buildR2StorageUrl(credentials, key);
   }
-  const region = credentials.region || 'ap-south-1';
-  return `https://${credentials.bucket}.s3.${region}.amazonaws.com/${key}`;
+  return buildS3StorageUrl(credentials, key);
 }
 
 // -----------------------------------------------------------------------------
@@ -172,18 +169,10 @@ export async function initiateMultipartUploadAction(input: z.infer<typeof initia
       };
     }
 
-    // Google Drive or Fallback Simulator for local/dev
-    const fallbackUploadId = `mock-multipart-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-    const fallbackUrl = `https://storage.googleapis.com/pratima-erp-vaults/${objectKey}`;
-
     return {
-      success: true,
-      uploadId: fallbackUploadId,
-      key: objectKey,
-      integrationId,
-      provider,
-      chunkSize: validated.chunkSize,
-      publicUrl: fallbackUrl,
+      success: false,
+      error:
+        'Resumable multipart video upload requires an active AWS S3 or Cloudflare R2 BYOS connection in Settings -> Cloud Storage (BYOS).',
     };
   } catch (error: any) {
     console.error('[INITIATE_MULTIPART_UPLOAD_ERROR]', error);
@@ -248,15 +237,10 @@ export async function getMultipartPreSignedUrlsAction(input: z.infer<typeof getM
       };
     }
 
-    // Simulated part URLs for local / dev fallback
-    const simulatedPartUrls: Record<number, string> = {};
-    validated.partNumbers.forEach((p) => {
-      simulatedPartUrls[p] = `https://storage.googleapis.com/pratima-erp-vaults/${validated.key}?partNumber=${p}&uploadId=${validated.uploadId}`;
-    });
-
     return {
-      success: true,
-      partUrls: simulatedPartUrls,
+      success: false,
+      error:
+        'Multipart upload chunk signing requires an active AWS S3 or Cloudflare R2 storage integration.',
     };
   } catch (error: any) {
     console.error('[GET_MULTIPART_PRESIGNED_URLS_ERROR]', error);

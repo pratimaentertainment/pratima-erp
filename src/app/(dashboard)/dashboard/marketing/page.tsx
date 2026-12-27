@@ -9,9 +9,9 @@ import { getTenantEntitlements } from '@/services/billing/entitlement.service';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'AI Leads & Marketing Hub | FRAMIQ',
+  title: 'Guest Leads & Marketing Hub | FRAMIQ',
   description:
-    'Track guest leads captured via Universal Studio QR standees, review AI face recognition matches, and launch zero-cost Click-to-WhatsApp promotional campaigns.',
+    'Track guest leads captured via Universal Studio QR standees, manage photo fulfillment, and launch zero-cost Click-to-WhatsApp promotional campaigns.',
 };
 
 export default async function MarketingHubPage() {
@@ -46,6 +46,7 @@ export default async function MarketingHubPage() {
           companyLegalName: true,
           slug: true,
           universalStudioQrCode: true,
+          isAIGuestPortalEnabled: true,
         },
       })
     : null;
@@ -65,6 +66,7 @@ export default async function MarketingHubPage() {
           studioName={studioName}
           tenantSlug={tenant?.slug || tenant?.id || ''}
           universalQrCode={tenant?.universalStudioQrCode || ''}
+          isGuestPortalEnabled={Boolean(tenant?.isAIGuestPortalEnabled)}
         />
       </div>
     </FeatureLockGate>

@@ -233,6 +233,7 @@ export function ByosFolderUploader({
     // Results container to store metadata ONLY
     const completedFoldersData: ByosFolderInput[] = [];
     let completedCount = 0;
+    let lastPresignedError: string | null = null;
 
     try {
       for (const [folderName, files] of Object.entries(folderGroups)) {
@@ -259,6 +260,7 @@ export function ByosFolderUploader({
                 });
 
                 if (!presignedRes.success || !presignedRes.data) {
+                  lastPresignedError = presignedRes.error || lastPresignedError;
                   console.warn(`Skipping ${file.name}:`, presignedRes.error);
                   continue;
                 }
@@ -267,13 +269,13 @@ export function ByosFolderUploader({
                   folderExternalId = presignedRes.data.destinationFolderId;
                 }
 
-                const { uploadUrl, finalUrl, isSimulated } = presignedRes.data;
+                const { uploadUrl, finalUrl } = presignedRes.data;
 
                 // 2. Execute direct PUT to BYOS Cloud Storage (zero server payload)
                 let actualByosUrl = finalUrl;
                 const isGoogleDriveUpload = uploadUrl.includes('googleapis.com');
 
-                if (!isSimulated && uploadUrl) {
+                if (uploadUrl) {
                   const uploadResponse = await fetch(uploadUrl, {
                     method: 'PUT',
                     headers: { 'Content-Type': file.type || 'image/jpeg' },
@@ -311,9 +313,9 @@ export function ByosFolderUploader({
                     console.error(`[BYOS_UPLOAD_FAILED] HTTP ${uploadResponse.status} for ${file.name}`);
                     continue;
                   }
-                } else if (isSimulated) {
-                  // Direct simulated upload latency to mimic fast cloud S3 transfer
-                  await new Promise((r) => setTimeout(r, 30));
+                } else {
+                  console.error(`[BYOS_UPLOAD_FAILED] Missing upload URL for ${file.name}`);
+                  continue;
                 }
 
                 // Strict sanity check: Never store temporary resumable upload session URLs
@@ -346,6 +348,14 @@ export function ByosFolderUploader({
             photos: folderPhotos,
           });
         }
+      }
+
+      if (completedFoldersData.length === 0) {
+        toast.error(
+          lastPresignedError ||
+            'No files were uploaded. Please verify your cloud storage connection in Settings -> Cloud Storage (BYOS).'
+        );
+        return;
       }
 
       // 4. Send ONLY structured metadata to Next.js server action

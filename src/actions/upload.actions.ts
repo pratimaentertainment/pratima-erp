@@ -18,6 +18,7 @@ import {
   getOrCreateCustomerFolder,
   getOrCreateNestedFolderPath,
 } from '@/services/storage/google-drive.service';
+import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
 
 /**
  * Validates active tenant user session.
@@ -130,14 +131,9 @@ export async function initiateUploadAction(input: z.infer<typeof initiateUploadS
       const uploadUrl = await getSignedUrl(s3Client, putCommand, { expiresIn: 3600 });
 
       // Calculate final delivered public/worker asset URL
-      let finalUrl = '';
-      if (isR2 && credentials.publicUrl) {
-        finalUrl = `${credentials.publicUrl.replace(/\/$/, '')}/${objectKey}`;
-      } else if (credentials.endpoint) {
-        finalUrl = `${credentials.endpoint.replace(/\/$/, '')}/${credentials.bucket}/${objectKey}`;
-      } else {
-        finalUrl = `https://${credentials.bucket}.s3.${region}.amazonaws.com/${objectKey}`;
-      }
+      const finalUrl = isR2
+        ? buildR2StorageUrl(credentials, objectKey)
+        : buildS3StorageUrl({ ...credentials, region }, objectKey);
 
       return {
         success: true,
@@ -353,7 +349,7 @@ export async function confirmUploadAction(input: z.infer<typeof confirmUploadSch
     }
 
     let finalUrlToSave = validated.url;
-    let finalExternalFileId = validated.externalFileId;
+    const finalExternalFileId = validated.externalFileId;
 
     // Strict validation: Reject temporary resumable session URLs or resolve via externalFileId
     if (finalUrlToSave.includes('googleapis.com/upload')) {

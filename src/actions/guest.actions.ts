@@ -44,6 +44,13 @@ export async function submitGuestLeadAction(
       return { success: false, error: 'Photography studio not found or invalid' };
     }
 
+    if (!tenant.isAIGuestPortalEnabled) {
+      return {
+        success: false,
+        error: 'The Guest Photo Portal is currently paused or disabled by this studio.',
+      };
+    }
+
     // 2. Validate input schema with Zod
     const validationResult = guestLeadSchema.safeParse(data);
     if (!validationResult.success) {

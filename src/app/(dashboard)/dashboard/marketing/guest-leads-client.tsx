@@ -1,6 +1,8 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
+import QRCode from 'react-qr-code';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import {
@@ -12,6 +14,7 @@ import {
   Copy,
   Check,
   QrCode,
+  Download,
   Filter,
   Clock,
   ArrowUpDown,
@@ -20,6 +23,7 @@ import {
   Eye,
   CheckCircle2,
   ExternalLink,
+  AlertTriangle,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -59,6 +63,7 @@ interface GuestLeadsClientProps {
   studioName: string;
   tenantSlug?: string;
   universalQrCode?: string;
+  isGuestPortalEnabled?: boolean;
 }
 
 export function GuestLeadsClient({
@@ -66,6 +71,7 @@ export function GuestLeadsClient({
   studioName,
   tenantSlug,
   universalQrCode,
+  isGuestPortalEnabled = true,
 }: GuestLeadsClientProps) {
   const { t } = useTranslation();
   const [leads, setLeads] = React.useState<MarketingGuestLeadItem[]>(initialLeads);
@@ -82,6 +88,8 @@ export function GuestLeadsClient({
   const [promoLead, setPromoLead] = React.useState<MarketingGuestLeadItem | null>(null);
   const [customDiscount, setCustomDiscount] = React.useState<number>(10);
   const [customMessage, setCustomMessage] = React.useState<string>('');
+  const [showQrModal, setShowQrModal] = React.useState<boolean>(false);
+  const qrWrapperRef = React.useRef<HTMLDivElement | null>(null);
 
   // Extract distinct event titles for filter dropdown
   const uniqueEvents = React.useMemo(() => {
@@ -195,6 +203,22 @@ export function GuestLeadsClient({
     toast.success(t('marketing.toastQrLinkCopied'));
   };
 
+  const handleDownloadQrSvg = () => {
+    const svgEl = qrWrapperRef.current?.querySelector('svg');
+    if (!svgEl) return;
+    const serializer = new XMLSerializer();
+    const svgSource = serializer.serializeToString(svgEl);
+    const blob = new Blob([svgSource], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${(tenantSlug || 'studio').replace(/[^a-z0-9-_]/gi, '-')}-guest-portal-qr.svg`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -214,7 +238,17 @@ export function GuestLeadsClient({
         </div>
 
         {universalQrUrl && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowQrModal(true)}
+              className="gap-1.5 shrink-0"
+              title={t('marketing.viewQrBtn')}
+            >
+              <QrCode className="h-4 w-4 text-primary" />
+              <span>{t('marketing.viewQrBtn')}</span>
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -222,7 +256,7 @@ export function GuestLeadsClient({
               className="gap-1.5 shrink-0"
               title={t('marketing.copyGuestQrBtn')}
             >
-              <QrCode className="h-4 w-4 text-primary" />
+              <Copy className="h-4 w-4 text-primary" />
               <span>{t('marketing.copyGuestQrBtn')}</span>
             </Button>
             <Button
@@ -237,6 +271,21 @@ export function GuestLeadsClient({
           </div>
         )}
       </div>
+
+      {!isGuestPortalEnabled && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-300">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span>{t('marketing.portalPausedNotice')}</span>
+          </div>
+          <Link
+            href="/settings/tenant"
+            className="font-semibold underline underline-offset-2 shrink-0 hover:opacity-80"
+          >
+            {t('nav.settings')}
+          </Link>
+        </div>
+      )}
 
       {/* KPI Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -423,15 +472,26 @@ export function GuestLeadsClient({
                         </p>
                       </div>
                       {universalQrUrl && !searchQuery && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={handleCopyQrLink}
-                          className="mt-2 gap-1.5"
-                        >
-                          <QrCode className="h-4 w-4" />
-                          <span>{t('marketing.copyStandeeQrBtn')}</span>
-                        </Button>
+                        <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
+                          <Button
+                            variant="default"
+                            size="sm"
+                            onClick={() => setShowQrModal(true)}
+                            className="gap-1.5"
+                          >
+                            <QrCode className="h-4 w-4" />
+                            <span>{t('marketing.viewQrBtn')}</span>
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleCopyQrLink}
+                            className="gap-1.5"
+                          >
+                            <Copy className="h-4 w-4" />
+                            <span>{t('marketing.copyStandeeQrBtn')}</span>
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </TableCell>
@@ -726,6 +786,57 @@ export function GuestLeadsClient({
                 size="sm"
                 onClick={() => setPromoLead(null)}
               />
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Universal Studio Guest QR Standee Dialog */}
+      {universalQrUrl && (
+        <Dialog open={showQrModal} onOpenChange={setShowQrModal}>
+          <DialogContent className="max-w-md p-6">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-lg font-heading">
+                <QrCode className="h-5 w-5 text-primary" />
+                <span>{t('marketing.qrModalTitle')}</span>
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                {t('marketing.qrModalDesc')}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex flex-col items-center gap-4 my-2">
+              <div className="bg-white p-5 rounded-2xl border shadow-xs flex flex-col items-center gap-2">
+                <div ref={qrWrapperRef}>
+                  <QRCode value={universalQrUrl} size={208} level="M" />
+                </div>
+                <span className="text-[11px] font-bold tracking-wide text-slate-800 uppercase">
+                  {studioName}
+                </span>
+              </div>
+
+              <div className="w-full rounded-lg border bg-muted/40 px-3 py-2 text-[11px] font-mono text-muted-foreground break-all text-center">
+                {universalQrUrl}
+              </div>
+
+              {!isGuestPortalEnabled && (
+                <div className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300 text-center">
+                  {t('marketing.portalPausedNotice')}
+                </div>
+              )}
+            </div>
+
+            <DialogFooter className="flex flex-wrap sm:justify-between items-center gap-2">
+              <Button variant="outline" size="sm" onClick={handleCopyQrLink} className="gap-1.5">
+                <Copy className="h-3.5 w-3.5" />
+                <span>{t('marketing.copyGuestQrBtn')}</span>
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button variant="default" size="sm" onClick={handleDownloadQrSvg} className="gap-1.5">
+                  <Download className="h-3.5 w-3.5" />
+                  <span>{t('marketing.downloadQrSvgBtn')}</span>
+                </Button>
+              </div>
             </DialogFooter>
           </DialogContent>
         </Dialog>

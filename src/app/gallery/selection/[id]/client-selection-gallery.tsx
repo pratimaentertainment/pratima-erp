@@ -36,7 +36,15 @@ import {
   toggleGalleryPhotoSelectionAction,
   requestSelectionExtensionAction,
   submitClientSelectionAction,
+  resolveSelectionAssetDownloadUrlsAction,
+  type ResolvedSelectionDownloadAsset,
 } from '@/actions/selection.actions';
+import {
+  deduplicateFilename,
+  evaluateZipBatchResult,
+  isForbiddenDownloadContentType,
+  sanitizeDownloadFilename,
+} from '@/lib/storage/download-utils';
 import { toast } from 'sonner';
 import JSZip from 'jszip';
 import Image from 'next/image';
@@ -293,8 +301,51 @@ export function calculateTimeRemaining(selectionDeadline: string | Date | null |
 // COMPONENT
 // ============================================================================
 
+function mergeGalleryFolderItems(raw: GalleryBoard | null): GalleryBoard | null {
+  if (!raw || !raw.galleryFolders || raw.galleryFolders.length === 0) return raw;
+
+  const existingIds = new Set(raw.items.map((i) => i.id));
+  const extraItems: GalleryPhotoItem[] = [];
+
+  for (const f of raw.galleryFolders) {
+    for (const p of f.photos || []) {
+      if (!existingIds.has(p.id)) {
+        existingIds.add(p.id);
+        extraItems.push({
+          id: p.id,
+          storageRecordId: p.id,
+          fileName: p.filename,
+          url: p.url,
+          mimeType: 'image/jpeg',
+          sizeBytes: 0,
+          status: p.isSelected ? 'SELECTED' : 'PENDING',
+          isFavorite: false,
+          clientNote: p.clientNote,
+          folderId: f.id,
+          folderName: f.name,
+        });
+      }
+    }
+  }
+
+  if (extraItems.length === 0) return raw;
+
+  const combined = [...raw.items, ...extraItems];
+  return {
+    ...raw,
+    items: combined,
+    stats: {
+      ...raw.stats,
+      totalItems: combined.length,
+      selectedCount: combined.filter((i) => i.status === 'SELECTED').length,
+    },
+  };
+}
+
 export function ClientSelectionGallery({ initialData, selectionId }: ClientSelectionGalleryProps) {
-  const [board, setBoard] = useState<GalleryBoard | null>(initialData.data || null);
+  const [board, setBoard] = useState<GalleryBoard | null>(() =>
+    mergeGalleryFolderItems(initialData.data || null)
+  );
   const [requiresPin, setRequiresPin] = useState<boolean>(initialData.requiresPin || false);
   const [pinInput, setPinInput] = useState('');
   const [currentPin, setCurrentPin] = useState<string>('');
@@ -313,7 +364,13 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'SELECTED' | 'FAVORITES' | 'PENDING' | 'REJECTED'>('ALL');
 
   // Progressive rendering state for 1000+ image performance
-  const [visibleLimit, setVisibleLimit] = useState(INITIAL_CHUNK_SIZE);
+  const paginationScope = `${activeFolderId}::${activeFilter}`;
+  const [visibleLimitState, setVisibleLimitState] = useState<{ scope: string; limit: number }>({
+    scope: 'ALL::ALL',
+    limit: INITIAL_CHUNK_SIZE,
+  });
+  const visibleLimit =
+    visibleLimitState.scope === paginationScope ? visibleLimitState.limit : INITIAL_CHUNK_SIZE;
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Note Dialog state
@@ -328,8 +385,10 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
-  // Bulk ZIP Download state (Delivery Vault mode)
+  // Bulk ZIP Download & Single Download state (Delivery Vault mode)
   const [zipProgress, setZipProgress] = useState<{ active: boolean; current: number; total: number } | null>(null);
+  const [downloadingItemId, setDownloadingItemId] = useState<string | null>(null);
+  const [driveDownloadList, setDriveDownloadList] = useState<ResolvedSelectionDownloadAsset[] | null>(null);
 
   // Expiry extension request state
   const [extensionRequested, setExtensionRequested] = useState<boolean>(
@@ -348,12 +407,13 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
   // Interval to update live countdown timer
   useEffect(() => {
     const deadline = board?.selectionDeadline || (board as any)?.expiresAt;
-    if (!deadline) {
-      setTimeRemaining(null);
-      return;
-    }
+    const initTimer = setTimeout(() => {
+      setTimeRemaining(deadline ? calculateTimeRemaining(deadline) : null);
+    }, 0);
 
-    setTimeRemaining(calculateTimeRemaining(deadline));
+    if (!deadline) {
+      return () => clearTimeout(initTimer);
+    }
 
     const interval = setInterval(() => {
       const remaining = calculateTimeRemaining(deadline);
@@ -363,7 +423,10 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
       }
     }, 1000);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(interval);
+    };
   }, [board?.selectionDeadline, (board as any)?.expiresAt, board?.isExpired]);
 
   // Determine if board is locked by admin, expired, or submitted
@@ -371,58 +434,10 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
     board?.isSelectionLocked ||
     board?.isExpired ||
     timeRemaining?.isExpired ||
-    (board?.selectionDeadline && new Date(board.selectionDeadline).getTime() <= Date.now()) ||
     board?.status === 'EXPIRED' ||
     board?.status === 'SUBMITTED' ||
     board?.status === 'COMPLETED'
   );
-
-  // Reset pagination limit when switching filters
-  useEffect(() => {
-    setVisibleLimit(INITIAL_CHUNK_SIZE);
-  }, [activeFolderId, activeFilter]);
-
-  // Synchronize gallery folders into unified items array if needed
-  useEffect(() => {
-    if (!board) return;
-    if (board.galleryFolders && board.galleryFolders.length > 0) {
-      const extraItems: GalleryPhotoItem[] = [];
-      for (const f of board.galleryFolders) {
-        for (const p of f.photos || []) {
-          if (!board.items.some((i) => i.id === p.id)) {
-            extraItems.push({
-              id: p.id,
-              storageRecordId: p.id,
-              fileName: p.filename,
-              url: p.url,
-              mimeType: 'image/jpeg',
-              sizeBytes: 0,
-              status: p.isSelected ? 'SELECTED' : 'PENDING',
-              isFavorite: false,
-              clientNote: p.clientNote,
-              folderId: f.id,
-              folderName: f.name,
-            });
-          }
-        }
-      }
-      if (extraItems.length > 0) {
-        setBoard((prev) => {
-          if (!prev) return prev;
-          const combined = [...prev.items, ...extraItems];
-          return {
-            ...prev,
-            items: combined,
-            stats: {
-              ...prev.stats,
-              totalItems: combined.length,
-              selectedCount: combined.filter((i) => i.status === 'SELECTED').length,
-            },
-          };
-        });
-      }
-    }
-  }, [initialData]);
 
   // Handle PIN Unlock
   const handlePinSubmit = (e: React.FormEvent) => {
@@ -442,7 +457,7 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
         return;
       }
 
-      setBoard(result.data as GalleryBoard);
+      setBoard(mergeGalleryFolderItems(result.data as GalleryBoard));
       setCurrentPin(pinInput.trim());
       setRequiresPin(false);
       toast.success('Gallery unlocked successfully!');
@@ -689,7 +704,45 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
     });
   };
 
-  // Delivery Vault: Bulk ZIP Download
+  // Single Asset Download (Gated Presigned S3/R2 or Direct Drive Link)
+  const handleSingleDownload = async (item: GalleryPhotoItem) => {
+    if (!board || !canDownload || downloadingItemId) return;
+
+    setDownloadingItemId(item.id);
+    try {
+      const resolved = await resolveSelectionAssetDownloadUrlsAction(board.id, currentPin, [item.id]);
+      if (!resolved.success) {
+        toast.error(resolved.error || 'Download is not authorized for this gallery.');
+        return;
+      }
+
+      const asset = resolved.assets?.[0];
+      if (!asset?.downloadUrl) {
+        toast.error(asset?.error || 'Could not resolve cloud download URL for this file.');
+        return;
+      }
+
+      const link = document.createElement('a');
+      link.href = asset.downloadUrl;
+      link.referrerPolicy = 'no-referrer';
+      if (asset.provider === 'GOOGLE_DRIVE') {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      } else {
+        link.download = sanitizeDownloadFilename(asset.fileName);
+      }
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err: any) {
+      console.error('[SINGLE_DOWNLOAD_ERROR]', err);
+      toast.error(err?.message || 'Failed to start download.');
+    } finally {
+      setDownloadingItemId(null);
+    }
+  };
+
+  // Delivery Vault: Bulk ZIP Download (Concurrent Presigned Fetch + Empty-ZIP Block + Honest Drive UX)
   const handleDownloadAllZip = async () => {
     if (!board || !canDownload) return;
 
@@ -703,20 +756,118 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
     const zip = new JSZip();
 
     try {
-      for (let i = 0; i < validItems.length; i++) {
-        const item = validItems[i];
-        try {
-          const safeUrl = getSafeImageUrl(item.url, item.id);
-          const response = await fetch(safeUrl);
-          const blob = await response.blob();
-          const cleanName = item.fileName || `photo_${i + 1}.jpg`;
-          const folderSegment = item.folderPath || item.folderName;
-          const zipPath = folderSegment ? `${folderSegment}/${cleanName}` : cleanName;
-          zip.file(zipPath, blob);
-        } catch (fetchErr) {
-          console.warn(`Failed to package ${item.fileName}:`, fetchErr);
+      const resolved = await resolveSelectionAssetDownloadUrlsAction(
+        board.id,
+        currentPin,
+        validItems.map((i) => i.id)
+      );
+
+      if (!resolved.success || !resolved.assets) {
+        toast.error(resolved.error || 'Unable to prepare cloud download links.');
+        return;
+      }
+
+      const driveAssets = resolved.assets.filter(
+        (a) => a.provider === 'GOOGLE_DRIVE' && Boolean(a.downloadUrl)
+      );
+      const zipCandidates = resolved.assets.filter(
+        (a) => a.provider !== 'GOOGLE_DRIVE' && Boolean(a.downloadUrl)
+      );
+      const preFailedCount = resolved.assets.filter((a) => !a.downloadUrl).length;
+
+      if (zipCandidates.length === 0) {
+        const earlyEval = evaluateZipBatchResult({
+          totalAttempted: 0,
+          addedCount: 0,
+          failedCount: preFailedCount,
+          skippedDriveCount: driveAssets.length,
+        });
+        toast.error(earlyEval.message, { duration: 7000 });
+        if (driveAssets.length > 0) {
+          setDriveDownloadList(driveAssets);
         }
-        setZipProgress({ active: true, current: i + 1, total: validItems.length });
+        return;
+      }
+
+      setZipProgress({ active: true, current: 0, total: zipCandidates.length });
+
+      const folderUsedNames = new Map<string, Set<string>>();
+      let addedCount = 0;
+      let failedCount = preFailedCount;
+      let completedCount = 0;
+      let nextIndex = 0;
+
+      const workerCount = Math.min(3, zipCandidates.length);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (nextIndex < zipCandidates.length) {
+          const currentIndex = nextIndex++;
+          const asset = zipCandidates[currentIndex];
+          try {
+            const response = await fetch(asset.downloadUrl!, {
+              method: 'GET',
+              mode: 'cors',
+            });
+            if (!response.ok) {
+              failedCount++;
+              continue;
+            }
+
+            const headerContentType = response.headers.get('content-type');
+            if (isForbiddenDownloadContentType(headerContentType)) {
+              failedCount++;
+              continue;
+            }
+
+            const blob = await response.blob();
+            if (blob.size <= 0 || isForbiddenDownloadContentType(blob.type)) {
+              failedCount++;
+              continue;
+            }
+
+            const cleanFolder = (asset.folderName || '')
+              .split(/[/\\]/)
+              .map((seg) => seg.replace(/[^a-zA-Z0-9._ -]/g, '_').trim())
+              .filter(Boolean)
+              .join('/');
+
+            let usedSet = folderUsedNames.get(cleanFolder);
+            if (!usedSet) {
+              usedSet = new Set<string>();
+              folderUsedNames.set(cleanFolder, usedSet);
+            }
+
+            const uniqueName = deduplicateFilename(
+              sanitizeDownloadFilename(asset.fileName, currentIndex + 1),
+              usedSet
+            );
+            const zipPath = cleanFolder ? `${cleanFolder}/${uniqueName}` : uniqueName;
+            zip.file(zipPath, blob);
+            addedCount++;
+          } catch (fetchErr) {
+            console.warn(`Failed to package ${asset.fileName}:`, fetchErr);
+            failedCount++;
+          } finally {
+            completedCount++;
+            setZipProgress({ active: true, current: completedCount, total: zipCandidates.length });
+          }
+        }
+      });
+
+      await Promise.all(workers);
+
+      const batchEval = evaluateZipBatchResult({
+        totalAttempted: zipCandidates.length,
+        addedCount,
+        failedCount,
+        skippedDriveCount: driveAssets.length,
+      });
+
+      if (!batchEval.canSaveZip) {
+        toast.error(batchEval.message, { duration: 7000 });
+        if (driveAssets.length > 0) {
+          setDriveDownloadList(driveAssets);
+        }
+        return;
       }
 
       toast.info('Assembling ZIP archive...');
@@ -731,7 +882,15 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
       document.body.removeChild(link);
       URL.revokeObjectURL(downloadUrl);
 
-      toast.success('All photos packaged and downloaded successfully!');
+      if (batchEval.status === 'PARTIAL') {
+        toast.warning(batchEval.message, { duration: 7000 });
+      } else {
+        toast.success(batchEval.message);
+      }
+
+      if (driveAssets.length > 0) {
+        setDriveDownloadList(driveAssets);
+      }
     } catch (err: any) {
       console.error('[BULK_ZIP_ERROR]', err);
       toast.error('Failed to bundle ZIP. You can still download individual photos.');
@@ -860,10 +1019,16 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
     (entries: IntersectionObserverEntry[]) => {
       const [target] = entries;
       if (target.isIntersecting && visibleLimit < filteredItems.length) {
-        setVisibleLimit((prev) => Math.min(prev + CHUNK_INCREMENT, filteredItems.length));
+        setVisibleLimitState((prev) => ({
+          scope: paginationScope,
+          limit: Math.min(
+            (prev.scope === paginationScope ? prev.limit : INITIAL_CHUNK_SIZE) + CHUNK_INCREMENT,
+            filteredItems.length
+          ),
+        }));
       }
     },
-    [visibleLimit, filteredItems.length]
+    [visibleLimit, filteredItems.length, paginationScope]
   );
 
   useEffect(() => {
@@ -1537,18 +1702,22 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
                     {/* Delivery Mode: Hover Overlay Download Icon */}
                     {canDownload && (
                       <div className="absolute bottom-2 right-2 z-20 opacity-90 sm:opacity-0 sm:group-hover/card:opacity-100 transition-opacity">
-                        <a
-                          href={safeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          referrerPolicy="no-referrer"
-                          download={item.fileName}
-                          onClick={(e) => e.stopPropagation()}
-                          className="p-1.5 rounded-lg bg-black/70 hover:bg-emerald-600 text-white transition-colors flex items-center justify-center shadow-md backdrop-blur-xs"
+                        <button
+                          type="button"
+                          disabled={downloadingItemId === item.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSingleDownload(item);
+                          }}
+                          className="p-1.5 rounded-lg bg-black/70 hover:bg-emerald-600 disabled:opacity-60 text-white transition-colors flex items-center justify-center shadow-md backdrop-blur-xs"
                           title="Download High-Res Original"
                         >
-                          <Download className="w-3.5 h-3.5" />
-                        </a>
+                          {downloadingItemId === item.id ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" />
+                          )}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1562,18 +1731,22 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
                     <div className="flex items-center gap-1 shrink-0">
                       {/* Direct Individual Download Icon (Delivery Mode) */}
                       {canDownload && (
-                        <a
-                          href={safeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          referrerPolicy="no-referrer"
-                          download={item.fileName}
-                          onClick={(e) => e.stopPropagation()}
-                          className="p-1.5 rounded-md text-muted-foreground hover:text-emerald-600 hover:bg-emerald-500/10 transition-colors"
+                        <button
+                          type="button"
+                          disabled={downloadingItemId === item.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSingleDownload(item);
+                          }}
+                          className="p-1.5 rounded-md text-muted-foreground hover:text-emerald-600 hover:bg-emerald-500/10 disabled:opacity-50 transition-colors"
                           title="Download Original Quality Asset"
                         >
-                          <Download className="w-3.5 h-3.5" />
-                        </a>
+                          {downloadingItemId === item.id ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" />
+                          )}
+                        </button>
                       )}
 
                       {/* Favorite Button */}
@@ -2059,18 +2232,20 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
 
           {/* Lightbox Footer Action Bar with Interactive Heart / Green Tick */}
           <div className="p-4 bg-black/70 border-t border-white/10 flex flex-wrap items-center justify-center gap-3 backdrop-blur-md">
-            {canDownload && (
-              <a
-                href={safeLightboxUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                referrerPolicy="no-referrer"
-                download={activeLightboxItem?.fileName || 'photo.jpg'}
-                className="inline-flex items-center gap-1.5 text-xs text-white bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 rounded-lg font-semibold transition-colors"
+            {canDownload && activeLightboxItem && (
+              <button
+                type="button"
+                disabled={downloadingItemId === activeLightboxItem.id}
+                onClick={() => handleSingleDownload(activeLightboxItem)}
+                className="inline-flex items-center gap-1.5 text-xs text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-3.5 py-2 rounded-lg font-semibold transition-colors"
               >
-                <Download className="w-4 h-4" />
+                {downloadingItemId === activeLightboxItem.id ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
                 <span>Download High-Res</span>
-              </a>
+              </button>
             )}
 
             {/* Interactive Heart to Green Tick Select / Deselect Button */}
@@ -2132,6 +2307,56 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
             )}
           </div>
         </div>
+      )}
+
+      {/* Honest Google Drive Individual Download Helper Modal */}
+      {driveDownloadList && driveDownloadList.length > 0 && (
+        <Dialog open={true} onOpenChange={(open) => !open && setDriveDownloadList(null)}>
+          <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <Download className="w-4 h-4 text-primary" />
+                <span>Google Drive Direct Downloads ({driveDownloadList.length})</span>
+              </DialogTitle>
+              <DialogDescription className="text-xs leading-relaxed">
+                Google Drive files cannot be combined into an in-browser ZIP archive due to Google CORS restrictions.
+                Click any file below to download the original full-resolution copy directly from Google Drive.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex-1 overflow-y-auto divide-y border rounded-lg my-2">
+              {driveDownloadList.map((asset) => (
+                <div
+                  key={asset.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs hover:bg-muted/40"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium truncate">{asset.fileName}</p>
+                    {asset.folderName && (
+                      <p className="text-[11px] text-muted-foreground truncate">{asset.folderName}</p>
+                    )}
+                  </div>
+                  {asset.downloadUrl && (
+                    <a
+                      href={asset.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      referrerPolicy="no-referrer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-primary text-primary-foreground font-semibold shrink-0 hover:opacity-90"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download</span>
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" size="sm" onClick={() => setDriveDownloadList(null)}>
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

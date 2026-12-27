@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { getDecryptedStorageCredentialsInternal } from '@/actions/storage.actions';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
 
 // -----------------------------------------------------------------------------
 // ZOD SCHEMAS
@@ -441,11 +442,9 @@ export async function generateDesignerUploadUrlAction(input: z.infer<typeof gene
       });
 
       const uploadUrl = await getSignedUrl(s3Client, putCommand, { expiresIn: 3600 });
-      const publicUrl = credentials.cdnUrl
-        ? `${credentials.cdnUrl.replace(/\/$/, '')}/${objectKey}`
-        : isR2
-        ? `https://${credentials.bucket}.${credentials.accountId}.r2.dev/${objectKey}`
-        : `https://${credentials.bucket}.s3.${region}.amazonaws.com/${objectKey}`;
+      const publicUrl = isR2
+        ? buildR2StorageUrl(credentials, objectKey)
+        : buildS3StorageUrl({ ...credentials, region }, objectKey);
 
       return {
         success: true,
@@ -455,13 +454,10 @@ export async function generateDesignerUploadUrlAction(input: z.infer<typeof gene
       };
     }
 
-    // Direct cloud simulated fallback for testing environments
-    const fallbackUrl = `https://storage.googleapis.com/pratima-erp-vaults/${objectKey}`;
     return {
-      success: true,
-      uploadUrl: fallbackUrl,
-      publicUrl: fallbackUrl,
-      key: objectKey,
+      success: false,
+      error:
+        'Editor direct upload requires an active AWS S3 or Cloudflare R2 BYOS connection in Settings -> Cloud Storage (BYOS).',
     };
   } catch (error: any) {
     console.error('[GENERATE_DESIGNER_UPLOAD_URL_ERROR]', error);

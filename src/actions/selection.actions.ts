@@ -22,7 +22,15 @@ import {
   deleteDriveFolder,
   getGoogleDriveClient,
 } from '@/services/storage/google-drive.service';
-import { S3Client, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import { S3Client, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import {
+  buildDriveDirectDownloadUrl,
+  extractDriveFileIdPure,
+  isLegacyPlaceholderOrBrokenUrl,
+  isValidDriveFileId,
+  sanitizeDownloadFilename,
+} from '@/lib/storage/download-utils';
 
 /**
  * Validates active tenant user session for internal studio actions.
@@ -1456,6 +1464,378 @@ export async function submitClientSelectionAction(selectionId: string, pinCode?:
   }
 }
 
+export interface ResolvedSelectionDownloadAsset {
+  id: string;
+  fileName: string;
+  folderName: string | null;
+  provider: 'AWS_S3' | 'CLOUDFLARE_R2' | 'GOOGLE_DRIVE' | 'EXTERNAL';
+  downloadUrl: string | null;
+  signed: boolean;
+  error?: string;
+}
+
+/**
+ * Extracts an S3/R2 object key from a stored URL when externalFileId is missing.
+ */
+function extractS3OrR2KeyFromUrl(
+  url: string,
+  credentials: Record<string, any>,
+  tenantId: string
+): string | null {
+  try {
+    const parsed = new URL(url);
+    const pathname = decodeURIComponent(parsed.pathname).replace(/^\/+/, '');
+    if (!pathname) return null;
+
+    const bucket = (credentials.bucket || '').trim();
+    if (bucket && pathname.startsWith(`${bucket}/`)) {
+      return pathname.slice(bucket.length + 1);
+    }
+
+    const customBase = (credentials.publicUrl || credentials.cdnUrl || '').trim();
+    if (customBase && url.toLowerCase().startsWith(customBase.toLowerCase())) {
+      const basePath = new URL(customBase).pathname.replace(/^\/+|\/+$/g, '');
+      if (basePath && pathname.startsWith(`${basePath}/`)) {
+        return pathname.slice(basePath.length + 1);
+      }
+      return pathname;
+    }
+
+    if (pathname.startsWith(`${tenantId}/`)) {
+      return pathname;
+    }
+
+    return pathname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves fresh, gated download URLs for Client Selection / Delivery Vault assets.
+ * Enforces PIN + invoice balanceDue === 0 + allowDownloads, then generates
+ * 15-minute presigned GetObjectCommand URLs for AWS S3 / Cloudflare R2 or
+ * direct Drive download URLs for Google Drive (zero Vercel byte proxying).
+ */
+export async function resolveSelectionAssetDownloadUrlsAction(
+  selectionId: string,
+  pinCode?: string | null,
+  targetIds?: string[]
+): Promise<{
+  success: boolean;
+  error?: string;
+  paymentRequired?: boolean;
+  balanceDue?: number;
+  assets?: ResolvedSelectionDownloadAsset[];
+}> {
+  try {
+    if (!selectionId) {
+      return { success: false, error: 'Selection gallery ID is required.' };
+    }
+
+    const board = await prisma.clientSelection.findFirst({
+      where: { id: selectionId, deletedAt: null },
+      include: {
+        eventBooking: {
+          include: {
+            invoice: {
+              select: {
+                id: true,
+                invoiceNumber: true,
+                balanceDue: true,
+                grandTotal: true,
+                status: true,
+              },
+            },
+          },
+        },
+        items: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            storageRecord: true,
+          },
+        },
+        galleryFolders: {
+          orderBy: { order: 'asc' },
+          include: {
+            photos: {
+              orderBy: { createdAt: 'asc' },
+            },
+          },
+        },
+      },
+    });
+
+    if (!board) {
+      return { success: false, error: 'Selection gallery not found.' };
+    }
+
+    if (board.pinCode && board.pinCode.trim() !== '') {
+      if (!pinCode || pinCode.trim() !== board.pinCode.trim()) {
+        return { success: false, error: 'Invalid PIN code entered.' };
+      }
+    }
+
+    const invoice = board.eventBooking?.invoice;
+    const balanceDue = invoice?.balanceDue ? Number(invoice.balanceDue) : 0;
+
+    if (balanceDue > 0) {
+      return {
+        success: false,
+        error: `Full payment of invoice balance (₹${balanceDue.toLocaleString('en-IN')}) is required before high-resolution downloads can be released.`,
+        paymentRequired: true,
+        balanceDue,
+      };
+    }
+
+    if (!board.allowDownloads && board.galleryMode !== 'DELIVERY') {
+      return {
+        success: false,
+        error: 'High-resolution downloads are not enabled for this gallery by the studio.',
+      };
+    }
+
+    const targetIdSet = targetIds && targetIds.length > 0 ? new Set(targetIds) : null;
+
+    // Cache decrypted credentials and S3 clients per integrationId
+    const s3Cache = new Map<
+      string,
+      {
+        provider: StorageProvider;
+        bucket: string;
+        credentials: Record<string, any>;
+        client: S3Client;
+      } | null
+    >();
+
+    const getCachedStorage = async (integrationId?: string) => {
+      const cacheKey = integrationId || '__DEFAULT__';
+      if (s3Cache.has(cacheKey)) {
+        return s3Cache.get(cacheKey)!;
+      }
+
+      const config = await getDecryptedStorageCredentialsInternal(board.tenantId, integrationId);
+      if (
+        !config ||
+        (config.provider !== StorageProvider.AWS_S3 && config.provider !== StorageProvider.CLOUDFLARE_R2)
+      ) {
+        s3Cache.set(cacheKey, null);
+        return null;
+      }
+
+      const { provider, credentials } = config;
+      const isR2 = provider === StorageProvider.CLOUDFLARE_R2;
+      const endpoint = isR2
+        ? `https://${credentials.accountId}.r2.cloudflarestorage.com`
+        : credentials.endpoint || undefined;
+      const region = isR2 ? 'auto' : credentials.region || 'ap-south-1';
+
+      const client = new S3Client({
+        region,
+        endpoint,
+        credentials: {
+          accessKeyId: credentials.accessKeyId,
+          secretAccessKey: credentials.secretAccessKey,
+        },
+      });
+
+      const entry = {
+        provider,
+        bucket: credentials.bucket as string,
+        credentials,
+        client,
+      };
+      s3Cache.set(cacheKey, entry);
+      return entry;
+    };
+
+    const signS3OrR2Key = async (
+      storage: NonNullable<Awaited<ReturnType<typeof getCachedStorage>>>,
+      objectKey: string,
+      fileName: string
+    ): Promise<string> => {
+      const safeName = sanitizeDownloadFilename(fileName).replace(/"/g, '');
+      const getCmd = new GetObjectCommand({
+        Bucket: storage.bucket,
+        Key: objectKey.replace(/^\/+/, ''),
+        ResponseContentDisposition: `attachment; filename="${safeName}"`,
+      });
+      return getSignedUrl(storage.client, getCmd, { expiresIn: 900 });
+    };
+
+    const resolvedAssets: ResolvedSelectionDownloadAsset[] = [];
+
+    // 1. Resolve SelectionItem rows backed by StorageRecord
+    for (const item of board.items) {
+      if (targetIdSet && !targetIdSet.has(item.id)) continue;
+
+      const sr = item.storageRecord;
+      if (!sr) {
+        resolvedAssets.push({
+          id: item.id,
+          fileName: 'photo.jpg',
+          folderName: null,
+          provider: 'EXTERNAL',
+          downloadUrl: null,
+          signed: false,
+          error: 'Missing storage record reference.',
+        });
+        continue;
+      }
+
+      const storage = await getCachedStorage(sr.integrationId);
+      if (storage) {
+        const rawKey =
+          sr.externalFileId &&
+          !/^gdrive-/i.test(sr.externalFileId) &&
+          !/^https?:\/\//i.test(sr.externalFileId)
+            ? sr.externalFileId
+            : sr.url
+            ? extractS3OrR2KeyFromUrl(sr.url, storage.credentials, board.tenantId)
+            : null;
+
+        if (!rawKey) {
+          resolvedAssets.push({
+            id: item.id,
+            fileName: sr.fileName,
+            folderName: sr.folderPath || null,
+            provider: storage.provider === StorageProvider.CLOUDFLARE_R2 ? 'CLOUDFLARE_R2' : 'AWS_S3',
+            downloadUrl: null,
+            signed: false,
+            error: 'Missing cloud object key for this asset.',
+          });
+          continue;
+        }
+
+        const signedUrl = await signS3OrR2Key(storage, rawKey, sr.fileName);
+        resolvedAssets.push({
+          id: item.id,
+          fileName: sr.fileName,
+          folderName: sr.folderPath || null,
+          provider: storage.provider === StorageProvider.CLOUDFLARE_R2 ? 'CLOUDFLARE_R2' : 'AWS_S3',
+          downloadUrl: signedUrl,
+          signed: true,
+        });
+        continue;
+      }
+
+      const driveId = isValidDriveFileId(sr.externalFileId)
+        ? sr.externalFileId.trim()
+        : extractDriveFileIdPure(sr.url);
+      if (driveId) {
+        resolvedAssets.push({
+          id: item.id,
+          fileName: sr.fileName,
+          folderName: sr.folderPath || null,
+          provider: 'GOOGLE_DRIVE',
+          downloadUrl: buildDriveDirectDownloadUrl(driveId),
+          signed: false,
+        });
+        continue;
+      }
+
+      if (isLegacyPlaceholderOrBrokenUrl(sr.url)) {
+        resolvedAssets.push({
+          id: item.id,
+          fileName: sr.fileName,
+          folderName: sr.folderPath || null,
+          provider: 'EXTERNAL',
+          downloadUrl: null,
+          signed: false,
+          error: 'Legacy broken/simulated URL cannot be downloaded without cloud object key.',
+        });
+        continue;
+      }
+
+      resolvedAssets.push({
+        id: item.id,
+        fileName: sr.fileName,
+        folderName: sr.folderPath || null,
+        provider: 'EXTERNAL',
+        downloadUrl: sr.url || null,
+        signed: false,
+      });
+    }
+
+    // 2. Resolve BYOS Folder Synced GalleryPhoto rows
+    for (const folder of board.galleryFolders) {
+      for (const photo of folder.photos) {
+        if (targetIdSet && !targetIdSet.has(photo.id)) continue;
+
+        const driveId = extractDriveFileIdPure(photo.url);
+        if (driveId) {
+          resolvedAssets.push({
+            id: photo.id,
+            fileName: photo.filename,
+            folderName: folder.name,
+            provider: 'GOOGLE_DRIVE',
+            downloadUrl: buildDriveDirectDownloadUrl(driveId),
+            signed: false,
+          });
+          continue;
+        }
+
+        const defaultStorage = await getCachedStorage(undefined);
+        if (defaultStorage && photo.url) {
+          const objectKey = extractS3OrR2KeyFromUrl(
+            photo.url,
+            defaultStorage.credentials,
+            board.tenantId
+          );
+          if (objectKey && objectKey.includes(board.tenantId)) {
+            const signedUrl = await signS3OrR2Key(defaultStorage, objectKey, photo.filename);
+            resolvedAssets.push({
+              id: photo.id,
+              fileName: photo.filename,
+              folderName: folder.name,
+              provider:
+                defaultStorage.provider === StorageProvider.CLOUDFLARE_R2
+                  ? 'CLOUDFLARE_R2'
+                  : 'AWS_S3',
+              downloadUrl: signedUrl,
+              signed: true,
+            });
+            continue;
+          }
+        }
+
+        if (isLegacyPlaceholderOrBrokenUrl(photo.url)) {
+          resolvedAssets.push({
+            id: photo.id,
+            fileName: photo.filename,
+            folderName: folder.name,
+            provider: 'EXTERNAL',
+            downloadUrl: null,
+            signed: false,
+            error: 'Legacy broken/simulated URL cannot be downloaded.',
+          });
+          continue;
+        }
+
+        resolvedAssets.push({
+          id: photo.id,
+          fileName: photo.filename,
+          folderName: folder.name,
+          provider: 'EXTERNAL',
+          downloadUrl: photo.url || null,
+          signed: false,
+        });
+      }
+    }
+
+    return {
+      success: true,
+      assets: resolvedAssets,
+    };
+  } catch (error: unknown) {
+    console.error('[RESOLVE_SELECTION_DOWNLOAD_URLS_ERROR]', error);
+    return {
+      success: false,
+      error: (error as Error).message || 'Failed to resolve download links.',
+    };
+  }
+}
+
 /**
  * High-Resolution Master Download Gatekeeper:
  * Strictly enforces finance verification before releasing high-resolution master archives.
@@ -1517,7 +1897,7 @@ export async function downloadMasterZipAction(selectionId: string, pinCode?: str
       };
     }
 
-    if (!board.allowDownloads) {
+    if (!board.allowDownloads && board.galleryMode !== 'DELIVERY') {
       return {
         success: false,
         error: 'High-resolution downloads are not enabled for this gallery by the studio.',

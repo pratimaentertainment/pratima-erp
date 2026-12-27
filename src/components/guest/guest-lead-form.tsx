@@ -208,7 +208,7 @@ export function GuestLeadForm({
             You&apos;re All Set, {submittedData.guestName}!
           </h2>
           <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-            Your reference selfie has been registered. Our AI face matching engine is actively scanning the event gallery.
+            Your reference photo has been registered. The studio team will share event gallery updates once photos are ready.
           </p>
         </div>
 
@@ -235,10 +235,10 @@ export function GuestLeadForm({
 
           <div className="flex items-center justify-between pt-2 border-t border-border/50">
             <span className="text-muted-foreground flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-primary" /> AI Match Status
+              <Sparkles className="w-3.5 h-3.5 text-primary" /> Request Status
             </span>
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              Indexing Queued
+              Registered (Studio Queue)
             </span>
           </div>
         </div>
@@ -246,7 +246,7 @@ export function GuestLeadForm({
         <div className="p-3 bg-primary/5 rounded-xl border border-primary/20 text-xs text-muted-foreground text-left flex items-start gap-2.5">
           <ShieldCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
           <span>
-            Once the photography team finishes uploading, your matched photos will be delivered straight to your WhatsApp.
+            Once the photography team finishes uploading and reviewing the gallery, your event photo link will be shared on WhatsApp.
           </span>
         </div>
 
@@ -367,7 +367,7 @@ export function GuestLeadForm({
         <label className="text-xs font-semibold text-foreground flex items-center justify-between">
           <span className="flex items-center gap-1.5">
             <Camera className="w-3.5 h-3.5 text-primary" />
-            Your Reference Selfie (AI Face Scan)
+            Reference Photo (For Studio Lookup)
           </span>
           <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-0.5">
             <ShieldCheck className="w-3 h-3" /> Private & Secure
@@ -421,7 +421,7 @@ export function GuestLeadForm({
             </div>
 
             <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold bg-primary text-primary-foreground shadow-sm mt-1">
-              <Sparkles className="w-3 h-3 mr-1" /> AI Face Recognition
+              <Sparkles className="w-3 h-3 mr-1" /> Guest Photo Lookup
             </span>
           </div>
         )}
@@ -441,18 +441,18 @@ export function GuestLeadForm({
           {isSubmitting ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Registering with AI...</span>
+              <span>Submitting Request...</span>
             </>
           ) : (
             <>
               <Sparkles className="w-4 h-4" />
-              <span>Find My Event Photos</span>
+              <span>Register for Event Photos</span>
               <ArrowRight className="w-4 h-4 ml-0.5" />
             </>
           )}
         </button>
         <p className="text-[10px] text-center text-muted-foreground mt-2">
-          Your selfie is used strictly for event photo identification &bull; Never shared publicly.
+          Your reference photo is used strictly by the studio to locate your photos &bull; Never shared publicly.
         </p>
       </div>
     </form>
