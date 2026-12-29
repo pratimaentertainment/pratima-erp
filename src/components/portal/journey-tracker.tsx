@@ -95,7 +95,7 @@ const JOURNEY_STEPS: StepDefinition[] = [
     shortTitle: 'Delivered',
     subtitle: 'All assets handed over',
     description: 'Congratulations! All high-resolution master galleries, films, and printed albums have been officially delivered.',
-    clientHint: 'You have lifetime access to your digital galleries and archives.',
+    clientHint: 'Your digital galleries and deliverables are ready to view and download in your portal.',
     icon: PackageCheck,
   },
 ];

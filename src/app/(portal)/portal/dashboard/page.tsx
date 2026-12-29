@@ -9,6 +9,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { getClientPortalSession } from '@/actions/portal-auth.actions';
+import { filterClientVisibleBoards, resolveActionCenterCta } from '@/lib/portal/client-portal-utils';
 
 export const metadata: Metadata = {
   title: 'Client Portal Dashboard | FRAMIQ',
@@ -229,14 +230,42 @@ export default async function ClientPortalDashboardPage() {
       _count: {
         select: { items: true },
       },
+      galleryFolders: {
+        select: {
+          _count: {
+            select: { photos: true },
+          },
+        },
+      },
     },
   });
 
-  // Resolve Active Selection / Album IDs
+  const mappedSelections = allSelections.map((s) => {
+    const folderPhotosCount = (s.galleryFolders || []).reduce(
+      (sum, folder) => sum + (folder._count?.photos || 0),
+      0
+    );
+    return {
+      id: s.id,
+      title: s.title,
+      status: s.status,
+      galleryMode: s.galleryMode || 'SELECTION',
+      allowDownloads: Boolean(s.allowDownloads),
+      expiresAt: s.selectionDeadline ? s.selectionDeadline.toISOString() : null,
+      selectionDeadline: s.selectionDeadline ? s.selectionDeadline.toISOString() : null,
+      itemCount: (s._count.items || 0) + folderPhotosCount,
+      eventBookingTitle: s.eventBooking?.title || null,
+      eventBookingNumber: s.eventBooking?.bookingNumber || null,
+    };
+  });
+
+  const visibleSelections = filterClientVisibleBoards(mappedSelections);
+  const primaryCta = resolveActionCenterCta(activeBookingRaw?.journeyStatus, visibleSelections);
+
+  // Resolve Active Selection / Album IDs (only non-empty client-visible boards)
   const activeSelection =
-    allSelections[0] ||
-    activeBookingRaw?.clientSelections?.[0] ||
-    customer.clientSelections?.[0] ||
+    (primaryCta ? visibleSelections.find((s) => s.id === primaryCta.boardId) : null) ||
+    visibleSelections[0] ||
     null;
   const activeAlbum =
     activeBookingRaw?.albumProjects?.[0] || customer.albumProjects?.[0] || null;
@@ -309,18 +338,7 @@ export default async function ClientPortalDashboardPage() {
       startDate: b.startDate.toISOString(),
       journeyStatus: b.journeyStatus,
     })),
-    selections: allSelections.map((s) => ({
-      id: s.id,
-      title: s.title,
-      status: s.status,
-      galleryMode: s.galleryMode || 'SELECTION',
-      allowDownloads: Boolean(s.allowDownloads),
-      expiresAt: s.selectionDeadline ? s.selectionDeadline.toISOString() : null,
-      selectionDeadline: s.selectionDeadline ? s.selectionDeadline.toISOString() : null,
-      itemCount: s._count.items,
-      eventBookingTitle: s.eventBooking?.title || null,
-      eventBookingNumber: s.eventBooking?.bookingNumber || null,
-    })),
+    selections: visibleSelections,
     albums: customer.albumProjects.map((a) => ({
       id: a.id,
       title: a.title,

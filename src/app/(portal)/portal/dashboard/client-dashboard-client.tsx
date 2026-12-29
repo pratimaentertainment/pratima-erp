@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Camera,
@@ -36,6 +36,12 @@ import { cn } from '@/lib/utils';
 import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
 import { hasPaymentDetails, normalizePaymentDetails } from '@/lib/validations/payment-details.schema';
 import { buildGoogleMapsUrl, formatTimeDisplay } from '@/lib/utils/sub-event-schedule';
+import {
+  filterClientVisibleBoards,
+  getClientBoardAccessModeLabel,
+  getClientBoardStatusLabel,
+  resolveActionCenterCta,
+} from '@/lib/portal/client-portal-utils';
 
 export interface ClientDashboardData {
   customer: {
@@ -146,6 +152,16 @@ interface ClientDashboardClientProps {
 export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
   const { customer, tenant, activeBooking, financials, allBookings, selections, albums, videoTasks = [] } = data;
   const [selectedBookingId, setSelectedBookingId] = useState(activeBooking?.id || '');
+
+  const visibleSelections = useMemo(
+    () => filterClientVisibleBoards(selections),
+    [selections]
+  );
+
+  const actionCenterCta = useMemo(
+    () => resolveActionCenterCta(activeBooking?.journeyStatus, visibleSelections),
+    [activeBooking?.journeyStatus, visibleSelections]
+  );
 
   // Clean WhatsApp number
   const cleanPhone = (tenant.phone || '').replace(/[^0-9]/g, '');
@@ -274,7 +290,7 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
                 : activeBooking?.journeyStatus === 'ALBUM_PRINTING'
                 ? 'Your handcrafted album has been sent to our master print lab.'
                 : activeBooking?.journeyStatus === 'DELIVERED'
-                ? 'All master photos, highlight reels, and albums are ready for lifetime access.'
+                ? 'All curated photos, highlight reels, and album deliverables are ready for online viewing and download.'
                 : activeBooking?.journeyStatus === 'SHOOT_COMPLETED'
                 ? 'Our digital technician has backed up your media. Curation gallery will be available shortly.'
                 : daysToEvent !== null && daysToEvent > 0
@@ -284,52 +300,67 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
           </CardHeader>
 
           <CardContent className="space-y-3 pb-3">
-            {activeBooking?.journeyStatus === 'SELECTION_PENDING' && activeBooking.activeSelectionId && (
+            {activeBooking?.journeyStatus === 'SELECTION_PENDING' && actionCenterCta ? (
               <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-3 text-xs space-y-1">
                 <div className="font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                   <ImageIcon className="w-3.5 h-3.5" />
-                  {activeBooking.activeSelectionTitle || 'Photo Selection Board'}
+                  {visibleSelections.find((b) => b.id === actionCenterCta.boardId)?.title ||
+                    activeBooking.activeSelectionTitle ||
+                    'Photo Selection Board'}
                 </div>
                 <p className="text-amber-800/80 dark:text-amber-300/80">
                   Select your favorites so we can commence album layout and color grading.
                 </p>
               </div>
-            )}
-
-            {activeBooking?.journeyStatus === 'BOOKED' && daysToEvent !== null && daysToEvent >= 0 && (
+            ) : activeBooking?.journeyStatus === 'DELIVERED' ? (
+              <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>All delivered galleries are ready for online viewing and high-resolution download.</span>
+              </div>
+            ) : activeBooking?.journeyStatus === 'BOOKED' && daysToEvent !== null && daysToEvent > 0 ? (
               <div className="rounded-lg bg-primary/5 border border-primary/15 p-3 text-center">
                 <div className="text-3xl font-extrabold text-primary">{daysToEvent}</div>
                 <div className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
                   Days Remaining
                 </div>
               </div>
-            )}
-
-            {activeBooking?.journeyStatus === 'DELIVERED' && (
-              <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>All delivered assets can be viewed online or downloaded in high definition.</span>
+            ) : (
+              <div className="rounded-lg bg-muted/50 border border-border/60 p-3 text-xs space-y-1">
+                <div className="font-semibold text-foreground flex items-center gap-1.5">
+                  <Camera className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span>
+                    {visibleSelections.length > 0 ? 'Gallery Available Below' : 'Crew & Timeline Synced'}
+                  </span>
+                </div>
+                <p className="text-muted-foreground leading-relaxed">
+                  {visibleSelections.length > 0
+                    ? 'Your published studio gallery is ready for viewing below.'
+                    : 'Your photo galleries will unlock here automatically once your studio publishes them.'}
+                </p>
               </div>
             )}
           </CardContent>
 
           <CardFooter className="pt-2">
-            {activeBooking?.journeyStatus === 'SELECTION_PENDING' && activeBooking.activeSelectionId ? (
+            {actionCenterCta ? (
               <Link
-                href={`/gallery/selection/${activeBooking.activeSelectionId}`}
-                className={cn(buttonVariants({ variant: 'default' }), 'w-full gap-2 font-semibold shadow-xs')}
+                href={actionCenterCta.href}
+                className={cn(
+                  buttonVariants({
+                    variant: actionCenterCta.variant === 'outline' ? 'outline' : 'default',
+                  }),
+                  'w-full gap-2 text-xs font-semibold shadow-xs',
+                  actionCenterCta.variant === 'emerald'
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : ''
+                )}
               >
-                <ImageIcon className="w-4 h-4" />
-                Select Your Photos
-                <ArrowRight className="w-4 h-4 ml-auto" />
-              </Link>
-            ) : selections.length > 0 ? (
-              <Link
-                href={`/gallery/selection/${selections[0].id}`}
-                className={cn(buttonVariants({ variant: 'outline' }), 'w-full gap-2 text-xs font-semibold')}
-              >
-                <ImageIcon className="w-4 h-4" />
-                View Selection Gallery
+                {actionCenterCta.galleryMode === 'DELIVERY' ? (
+                  <Download className="w-4 h-4" />
+                ) : (
+                  <ImageIcon className="w-4 h-4" />
+                )}
+                <span>{actionCenterCta.label}</span>
                 <ArrowRight className="w-4 h-4 ml-auto" />
               </Link>
             ) : (
@@ -338,7 +369,7 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
                 className={cn(buttonVariants({ variant: 'secondary' }), 'w-full gap-2 text-xs font-semibold')}
               >
                 <MessageSquare className="w-4 h-4" />
-                Message Studio
+                <span>Message Studio</span>
               </a>
             )}
           </CardFooter>
@@ -533,7 +564,7 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
                 Photo Selection & Deliverables
               </h3>
               <Badge variant="secondary" className="font-semibold text-xs px-2.5 py-0.5">
-                {selections.length} {selections.length === 1 ? 'Gallery' : 'Galleries'}
+                {visibleSelections.length} {visibleSelections.length === 1 ? 'Gallery' : 'Galleries'}
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -542,23 +573,34 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
           </div>
         </div>
 
-        {selections.length === 0 ? (
+        {visibleSelections.length === 0 ? (
           <Card className="border-dashed border-border/80 bg-card/40 p-8 text-center space-y-3">
             <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
               <ImageIcon className="w-6 h-6" />
             </div>
             <div className="space-y-1">
-              <h4 className="text-base font-semibold text-foreground">No Galleries Published Yet</h4>
+              <h4 className="text-base font-semibold text-foreground">Your Galleries Will Appear Here</h4>
               <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                Your studio production crew is currently curating and uploading your event photos.
-                As soon as a selection board or soft copy delivery gallery is published, you can access it here.
+                Your galleries will appear here once photos are ready. As soon as your studio uploads proofing
+                shots or high-resolution soft copies, you can view and download them here.
               </p>
             </div>
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {selections.map((sel) => {
+            {visibleSelections.map((sel) => {
               const isDelivery = sel.galleryMode === 'DELIVERY';
+              const statusBadge = getClientBoardStatusLabel(sel);
+              const accessModeLabel = getClientBoardAccessModeLabel(sel);
+              const canClientDownload = sel.allowDownloads !== false;
+              const statusBadgeClass =
+                statusBadge.tone === 'emerald'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : statusBadge.tone === 'primary'
+                  ? 'border-primary/30 bg-primary/10 text-primary'
+                  : statusBadge.tone === 'amber'
+                  ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                  : '';
               return (
                 <Card
                   key={sel.id}
@@ -588,8 +630,8 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
                         </Badge>
                       )}
 
-                      <Badge variant="outline" className="text-[10px] font-mono capitalize">
-                        {sel.status.replace(/_/g, ' ').toLowerCase()}
+                      <Badge variant="outline" className={cn('text-[10px] font-semibold', statusBadgeClass)}>
+                        {statusBadge.label}
                       </Badge>
                     </div>
 
@@ -622,12 +664,12 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
                           {isDelivery ? (
                             <>
                               <ArrowDownToLine className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                              <span>Direct High-Res ZIP</span>
+                              <span>{accessModeLabel}</span>
                             </>
                           ) : (
                             <>
                               <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" />
-                              <span>Shortlist Proofing</span>
+                              <span>{accessModeLabel}</span>
                             </>
                           )}
                         </span>
@@ -659,7 +701,7 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
                       {isDelivery ? (
                         <>
                           <Download className="w-4 h-4" />
-                          Download Soft Copies
+                          {canClientDownload ? 'Download Soft Copies' : 'View Deliverables Vault'}
                         </>
                       ) : (
                         <>

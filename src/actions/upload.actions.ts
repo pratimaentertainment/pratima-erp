@@ -446,6 +446,12 @@ export async function confirmUploadAction(input: z.infer<typeof confirmUploadSch
             isFavorite: false,
           },
         });
+        if (board.galleryMode === 'DELIVERY' && board.status === SelectionStatus.DRAFT) {
+          await prisma.clientSelection.update({
+            where: { id: board.id },
+            data: { status: SelectionStatus.SHARED },
+          });
+        }
         revalidatePath(`/gallery/selection/${targetBoardId}`);
       }
     }
