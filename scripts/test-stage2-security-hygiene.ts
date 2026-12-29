@@ -9,6 +9,7 @@ import {
   isValidEditorTokenFormat,
   mergeVaultAssetsWithLegacyPhotos,
 } from '../src/lib/portal/editor-vault-utils';
+import { canManageGuestPortal } from '../src/lib/portal/guest-portal-rbac';
 
 function runTests() {
   console.log('Running Stage 2A Security & Hygiene Tests...');
@@ -199,6 +200,90 @@ function runTests() {
     fullAccessResult.unselectedAssets.map((a) => a.id),
     ['sr-2', 'gp-unique-broll'],
     'Full-access vault must deduplicate StorageRecord + legacy GalleryPhoto by externalFileId/url cleanly'
+  );
+
+  // 5. Guest Portal RBAC separation (Studio Owner vs Super Admin vs Unauthorized Staff)
+  assert.equal(
+    canManageGuestPortal({
+      sessionRole: 'TENANT_OWNER',
+      dbUserRole: 'TENANT_OWNER',
+      tenantRoleNames: [],
+      isSystemRole: false,
+      permissionModules: [],
+      isActiveUser: true,
+      sessionTenantId: 'tenant-1',
+      userTenantId: 'tenant-1',
+    }),
+    true,
+    'TENANT_OWNER without extra UserRole rows must manage own Guest Portal'
+  );
+
+  assert.equal(
+    canManageGuestPortal({
+      sessionRole: 'STAFF',
+      dbUserRole: 'STAFF',
+      tenantRoleNames: ['Studio Owner'],
+      isSystemRole: false,
+      permissionModules: [],
+      isActiveUser: true,
+      sessionTenantId: 'tenant-1',
+      userTenantId: 'tenant-1',
+    }),
+    true,
+    'User with Studio Owner tenant role must manage own Guest Portal'
+  );
+
+  assert.equal(
+    canManageGuestPortal({
+      sessionRole: 'STAFF',
+      dbUserRole: 'STAFF',
+      tenantRoleNames: ['BRANCH_MANAGER'],
+      permissionModules: ['marketing'],
+      isActiveUser: true,
+      sessionTenantId: 'tenant-1',
+      userTenantId: 'tenant-1',
+    }),
+    true,
+    'Authorized manager / marketing staff must manage own Guest Portal'
+  );
+
+  assert.equal(
+    canManageGuestPortal({
+      sessionRole: 'TENANT_OWNER',
+      dbUserRole: 'TENANT_OWNER',
+      isActiveUser: true,
+      sessionTenantId: 'tenant-2',
+      userTenantId: 'tenant-1',
+    }),
+    false,
+    'Cross-tenant TENANT_OWNER must remain blocked'
+  );
+
+  assert.equal(
+    canManageGuestPortal({
+      sessionRole: 'STAFF',
+      dbUserRole: 'STAFF',
+      tenantRoleNames: ['EDITOR'],
+      isSystemRole: false,
+      permissionModules: ['WORKFLOW_TASK', 'PROJECT'],
+      isActiveUser: true,
+      sessionTenantId: 'tenant-1',
+      userTenantId: 'tenant-1',
+    }),
+    false,
+    'Unprivileged editor/photographer staff must remain blocked'
+  );
+
+  assert.equal(
+    canManageGuestPortal({
+      sessionRole: 'TENANT_OWNER',
+      dbUserRole: 'TENANT_OWNER',
+      isActiveUser: false,
+      sessionTenantId: 'tenant-1',
+      userTenantId: 'tenant-1',
+    }),
+    false,
+    'Inactive user must remain blocked'
   );
 
   console.log('ALL Stage 2A Security & Hygiene assertions passed!');

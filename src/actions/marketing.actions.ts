@@ -5,6 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getTenantEntitlements } from '@/services/billing/entitlement.service';
+import { RoleService } from '@/services/role.service';
+import { canManageGuestPortal } from '@/lib/portal/guest-portal-rbac';
 import type { ActionResponse } from './action-response';
 
 export interface MarketingGuestLeadItem {
@@ -298,17 +300,9 @@ const toggleGuestPortalSchema = z.object({
   enabled: z.boolean(),
 });
 
-const ALLOWED_PORTAL_MANAGER_ROLES = new Set([
-  'SUPER_ADMIN',
-  'OWNER',
-  'ADMIN',
-  'STUDIO_OWNER',
-  'MANAGER',
-]);
-
 /**
  * Enables or pauses the studio's public Guest Photo Portal (`Tenant.isAIGuestPortalEnabled`).
- * Enforces active studio staff authentication, owner/admin/manager RBAC, and GOOGLE_BUSINESS feature entitlement.
+ * Enforces GOOGLE_BUSINESS entitlement + tenant-scoped Studio Owner / Admin / Marketing RBAC.
  */
 export async function toggleGuestPortalAction(
   enabled: boolean
@@ -336,23 +330,22 @@ export async function toggleGuestPortalAction(
       }
     }
 
-    const [dbUser, dbRoles] = await Promise.all([
+    const [dbUser, dbRoles, effectivePermissions] = await Promise.all([
       prisma.user.findFirst({
-        where: {
-          id: sessionUser.id,
-          tenantId,
-          deletedAt: null,
-          isActive: true,
-        },
+        where: isSuperAdmin
+          ? { id: sessionUser.id, deletedAt: null, isActive: true }
+          : { id: sessionUser.id, tenantId, deletedAt: null, isActive: true },
         select: {
           id: true,
+          tenantId: true,
           role: true,
+          isActive: true,
         },
       }),
       prisma.userRole.findMany({
         where: {
           userId: sessionUser.id,
-          user: { tenantId, deletedAt: null },
+          user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
         },
         include: {
           role: {
@@ -360,25 +353,28 @@ export async function toggleGuestPortalAction(
           },
         },
       }),
+      RoleService.getEffectivePermissions(sessionUser.id),
     ]);
 
     if (!dbUser) {
       return { success: false, error: 'Unauthorized: Active studio account required.' };
     }
 
-    const hasManagerRole =
-      ALLOWED_PORTAL_MANAGER_ROLES.has(dbUser.role) ||
-      dbRoles.some(
-        (ur) =>
-          ur.role.isSystem ||
-          ALLOWED_PORTAL_MANAGER_ROLES.has(ur.role.name.toUpperCase()) ||
-          /owner|admin|manager/i.test(ur.role.name)
-      );
+    const allowed = canManageGuestPortal({
+      sessionRole: sessionUser.role,
+      dbUserRole: dbUser.role,
+      tenantRoleNames: dbRoles.map((ur) => ur.role.name),
+      isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
+      permissionModules: effectivePermissions.map((p) => p.module),
+      isActiveUser: dbUser.isActive,
+      sessionTenantId: tenantId,
+      userTenantId: dbUser.tenantId,
+    });
 
-    if (!hasManagerRole) {
+    if (!allowed) {
       return {
         success: false,
-        error: 'Permission denied: Only studio owners or admins can enable or pause the Guest Portal.',
+        error: 'Permission denied: Only studio owners, admins, or authorized managers can enable or pause the Guest Portal.',
       };
     }
 

@@ -5,6 +5,8 @@ import { getGuestLeadsAction } from '@/actions/marketing.actions';
 import { GuestLeadsClient } from './guest-leads-client';
 import { FeatureLockGate } from '@/components/billing/feature-lock-gate';
 import { getTenantEntitlements } from '@/services/billing/entitlement.service';
+import { RoleService } from '@/services/role.service';
+import { canManageGuestPortal } from '@/lib/portal/guest-portal-rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,21 +37,54 @@ export default async function MarketingHubPage() {
     isUnlocked = entitlements.features.includes('GOOGLE_BUSINESS');
   }
 
-  // Fetch Studio Tenant branding and Universal QR configurations
-  const tenant = tenantId
-    ? await prisma.tenant.findUnique({
-        where: { id: tenantId },
-        select: {
-          id: true,
-          name: true,
-          tradeName: true,
-          companyLegalName: true,
-          slug: true,
-          universalStudioQrCode: true,
-          isAIGuestPortalEnabled: true,
-        },
-      })
-    : null;
+  // Fetch Studio Tenant branding, Universal QR configurations, and toggle RBAC
+  const [tenant, dbUser, dbRoles, effectivePermissions] = await Promise.all([
+    tenantId
+      ? prisma.tenant.findUnique({
+          where: { id: tenantId },
+          select: {
+            id: true,
+            name: true,
+            tradeName: true,
+            companyLegalName: true,
+            slug: true,
+            universalStudioQrCode: true,
+            isAIGuestPortalEnabled: true,
+          },
+        })
+      : Promise.resolve(null),
+    user?.id
+      ? prisma.user.findFirst({
+          where: isSuperAdmin
+            ? { id: user.id, deletedAt: null, isActive: true }
+            : { id: user.id, tenantId, deletedAt: null, isActive: true },
+          select: { id: true, tenantId: true, role: true, isActive: true },
+        })
+      : Promise.resolve(null),
+    user?.id
+      ? prisma.userRole.findMany({
+          where: {
+            userId: user.id,
+            user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
+          },
+          include: {
+            role: { select: { name: true, isSystem: true } },
+          },
+        })
+      : Promise.resolve([]),
+    user?.id ? RoleService.getEffectivePermissions(user.id) : Promise.resolve([]),
+  ]);
+
+  const canTogglePortal = canManageGuestPortal({
+    sessionRole: user?.role,
+    dbUserRole: dbUser?.role,
+    tenantRoleNames: dbRoles.map((ur) => ur.role.name),
+    isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
+    permissionModules: effectivePermissions.map((p) => p.module),
+    isActiveUser: Boolean(dbUser && dbUser.isActive),
+    sessionTenantId: tenantId || null,
+    userTenantId: dbUser?.tenantId || null,
+  });
 
   const studioName =
     tenant?.tradeName || tenant?.companyLegalName || tenant?.name || 'Pratima Photography Studio';
@@ -67,6 +102,7 @@ export default async function MarketingHubPage() {
           tenantSlug={tenant?.slug || tenant?.id || ''}
           universalQrCode={tenant?.universalStudioQrCode || ''}
           isGuestPortalEnabled={Boolean(tenant?.isAIGuestPortalEnabled)}
+          canTogglePortal={canTogglePortal}
         />
       </div>
     </FeatureLockGate>

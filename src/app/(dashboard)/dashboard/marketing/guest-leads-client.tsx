@@ -73,6 +73,7 @@ interface GuestLeadsClientProps {
   tenantSlug?: string;
   universalQrCode?: string;
   isGuestPortalEnabled?: boolean;
+  canTogglePortal?: boolean;
 }
 
 export function GuestLeadsClient({
@@ -81,6 +82,7 @@ export function GuestLeadsClient({
   tenantSlug,
   universalQrCode,
   isGuestPortalEnabled = true,
+  canTogglePortal = true,
 }: GuestLeadsClientProps) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -402,29 +404,31 @@ export function GuestLeadsClient({
             {!portalEnabled && <span>{t('marketing.portalPausedNotice')}</span>}
           </div>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant={portalEnabled ? 'outline' : 'default'}
-          disabled={isTogglingPortal}
-          onClick={handleTogglePortal}
-          className={
-            portalEnabled
-              ? 'h-8 text-xs gap-1.5 shrink-0 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/15'
-              : 'h-8 text-xs gap-1.5 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white'
-          }
-        >
-          {isTogglingPortal ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : portalEnabled ? (
-            <PauseCircle className="h-3.5 w-3.5" />
-          ) : (
-            <Power className="h-3.5 w-3.5" />
-          )}
-          <span>
-            {portalEnabled ? t('marketing.pausePortalBtn') : t('marketing.enablePortalBtn')}
-          </span>
-        </Button>
+        {canTogglePortal && (
+          <Button
+            type="button"
+            size="sm"
+            variant={portalEnabled ? 'outline' : 'default'}
+            disabled={isTogglingPortal}
+            onClick={handleTogglePortal}
+            className={
+              portalEnabled
+                ? 'h-8 text-xs gap-1.5 shrink-0 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/15'
+                : 'h-8 text-xs gap-1.5 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white'
+            }
+          >
+            {isTogglingPortal ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : portalEnabled ? (
+              <PauseCircle className="h-3.5 w-3.5" />
+            ) : (
+              <Power className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {portalEnabled ? t('marketing.pausePortalBtn') : t('marketing.enablePortalBtn')}
+            </span>
+          </Button>
+        )}
       </div>
 
       {/* KPI Metric Cards */}
@@ -999,15 +1003,17 @@ export function GuestLeadsClient({
               {!portalEnabled && (
                 <div className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
                   <span>{t('marketing.portalPausedNotice')}</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={isTogglingPortal}
-                    onClick={handleTogglePortal}
-                    className="h-7 text-[11px] px-2.5 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
-                  >
-                    {t('marketing.enablePortalBtn')}
-                  </Button>
+                  {canTogglePortal && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isTogglingPortal}
+                      onClick={handleTogglePortal}
+                      className="h-7 text-[11px] px-2.5 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      {t('marketing.enablePortalBtn')}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
