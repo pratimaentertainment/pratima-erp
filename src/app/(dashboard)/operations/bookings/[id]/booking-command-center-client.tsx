@@ -57,6 +57,8 @@ import {
   AlertTriangle,
   BookOpen,
   Link2,
+  Link2Off,
+  RotateCw,
   ArrowRight,
   Landmark,
   Pencil,
@@ -78,6 +80,10 @@ import {
   updateBookingWorkflowTaskAction,
   initializeBookingWorkflowTasksAction,
 } from '@/actions/dispatch.actions';
+import {
+  rotateEditorTokenAction,
+  revokeEditorTokenAction,
+} from '@/actions/editor-portal.actions';
 import {
   assignCrewToSubEventAction,
   unassignCrewFromSubEventAction,
@@ -446,6 +452,46 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
             ? t('bookings.toastEditorLinkReady')
             : t('bookings.toastTaskUpdated')
         );
+        router.refresh();
+      } else {
+        toast.error(res.error || t('bookings.toastTaskUpdateFailed'));
+      }
+    } catch (err: any) {
+      toast.error(err?.message || t('bookings.toastTaskUpdateFailed'));
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  };
+
+  const handleRotateEditorToken = async (taskId: string) => {
+    if (typeof window !== 'undefined' && !window.confirm(t('bookings.confirmRotateEditorLink'))) {
+      return;
+    }
+    setUpdatingTaskId(taskId);
+    try {
+      const res = await rotateEditorTokenAction(taskId);
+      if (res.success) {
+        toast.success(t('bookings.toastEditorLinkRotated'));
+        router.refresh();
+      } else {
+        toast.error(res.error || t('bookings.toastTaskUpdateFailed'));
+      }
+    } catch (err: any) {
+      toast.error(err?.message || t('bookings.toastTaskUpdateFailed'));
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  };
+
+  const handleRevokeEditorToken = async (taskId: string) => {
+    if (typeof window !== 'undefined' && !window.confirm(t('bookings.confirmRevokeEditorLink'))) {
+      return;
+    }
+    setUpdatingTaskId(taskId);
+    try {
+      const res = await revokeEditorTokenAction(taskId);
+      if (res.success) {
+        toast.success(t('bookings.toastEditorLinkRevoked'));
         router.refresh();
       } else {
         toast.error(res.error || t('bookings.toastTaskUpdateFailed'));
@@ -3735,6 +3781,32 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                   <MessageCircle className="w-3 h-3" />
                                   <span>{t('common.whatsapp')}</span>
                                 </a>
+
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={isTaskUpdating}
+                                  onClick={() => handleRotateEditorToken(task.id)}
+                                  className="h-8 text-[11px] px-2 gap-1"
+                                  title={t('bookings.regenerateLinkBtn')}
+                                >
+                                  <RotateCw className="w-3 h-3" />
+                                  <span>{t('bookings.regenerateLinkBtn')}</span>
+                                </Button>
+
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={isTaskUpdating}
+                                  onClick={() => handleRevokeEditorToken(task.id)}
+                                  className="h-8 text-[11px] px-2 gap-1 text-rose-600 hover:text-rose-700 border-rose-500/30 hover:bg-rose-500/10"
+                                  title={t('bookings.revokeLinkBtn')}
+                                >
+                                  <Link2Off className="w-3 h-3" />
+                                  <span>{t('bookings.revokeLinkBtn')}</span>
+                                </Button>
                               </>
                             ) : (
                               <Button

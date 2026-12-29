@@ -38,10 +38,10 @@ export interface GuestLeadFormProps {
 }
 
 /**
- * Resizes an image file in the browser canvas to maintain high facial recognition accuracy
- * while keeping the base64 payload under 300KB for lightning-fast mobile uploads.
+ * Resizes an image file in the browser canvas (max 640px edge, JPEG ~0.68 quality)
+ * so the compressed base64 payload stays lean (target <= 60-80 KB, strictly <= 160 KB).
  */
-function compressImage(file: File, maxDimension = 1200, quality = 0.85): Promise<string> {
+function compressImage(file: File, maxDimension = 640, quality = 0.68): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -67,12 +67,15 @@ function compressImage(file: File, maxDimension = 1200, quality = 0.85): Promise
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(e.target?.result as string);
+          reject(new Error('Canvas compression unavailable on this browser'));
           return;
         }
 
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+        if (dataUrl.length > 140 * 1024) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.5);
+        }
         resolve(dataUrl);
       };
       img.onerror = () => reject(new Error('Failed to load image for compression'));
@@ -119,11 +122,13 @@ export function GuestLeadForm({
       guestName: '',
       whatsappNumber: '',
       selfieImage: '',
+      consentAccepted: false,
     },
   });
 
   const selectedBookingId = watch('bookingId');
   const selfieValue = watch('selfieImage');
+  const consentAccepted = watch('consentAccepted');
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -132,7 +137,7 @@ export function GuestLeadForm({
     try {
       setIsCompressing(true);
       setSubmissionError(null);
-      const compressedDataUrl = await compressImage(file, 1200, 0.85);
+      const compressedDataUrl = await compressImage(file, 640, 0.68);
       setPreviewUrl(compressedDataUrl);
       setValue('selfieImage', compressedDataUrl, { shouldValidate: true });
     } catch (err: any) {
@@ -183,6 +188,7 @@ export function GuestLeadForm({
       guestName: '',
       whatsappNumber: '',
       selfieImage: '',
+      consentAccepted: false,
     });
     setPreviewUrl(null);
     setIsSuccess(false);
@@ -431,11 +437,34 @@ export function GuestLeadForm({
         )}
       </div>
 
+      {/* DPDP Privacy & Retention Consent */}
+      <div className="space-y-1.5 pt-1">
+        <label
+          htmlFor="guest-dpdp-consent"
+          className="flex items-start gap-2.5 p-3 rounded-xl border border-border bg-muted/30 cursor-pointer text-[11px] leading-relaxed text-muted-foreground hover:bg-muted/50 transition-colors"
+        >
+          <input
+            id="guest-dpdp-consent"
+            type="checkbox"
+            {...register('consentAccepted')}
+            className="mt-0.5 h-4 w-4 rounded border-input accent-primary shrink-0 cursor-pointer"
+          />
+          <span>
+            I agree to allow <strong className="text-foreground">{studioName}</strong> to store my name,
+            WhatsApp number, and temporary reference selfie strictly to identify and share relevant
+            event photos on WhatsApp. I may request deletion from the studio at any time.
+          </span>
+        </label>
+        {errors.consentAccepted && (
+          <p className="text-[11px] text-rose-500">{errors.consentAccepted.message}</p>
+        )}
+      </div>
+
       {/* Submit Action Button */}
-      <div className="pt-2">
+      <div className="pt-1">
         <button
           type="submit"
-          disabled={isSubmitting || isCompressing}
+          disabled={isSubmitting || isCompressing || !consentAccepted}
           className="w-full h-12 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm shadow-lg shadow-primary/20 hover:shadow-primary/30 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
         >
           {isSubmitting ? (

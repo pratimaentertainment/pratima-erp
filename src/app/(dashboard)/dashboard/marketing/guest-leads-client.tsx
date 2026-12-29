@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import QRCode from 'react-qr-code';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
@@ -24,6 +25,8 @@ import {
   CheckCircle2,
   ExternalLink,
   AlertTriangle,
+  Trash2,
+  Loader2,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -55,7 +58,11 @@ import {
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { WhatsAppButton } from '@/components/ui/whatsapp-button';
 import { buildGuestLeadPromoMessage } from '@/utils/whatsapp.utils';
-import type { MarketingGuestLeadItem } from '@/actions/marketing.actions';
+import {
+  deleteGuestSelfieAction,
+  purgeOldGuestSelfiesAction,
+  type MarketingGuestLeadItem,
+} from '@/actions/marketing.actions';
 import { useTranslation } from '@/providers/i18n-context';
 
 interface GuestLeadsClientProps {
@@ -74,6 +81,7 @@ export function GuestLeadsClient({
   isGuestPortalEnabled = true,
 }: GuestLeadsClientProps) {
   const { t } = useTranslation();
+  const router = useRouter();
   const [leads, setLeads] = React.useState<MarketingGuestLeadItem[]>(initialLeads);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<'ALL' | 'MATCHED' | 'PENDING'>('ALL');
@@ -89,6 +97,8 @@ export function GuestLeadsClient({
   const [customDiscount, setCustomDiscount] = React.useState<number>(10);
   const [customMessage, setCustomMessage] = React.useState<string>('');
   const [showQrModal, setShowQrModal] = React.useState<boolean>(false);
+  const [isPurgingSelfies, setIsPurgingSelfies] = React.useState<boolean>(false);
+  const [deletingSelfieId, setDeletingSelfieId] = React.useState<string | null>(null);
   const qrWrapperRef = React.useRef<HTMLDivElement | null>(null);
 
   // Extract distinct event titles for filter dropdown
@@ -219,6 +229,56 @@ export function GuestLeadsClient({
     URL.revokeObjectURL(url);
   };
 
+  const handleDeleteGuestSelfie = async (leadId: string) => {
+    if (typeof window !== 'undefined' && !window.confirm(t('marketing.confirmDeleteSelfie'))) {
+      return;
+    }
+    setDeletingSelfieId(leadId);
+    try {
+      const res = await deleteGuestSelfieAction(leadId);
+      if (res.success) {
+        setLeads((prev) =>
+          prev.map((item) => (item.id === leadId ? { ...item, selfieImageUrl: '' } : item))
+        );
+        setPreviewLead((prev) => (prev && prev.id === leadId ? { ...prev, selfieImageUrl: '' } : prev));
+        toast.success(t('marketing.toastSelfieDeleted'));
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to delete guest photo.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete guest photo.');
+    } finally {
+      setDeletingSelfieId(null);
+    }
+  };
+
+  const handlePurgeOldSelfies = async () => {
+    if (typeof window !== 'undefined' && !window.confirm(t('marketing.confirmPurgeSelfies'))) {
+      return;
+    }
+    setIsPurgingSelfies(true);
+    try {
+      const res = await purgeOldGuestSelfiesAction(30);
+      if (res.success && res.data) {
+        const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+        setLeads((prev) =>
+          prev.map((item) =>
+            new Date(item.createdAt).getTime() < cutoffMs ? { ...item, selfieImageUrl: '' } : item
+          )
+        );
+        toast.success(t('marketing.toastSelfiesPurged', { count: res.data.purgedCount }));
+        router.refresh();
+      } else {
+        toast.error((!res.success && res.error) || 'Failed to purge old guest selfies.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to purge old guest selfies.');
+    } finally {
+      setIsPurgingSelfies(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -268,6 +328,23 @@ export function GuestLeadsClient({
               <ExternalLink className="h-4 w-4" />
               <span>{t('marketing.openPublicPortalBtn')}</span>
             </Button>
+            {leads.some((l) => Boolean(l.selfieImageUrl)) && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isPurgingSelfies}
+                onClick={handlePurgeOldSelfies}
+                className="gap-1.5 shrink-0 text-rose-600 hover:text-rose-700 border-rose-500/30 hover:bg-rose-500/10"
+                title={t('marketing.purgeSelfiesBtn')}
+              >
+                {isPurgingSelfies ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                <span>{t('marketing.purgeSelfiesBtn')}</span>
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -517,7 +594,7 @@ export function GuestLeadsClient({
                           >
                             <Avatar size="default" className="h-10 w-10">
                               <AvatarImage
-                                src={lead.selfieImageUrl}
+                                src={lead.selfieImageUrl || undefined}
                                 alt={lead.guestName}
                                 className="object-cover"
                               />
@@ -703,9 +780,27 @@ export function GuestLeadsClient({
             </div>
 
             <DialogFooter className="flex sm:justify-between items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => setPreviewLead(null)}>
-                {t('common.close')}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => setPreviewLead(null)}>
+                  {t('common.close')}
+                </Button>
+                {previewLead.selfieImageUrl && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={deletingSelfieId === previewLead.id}
+                    onClick={() => handleDeleteGuestSelfie(previewLead.id)}
+                    className="gap-1.5 text-rose-600 hover:text-rose-700 border-rose-500/30 hover:bg-rose-500/10"
+                  >
+                    {deletingSelfieId === previewLead.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>{t('marketing.deleteSelfieBtn')}</span>
+                  </Button>
+                )}
+              </div>
               <WhatsAppButton
                 phone={previewLead.whatsappNumber}
                 messageText={buildGuestLeadPromoMessage({

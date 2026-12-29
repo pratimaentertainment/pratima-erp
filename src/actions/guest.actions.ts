@@ -58,7 +58,13 @@ export async function submitGuestLeadAction(
       return { success: false, error: firstError };
     }
 
-    const { bookingId, guestName, whatsappNumber, selfieImage } = validationResult.data;
+    const { bookingId, guestName, whatsappNumber, selfieImage, consentAccepted } = validationResult.data;
+    if (consentAccepted !== true) {
+      return {
+        success: false,
+        error: 'Consent is required before storing your contact details and photo.',
+      };
+    }
 
     // 3. Normalize WhatsApp Number (+91 format)
     const cleanPhone = formatWhatsAppPhone(whatsappNumber);

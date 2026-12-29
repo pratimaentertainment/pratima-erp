@@ -10,6 +10,7 @@ import { DispatchService } from '@/services/dispatch.service';
 import { RoleService } from '@/services/role.service';
 import { PostProductionService } from '@/services/post-production.service';
 import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
+import { generateEditorMagicToken } from '@/lib/portal/editor-vault-utils';
 import {
   canAccessSensitiveBankDetails,
   sanitizeFreelancerBankFields,
@@ -1921,7 +1922,7 @@ export async function updateBookingWorkflowTaskAction(
         Boolean(validated.generateMagicLink) ||
         Boolean(validated.assignedEditorId && !task.editorToken);
       const nextEditorToken = shouldEnsureToken
-        ? task.editorToken || crypto.randomUUID()
+        ? task.editorToken || generateEditorMagicToken()
         : task.editorToken;
 
       const saved = await tx.workflowTask.update({

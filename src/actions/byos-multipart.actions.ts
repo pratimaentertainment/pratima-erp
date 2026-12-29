@@ -16,6 +16,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { StorageProvider, TaskStatus, WorkflowType } from '@prisma/client';
 import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
+import { generateEditorMagicToken } from '@/lib/portal/editor-vault-utils';
 
 /**
  * Validates active tenant user session.
@@ -388,7 +389,7 @@ export async function syncUploadedVideoToEditorAction(input: z.infer<typeof sync
       });
     } else {
       // Create new video deliverable task if not yet provisioned
-      const editorToken = crypto.randomUUID();
+      const editorToken = generateEditorMagicToken();
       task = await prisma.workflowTask.create({
         data: {
           tenantId,

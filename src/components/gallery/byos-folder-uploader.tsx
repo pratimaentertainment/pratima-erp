@@ -238,7 +238,15 @@ export function ByosFolderUploader({
     try {
       for (const [folderName, files] of Object.entries(folderGroups)) {
         setCurrentFolderLabel(folderName);
-        const folderPhotos: Array<{ filename: string; byosUrl: string; aspectRatio: number }> = [];
+        const folderPhotos: Array<{
+          filename: string;
+          byosUrl: string;
+          externalFileId?: string;
+          mimeType?: string;
+          sizeBytes?: number;
+          integrationId?: string;
+          aspectRatio: number;
+        }> = [];
         let folderExternalId: string | undefined = undefined;
 
         // Concurrency queue for memory safety (4 workers max)
@@ -269,10 +277,11 @@ export function ByosFolderUploader({
                   folderExternalId = presignedRes.data.destinationFolderId;
                 }
 
-                const { uploadUrl, finalUrl } = presignedRes.data;
+                const { uploadUrl, finalUrl, objectKey, integrationId } = presignedRes.data;
 
                 // 2. Execute direct PUT to BYOS Cloud Storage (zero server payload)
                 let actualByosUrl = finalUrl;
+                let uploadedExternalFileId: string | undefined = objectKey;
                 const isGoogleDriveUpload = uploadUrl.includes('googleapis.com');
 
                 if (uploadUrl) {
@@ -302,6 +311,7 @@ export function ByosFolderUploader({
 
                       if (driveFileId) {
                         actualByosUrl = `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w2500`;
+                        uploadedExternalFileId = driveFileId;
                       } else {
                         console.error(
                           `[BYOS_UPLOAD_ERROR] Could not extract Google Drive file ID from response for ${file.name}`
@@ -324,10 +334,14 @@ export function ByosFolderUploader({
                   continue;
                 }
 
-                // 3. Store metadata
+                // 3. Store metadata (including StorageRecord linkage fields)
                 folderPhotos.push({
                   filename: file.name,
                   byosUrl: actualByosUrl,
+                  externalFileId: uploadedExternalFileId,
+                  mimeType: file.type || 'image/jpeg',
+                  sizeBytes: file.size,
+                  integrationId,
                   aspectRatio: 1.5,
                 });
               } catch (fileErr) {

@@ -17,13 +17,23 @@ import { getDecryptedStorageCredentialsInternal } from '@/actions/storage.action
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
+import {
+  generateEditorMagicToken,
+  isValidEditorTokenFormat,
+  mergeVaultAssetsWithLegacyPhotos,
+} from '@/lib/portal/editor-vault-utils';
+import { auth } from '@/auth';
 
 // -----------------------------------------------------------------------------
 // ZOD SCHEMAS
 // -----------------------------------------------------------------------------
 
+const editorTokenZod = z
+  .string()
+  .refine(isValidEditorTokenFormat, 'Invalid or expired editor token');
+
 const submitAlbumSpreadsByTokenSchema = z.object({
-  token: z.string().uuid('Invalid editor token'),
+  token: editorTokenZod,
   spreads: z
     .array(
       z.object({
@@ -39,10 +49,12 @@ const submitAlbumSpreadsByTokenSchema = z.object({
 });
 
 const generateDesignerUploadUrlSchema = z.object({
-  token: z.string().uuid('Invalid editor token'),
+  token: editorTokenZod,
   filename: z.string().min(1, 'Filename is required'),
   mimeType: z.string().optional().default('image/jpeg'),
 });
+
+const taskIdSchema = z.string().uuid('Invalid workflow task ID');
 
 // -----------------------------------------------------------------------------
 // SERVER ACTIONS
@@ -60,8 +72,8 @@ const generateDesignerUploadUrlSchema = z.object({
  */
 export async function getDesignerTaskByTokenAction(token: string) {
   try {
-    if (!token || typeof token !== 'string') {
-      return { success: false, error: 'A valid editor token is required.' };
+    if (!isValidEditorTokenFormat(token)) {
+      return { success: false, error: 'Magic link is invalid or has expired.' };
     }
 
     // 1. Fetch WorkflowTask
@@ -136,6 +148,7 @@ export async function getDesignerTaskByTokenAction(token: string) {
               select: {
                 id: true,
                 fileName: true,
+                externalFileId: true,
                 url: true,
                 sizeBytes: true,
                 mimeType: true,
@@ -144,117 +157,111 @@ export async function getDesignerTaskByTokenAction(token: string) {
           },
           orderBy: { createdAt: 'asc' },
         },
+        galleryFolders: {
+          orderBy: { order: 'asc' },
+          include: {
+            photos: {
+              orderBy: { createdAt: 'asc' },
+            },
+          },
+        },
       },
     });
 
     let additionalStorageRecords: Array<{
       id: string;
       fileName: string;
+      externalFileId: string;
       url: string | null;
       sizeBytes: bigint;
       mimeType: string;
     }> = [];
 
+    let bookingGalleryFolders: Array<{
+      id: string;
+      photos: Array<{
+        id: string;
+        filename: string;
+        url: string;
+        isSelected: boolean;
+        clientNote: string | null;
+      }>;
+    }> = [];
+
     if (task.allowFullDataAccess && task.eventBookingId) {
-      additionalStorageRecords = await prisma.storageRecord.findMany({
-        where: {
-          tenantId,
-          eventBookingId: task.eventBookingId,
-          deletedAt: null,
-        },
-        select: {
-          id: true,
-          fileName: true,
-          url: true,
-          sizeBytes: true,
-          mimeType: true,
-        },
-        orderBy: { createdAt: 'asc' },
-      });
+      [additionalStorageRecords, bookingGalleryFolders] = await Promise.all([
+        prisma.storageRecord.findMany({
+          where: {
+            tenantId,
+            eventBookingId: task.eventBookingId,
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            fileName: true,
+            externalFileId: true,
+            url: true,
+            sizeBytes: true,
+            mimeType: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        }),
+        prisma.galleryFolder.findMany({
+          where: {
+            tenantId,
+            eventBookingId: task.eventBookingId,
+          },
+          orderBy: { order: 'asc' },
+          include: {
+            photos: {
+              select: {
+                id: true,
+                filename: true,
+                url: true,
+                isSelected: true,
+                clientNote: true,
+              },
+              orderBy: { createdAt: 'asc' },
+            },
+          },
+        }),
+      ]);
     }
-
-    const selectedAssets: Array<{
-      id: string;
-      fileName: string;
-      url: string;
-      sizeBytes: number;
-      mimeType: string;
-      isFavorite: boolean;
-      clientNote?: string | null;
-    }> = [];
-
-    const unselectedAssets: Array<{
-      id: string;
-      fileName: string;
-      url: string;
-      sizeBytes: number;
-      mimeType: string;
-      isFavorite: boolean;
-      clientNote?: string | null;
-    }> = [];
-
-    const recordedStorageIds = new Set<string>();
 
     if (selection) {
       selectionBoardTitle = selection.title;
-
-      selection.items.forEach((item) => {
-        const sr = item.storageRecord;
-        if (!sr) return;
-        recordedStorageIds.add(sr.id);
-
-        const assetObj = {
-          id: sr.id,
-          fileName: sr.fileName,
-          url: sr.url || '',
-          sizeBytes: Number(sr.sizeBytes || 0),
-          mimeType: sr.mimeType || 'image/jpeg',
-          isFavorite: Boolean(item.isFavorite),
-          clientNote: item.clientNote,
-        };
-
-        if (item.status === SelectionItemStatus.SELECTED) {
-          selectedAssets.push(assetObj);
-        } else {
-          unselectedAssets.push(assetObj);
-        }
-      });
-
-      selectedPhotosCount = selectedAssets.length;
-      favoritesCount = selectedAssets.filter((i) => i.isFavorite).length;
-
-      if (selectedAssets.length > 0) {
-        lightroomQuery = selectedAssets.map((i) => i.fileName).join(', ');
-        lightroomQueryWithoutExt = selectedAssets
-          .map((i) => i.fileName.replace(/\.[^/.]+$/, ''))
-          .join(', ');
-      } else if (selection.selectedPhotoNames) {
-        // Fallback to manual selection string
-        lightroomQuery = selection.selectedPhotoNames;
-        lightroomQueryWithoutExt = selection.selectedPhotoNames
-          .split(/[\n,;]+/)
-          .map((s) => s.trim().replace(/\.[^/.]+$/, ''))
-          .filter(Boolean)
-          .join(', ');
-        selectedPhotosCount = selection.selectedPhotoNames.split(/[\n,;]+/).filter(Boolean).length;
-      }
     }
 
-    // Add any remaining booking storage records to unselectedAssets (B-Roll)
-    additionalStorageRecords.forEach((sr) => {
-      if (!recordedStorageIds.has(sr.id)) {
-        recordedStorageIds.add(sr.id);
-        unselectedAssets.push({
-          id: sr.id,
-          fileName: sr.fileName,
-          url: sr.url || '',
-          sizeBytes: Number(sr.sizeBytes || 0),
-          mimeType: sr.mimeType || 'image/jpeg',
-          isFavorite: false,
-          clientNote: null,
-        });
-      }
+    const combinedLegacyFolders = [
+      ...(selection?.galleryFolders || []),
+      ...bookingGalleryFolders,
+    ];
+
+    const { selectedAssets, unselectedAssets } = mergeVaultAssetsWithLegacyPhotos({
+      selectionItems: selection?.items || [],
+      bookingStorageRecords: additionalStorageRecords,
+      legacyGalleryFolders: combinedLegacyFolders,
+      allowFullDataAccess: Boolean(task.allowFullDataAccess),
     });
+
+    selectedPhotosCount = selectedAssets.length;
+    favoritesCount = selectedAssets.filter((i) => i.isFavorite).length;
+
+    if (selectedAssets.length > 0) {
+      lightroomQuery = selectedAssets.map((i) => i.fileName).join(', ');
+      lightroomQueryWithoutExt = selectedAssets
+        .map((i) => i.fileName.replace(/\.[^/.]+$/, ''))
+        .join(', ');
+    } else if (selection?.selectedPhotoNames) {
+      // Fallback to manual selection string
+      lightroomQuery = selection.selectedPhotoNames;
+      lightroomQueryWithoutExt = selection.selectedPhotoNames
+        .split(/[\n,;]+/)
+        .map((s) => s.trim().replace(/\.[^/.]+$/, ''))
+        .filter(Boolean)
+        .join(', ');
+      selectedPhotosCount = selection.selectedPhotoNames.split(/[\n,;]+/).filter(Boolean).length;
+    }
 
     // 3. Fetch associated AlbumProject (if exists)
     let albumProject: any = null;
@@ -622,6 +629,179 @@ export async function submitAlbumSpreadsByTokenAction(input: z.infer<typeof subm
     return {
       success: false,
       error: error?.message || 'Failed to submit album spreads.',
+    };
+  }
+}
+
+/**
+ * Validates active internal studio staff session before rotating or revoking an Editor Magic Link.
+ */
+async function validateEditorManagerSession() {
+  const session = await auth();
+  const sessionUser = session?.user as { id?: string; tenantId?: string; role?: string } | undefined;
+  if (!sessionUser?.tenantId || !sessionUser?.id) {
+    throw new Error('Unauthorized: Studio login required.');
+  }
+
+  const dbUser = await prisma.user.findFirst({
+    where: {
+      id: sessionUser.id,
+      tenantId: sessionUser.tenantId,
+      deletedAt: null,
+      isActive: true,
+    },
+    select: { id: true, role: true },
+  });
+
+  if (!dbUser) {
+    throw new Error('Unauthorized: Active studio staff account required.');
+  }
+
+  return {
+    tenantId: sessionUser.tenantId,
+    userId: dbUser.id,
+    role: dbUser.role,
+  };
+}
+
+/**
+ * 4. Rotates a WorkflowTask's external editor Magic Link token cleanly inside the owning tenant,
+ * immediately invalidating the previous URL.
+ */
+export async function rotateEditorTokenAction(taskId: string) {
+  try {
+    const { tenantId, userId } = await validateEditorManagerSession();
+    const cleanTaskId = taskIdSchema.parse(taskId);
+
+    const task = await prisma.workflowTask.findFirst({
+      where: {
+        id: cleanTaskId,
+        tenantId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        eventBookingId: true,
+        taskType: true,
+        type: true,
+        postProductionJob: {
+          select: { bookingId: true },
+        },
+      },
+    });
+
+    if (!task) {
+      return { success: false, error: 'Workflow task not found or access denied.' };
+    }
+
+    const nextToken = generateEditorMagicToken();
+    const bookingId = task.eventBookingId || task.postProductionJob?.bookingId || null;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.workflowTask.update({
+        where: { id: task.id },
+        data: { editorToken: nextToken },
+      });
+
+      if (bookingId) {
+        await tx.activityTimeline.create({
+          data: {
+            tenantId,
+            createdById: userId,
+            entityType: 'BOOKING',
+            entityId: bookingId,
+            action: 'EDITOR_LINK_ROTATED',
+            notes: `Regenerated editor Magic Link for "${task.taskType || task.type}". Previous link revoked.`,
+          },
+        });
+      }
+    });
+
+    if (bookingId) {
+      revalidatePath(`/operations/bookings/${bookingId}`);
+    }
+    revalidatePath('/operations/tasks');
+    revalidatePath('/operations/post-production');
+
+    return {
+      success: true,
+      editorToken: nextToken,
+    };
+  } catch (error: any) {
+    console.error('[ROTATE_EDITOR_TOKEN_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to rotate editor Magic Link.',
+    };
+  }
+}
+
+/**
+ * 5. Revokes a WorkflowTask's external editor Magic Link token (`editorToken = null`)
+ * inside the owning tenant so external access is immediately blocked.
+ */
+export async function revokeEditorTokenAction(taskId: string) {
+  try {
+    const { tenantId, userId } = await validateEditorManagerSession();
+    const cleanTaskId = taskIdSchema.parse(taskId);
+
+    const task = await prisma.workflowTask.findFirst({
+      where: {
+        id: cleanTaskId,
+        tenantId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        eventBookingId: true,
+        taskType: true,
+        type: true,
+        postProductionJob: {
+          select: { bookingId: true },
+        },
+      },
+    });
+
+    if (!task) {
+      return { success: false, error: 'Workflow task not found or access denied.' };
+    }
+
+    const bookingId = task.eventBookingId || task.postProductionJob?.bookingId || null;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.workflowTask.update({
+        where: { id: task.id },
+        data: { editorToken: null },
+      });
+
+      if (bookingId) {
+        await tx.activityTimeline.create({
+          data: {
+            tenantId,
+            createdById: userId,
+            entityType: 'BOOKING',
+            entityId: bookingId,
+            action: 'EDITOR_LINK_REVOKED',
+            notes: `Revoked external editor Magic Link for "${task.taskType || task.type}".`,
+          },
+        });
+      }
+    });
+
+    if (bookingId) {
+      revalidatePath(`/operations/bookings/${bookingId}`);
+    }
+    revalidatePath('/operations/tasks');
+    revalidatePath('/operations/post-production');
+
+    return {
+      success: true,
+    };
+  } catch (error: any) {
+    console.error('[REVOKE_EDITOR_TOKEN_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to revoke editor Magic Link.',
     };
   }
 }

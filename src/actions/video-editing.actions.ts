@@ -8,6 +8,7 @@ import { serializePrisma } from '@/lib/serialize';
 import { formatDate, formatDateTime } from '@/lib/date';
 import { TaskStatus, WorkflowType, Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { generateEditorMagicToken, isValidEditorTokenFormat } from '@/lib/portal/editor-vault-utils';
 
 /**
  * Validates active tenant user session and retrieves user & tenant context.
@@ -48,7 +49,10 @@ const assignVideoTaskSchema = z.object({
 const submitVideoForReviewSchema = z
   .object({
     taskId: z.string().uuid('Invalid task ID').optional(),
-    editorToken: z.string().uuid('Invalid Editor Token').optional(),
+    editorToken: z
+      .string()
+      .refine(isValidEditorTokenFormat, 'Invalid Editor Token')
+      .optional(),
     previewUrl: z.string().url('A valid preview video URL (Vimeo, Frame.io, Drive, YouTube Unlisted) is required'),
     notes: z.string().optional().nullable(),
   })
@@ -136,7 +140,7 @@ export async function assignVideoTaskAction(input: z.infer<typeof assignVideoTas
       (!validated.editorId && !task.assignedTo);
 
     const editorToken = isFreelanceAssignment
-      ? task.editorToken || crypto.randomUUID()
+      ? task.editorToken || generateEditorMagicToken()
       : task.editorToken;
 
     const parsedDueDate = validated.dueDate ? new Date(validated.dueDate) : task.dueDate;
@@ -492,8 +496,8 @@ export async function clientReviewVideoAction(input: z.infer<typeof clientReview
  */
 export async function getEditorPortalTaskAction(editorToken: string) {
   try {
-    if (!editorToken || typeof editorToken !== 'string') {
-      return { success: false, error: 'A valid editor token is required.' };
+    if (!isValidEditorTokenFormat(editorToken)) {
+      return { success: false, error: 'Magic link is invalid or has expired.' };
     }
 
     const task = await prisma.workflowTask.findFirst({

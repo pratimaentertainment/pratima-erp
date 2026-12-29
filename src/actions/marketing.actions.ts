@@ -2,6 +2,7 @@
 
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePath } from 'next/cache';
 import type { ActionResponse } from './action-response';
 
 export interface MarketingGuestLeadItem {
@@ -187,6 +188,106 @@ export async function getMarketingHubStatsAction(
     return {
       success: false,
       error: error?.message || 'Failed to fetch marketing stats',
+    };
+  }
+}
+
+/**
+ * Deletes only the stored reference selfie for a single GuestLead (setting selfieImageUrl = '')
+ * while preserving the guest lead name, WhatsApp number, and event linkage.
+ */
+export async function deleteGuestSelfieAction(
+  guestLeadId: string
+): Promise<ActionResponse<{ id: string }>> {
+  try {
+    const session = await auth();
+    const user = session?.user as { tenantId?: string; id?: string } | undefined;
+
+    if (!user?.tenantId) {
+      return { success: false, error: 'Unauthorized: Studio authentication required.' };
+    }
+
+    if (!guestLeadId || typeof guestLeadId !== 'string') {
+      return { success: false, error: 'Guest lead ID is required.' };
+    }
+
+    const existing = await prisma.guestLead.findFirst({
+      where: {
+        id: guestLeadId,
+        tenantId: user.tenantId,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      return { success: false, error: 'Guest lead not found or access denied.' };
+    }
+
+    await prisma.guestLead.update({
+      where: { id: existing.id },
+      data: { selfieImageUrl: '' },
+    });
+
+    revalidatePath('/dashboard/marketing');
+
+    return {
+      success: true,
+      data: { id: existing.id },
+    };
+  } catch (error: any) {
+    console.error('[DELETE_GUEST_SELFIE_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to delete guest reference photo.',
+    };
+  }
+}
+
+/**
+ * Bulk-purges stored guest reference selfies older than `olderThanDays` (clamped >= 7)
+ * within the calling studio tenant to minimize Neon PostgreSQL footprint under DPDP retention.
+ */
+export async function purgeOldGuestSelfiesAction(
+  olderThanDays = 30
+): Promise<ActionResponse<{ purgedCount: number; daysThreshold: number }>> {
+  try {
+    const session = await auth();
+    const user = session?.user as { tenantId?: string; id?: string } | undefined;
+
+    if (!user?.tenantId) {
+      return { success: false, error: 'Unauthorized: Studio authentication required.' };
+    }
+
+    const safeDays = Math.max(7, Math.min(3650, Math.floor(Number(olderThanDays) || 30)));
+    const cutoffDate = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000);
+
+    const result = await prisma.guestLead.updateMany({
+      where: {
+        tenantId: user.tenantId,
+        deletedAt: null,
+        createdAt: { lt: cutoffDate },
+        selfieImageUrl: { not: '' },
+      },
+      data: {
+        selfieImageUrl: '',
+      },
+    });
+
+    revalidatePath('/dashboard/marketing');
+
+    return {
+      success: true,
+      data: {
+        purgedCount: result.count,
+        daysThreshold: safeDays,
+      },
+    };
+  } catch (error: any) {
+    console.error('[PURGE_OLD_GUEST_SELFIES_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to purge old guest selfies.',
     };
   }
 }

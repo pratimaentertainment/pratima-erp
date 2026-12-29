@@ -4,6 +4,8 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12; // 96-bit IV recommended by NIST for AES-GCM
 const AUTH_TAG_LENGTH = 16; // 128-bit authentication tag
 
+let hasLoggedMissingEnvKey = false;
+
 /**
  * Retrieves and validates the 32-byte master encryption key from environment.
  * Accepts:
@@ -19,9 +21,18 @@ function getEncryptionKey(): Buffer {
     process.env.AUTH_SECRET;
 
   if (!rawKey) {
-    console.warn(
-      '[ENCRYPTION_WARNING] ENCRYPTION_KEY and NEXTAUTH_SECRET are not configured in environment. Using deterministic platform fallback.'
-    );
+    if (!hasLoggedMissingEnvKey) {
+      hasLoggedMissingEnvKey = true;
+      if (process.env.NODE_ENV === 'production') {
+        console.error(
+          '[CRITICAL_SECURITY_WARNING] ENCRYPTION_KEY, NEXTAUTH_SECRET, and AUTH_SECRET are all unset in production. Keeping deterministic platform fallback active so existing encrypted StorageIntegration records stay readable. Configure ENCRYPTION_KEY in Vercel and re-encrypt integrations before removing the fallback.'
+        );
+      } else {
+        console.warn(
+          '[ENCRYPTION_WARNING] ENCRYPTION_KEY and NEXTAUTH_SECRET are not configured in environment. Using deterministic platform fallback.'
+        );
+      }
+    }
     return crypto.createHash('sha256').update('framiq-master-byos-encryption-fallback-key-2026').digest();
   }
 

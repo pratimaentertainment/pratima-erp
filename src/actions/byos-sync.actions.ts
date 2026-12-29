@@ -55,6 +55,10 @@ const generatePresignedUrlSchema = z.object({
 const byosPhotoSchema = z.object({
   filename: z.string().min(1, 'Filename is required'),
   byosUrl: z.string().min(1, 'BYOS Cloud URL is required'),
+  externalFileId: z.string().optional().nullable(),
+  mimeType: z.string().optional().nullable(),
+  sizeBytes: z.number().nonnegative().optional().nullable(),
+  integrationId: z.string().uuid().optional().nullable(),
   aspectRatio: z.number().optional().nullable(),
   width: z.number().optional().nullable(),
   height: z.number().optional().nullable(),
@@ -130,6 +134,7 @@ export async function generateByosPresignedUrlAction(input: z.infer<typeof gener
           uploadUrl,
           finalUrl,
           objectKey,
+          integrationId: integration.id,
           method: 'PUT' as const,
           headers: { 'Content-Type': validated.mimeType },
         },
@@ -206,6 +211,7 @@ export async function generateByosPresignedUrlAction(input: z.infer<typeof gener
               uploadUrl: resumableSessionUrl,
               finalUrl: '', // Google Drive resumable session URLs must never be stored as finalUrl. Final URL is constructed from the returned file ID.
               objectKey,
+              integrationId: integration.id,
               method: 'PUT' as const,
               headers: {},
               destinationFolderId: destinationFolderId || undefined,
@@ -258,7 +264,7 @@ export async function syncByosGalleryMetadataAction(
     // Verify tenant ownership of this selection board
     const board = await prisma.clientSelection.findFirst({
       where: { id: validated.selectionId, tenantId, deletedAt: null },
-      select: { id: true, eventBookingId: true, status: true },
+      select: { id: true, customerId: true, eventBookingId: true, status: true },
     });
 
     if (!board) {
@@ -345,6 +351,19 @@ export async function syncByosGalleryMetadataAction(
           height: number | null;
         }> = [];
 
+        const pendingStorageRecords: Array<{
+          tenantId: string;
+          integrationId: string;
+          customerId: string | null;
+          eventBookingId: string | null;
+          fileName: string;
+          externalFileId: string;
+          mimeType: string;
+          sizeBytes: bigint;
+          url: string;
+          folderPath: string;
+        }> = [];
+
         for (let folderIdx = 0; folderIdx < validated.foldersData.length; folderIdx++) {
           const folderData = validated.foldersData[folderIdx];
           const cleanFolderName = folderData.folderName.trim() || 'General';
@@ -369,19 +388,41 @@ export async function syncByosGalleryMetadataAction(
             totalFoldersSynced++;
           }
 
-          // 2. Accumulate photos in memory with converted direct URLs
+          // 2. Accumulate photos & matching unified StorageRecord rows
           if (folderData.photos.length > 0) {
             for (const photo of folderData.photos) {
+              const directUrl = convertToDirectDriveLink(photo.byosUrl);
               allPhotosToInsert.push({
                 tenantId,
                 folderId: folder.id,
                 filename: photo.filename,
-                url: convertToDirectDriveLink(photo.byosUrl),
+                url: directUrl,
                 isSelected: false,
                 aspectRatio: photo.aspectRatio || 1.0,
                 width: photo.width ? Math.round(photo.width) : null,
                 height: photo.height ? Math.round(photo.height) : null,
               });
+
+              const resolvedIntegrationId = photo.integrationId || integration?.id;
+              if (resolvedIntegrationId) {
+                const resolvedExternalId =
+                  (photo.externalFileId && photo.externalFileId.trim()) ||
+                  extractGoogleDriveId(photo.byosUrl) ||
+                  directUrl;
+
+                pendingStorageRecords.push({
+                  tenantId,
+                  integrationId: resolvedIntegrationId,
+                  customerId: board.customerId || null,
+                  eventBookingId: board.eventBookingId || null,
+                  fileName: photo.filename,
+                  externalFileId: resolvedExternalId,
+                  mimeType: (photo.mimeType || 'image/jpeg').trim() || 'image/jpeg',
+                  sizeBytes: BigInt(Math.max(0, Math.round(photo.sizeBytes || 0))),
+                  url: directUrl,
+                  folderPath: cleanFolderName,
+                });
+              }
             }
           }
         }
@@ -392,6 +433,51 @@ export async function syncByosGalleryMetadataAction(
             data: allPhotosToInsert,
           });
           totalPhotosSynced = res.count;
+        }
+
+        // 3b. Unify Upload-Once StorageRecord rows (duplicate-safe within tenant)
+        let totalStorageRecordsSynced = 0;
+        if (pendingStorageRecords.length > 0) {
+          const candidateExternalIds = Array.from(
+            new Set(pendingStorageRecords.map((r) => r.externalFileId))
+          );
+          const candidateUrls = Array.from(new Set(pendingStorageRecords.map((r) => r.url)));
+
+          const existingRecords = await tx.storageRecord.findMany({
+            where: {
+              tenantId,
+              deletedAt: null,
+              OR: [
+                { externalFileId: { in: candidateExternalIds } },
+                { url: { in: candidateUrls } },
+              ],
+            },
+            select: {
+              externalFileId: true,
+              url: true,
+            },
+          });
+
+          const existingExternalIds = new Set(existingRecords.map((r) => r.externalFileId));
+          const existingUrls = new Set(
+            existingRecords.map((r) => r.url).filter((u): u is string => Boolean(u))
+          );
+
+          const deduplicatedRecords = pendingStorageRecords.filter((rec) => {
+            if (existingExternalIds.has(rec.externalFileId) || existingUrls.has(rec.url)) {
+              return false;
+            }
+            existingExternalIds.add(rec.externalFileId);
+            existingUrls.add(rec.url);
+            return true;
+          });
+
+          if (deduplicatedRecords.length > 0) {
+            const srRes = await tx.storageRecord.createMany({
+              data: deduplicatedRecords,
+            });
+            totalStorageRecordsSynced = srRes.count;
+          }
         }
 
         // 4. Transition board status if in DRAFT
@@ -410,6 +496,7 @@ export async function syncByosGalleryMetadataAction(
         return {
           totalFoldersSynced,
           totalPhotosSynced,
+          totalStorageRecordsSynced,
         };
       },
       { timeout: 15000 }
@@ -417,6 +504,9 @@ export async function syncByosGalleryMetadataAction(
 
     revalidatePath(`/gallery/selection/${validated.selectionId}`);
     revalidatePath(`/operations/selections`);
+    if (board.eventBookingId) {
+      revalidatePath(`/operations/bookings/${board.eventBookingId}`);
+    }
 
     return {
       success: true,
