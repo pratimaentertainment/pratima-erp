@@ -1264,6 +1264,8 @@ export const gu: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'ફરી બનાવો',
     revokeLinkBtn: 'રદ કરો',
+    linkExpiredBadge: 'લિંક સમાપ્ત',
+    linkExpiresOn: '{{date}} સુધી માન્ય',
     removeFromRoster: 'યાદીમાંથી દૂર કરો',
     confirmUnassign: 'શું આ ક્રૂ સભ્યને પ્રસંગ યાદીમાંથી દૂર કરવા છે?',
     assignCrewTitle: 'શૂટ માટે ક્રૂ ફાળવો',

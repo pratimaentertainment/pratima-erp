@@ -10,7 +10,11 @@ import { DispatchService } from '@/services/dispatch.service';
 import { RoleService } from '@/services/role.service';
 import { PostProductionService } from '@/services/post-production.service';
 import { buildDefaultWorkflowTasks } from '@/lib/constants/workflow-tasks';
-import { generateEditorMagicToken } from '@/lib/portal/editor-vault-utils';
+import {
+  generateEditorMagicToken,
+  getDefaultEditorTokenExpiry,
+  isEditorTokenExpired,
+} from '@/lib/portal/editor-vault-utils';
 import {
   canAccessSensitiveBankDetails,
   sanitizeFreelancerBankFields,
@@ -1481,9 +1485,12 @@ export async function getBookingCommandCenterData(bookingId: string) {
         taskMap.set(t.id, t);
       }
     }
-    const mergedWorkflowTasks = Array.from(taskMap.values()).sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-    );
+    const mergedWorkflowTasks = Array.from(taskMap.values())
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+      .map((t: any) => ({
+        ...t,
+        isEditorTokenExpired: Boolean(t.editorToken && isEditorTokenExpired(t.editorTokenExpiresAt)),
+      }));
 
     return {
       success: true,
@@ -1924,6 +1931,7 @@ export async function updateBookingWorkflowTaskAction(
       const nextEditorToken = shouldEnsureToken
         ? task.editorToken || generateEditorMagicToken()
         : task.editorToken;
+      const isGeneratingNewToken = nextEditorToken !== task.editorToken && Boolean(nextEditorToken);
 
       const saved = await tx.workflowTask.update({
         where: { id: task.id },
@@ -1934,6 +1942,9 @@ export async function updateBookingWorkflowTaskAction(
             : {}),
           ...(validated.dueDate !== undefined ? { dueDate: parsedDueDate } : {}),
           ...(nextEditorToken !== task.editorToken ? { editorToken: nextEditorToken } : {}),
+          ...(isGeneratingNewToken
+            ? { editorTokenExpiresAt: getDefaultEditorTokenExpiry(30) }
+            : {}),
         },
         include: {
           user: {

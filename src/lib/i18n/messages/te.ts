@@ -1264,6 +1264,8 @@ export const te: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'మళ్లీ రూపొందించు',
     revokeLinkBtn: 'రద్దు చేయి',
+    linkExpiredBadge: 'లింక్ గడువు ముగిసింది',
+    linkExpiresOn: '{{date}} నాటికి గడువు',
     removeFromRoster: 'రోస్టర్ నుండి తొలగించండి',
     confirmUnassign: 'ఈ క్రూ సభ్యుడిని వేడుక రోస్టర్ నుండి తొలగించాలా?',
     assignCrewTitle: 'షూట్‌కు క్రూ కేటాయించండి',

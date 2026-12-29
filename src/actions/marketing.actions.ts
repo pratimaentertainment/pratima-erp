@@ -15,7 +15,7 @@ export interface MarketingGuestLeadItem {
   bookingId: string | null;
   guestName: string;
   whatsappNumber: string;
-  selfieImageUrl: string;
+  selfieImageUrl: string | null;
   isMatched: boolean;
   matchedPhotosCount: number;
   createdAt: string;
@@ -197,18 +197,95 @@ export async function getMarketingHubStatsAction(
 }
 
 /**
- * Deletes only the stored reference selfie for a single GuestLead (setting selfieImageUrl = '')
+ * Internal RBAC + entitlement guard shared across Guest Portal toggle and selfie management actions.
+ */
+async function authorizeGuestPortalManagerSession(): Promise<
+  | { ok: true; tenantId: string; userId: string }
+  | { ok: false; error: string }
+> {
+  const session = await auth();
+  const sessionUser = session?.user as { id?: string; tenantId?: string; role?: string } | undefined;
+
+  if (!sessionUser?.id || !sessionUser?.tenantId) {
+    return { ok: false, error: 'Unauthorized: Studio login required.' };
+  }
+
+  const tenantId = sessionUser.tenantId;
+  const isSuperAdmin = sessionUser.role === 'SUPER_ADMIN';
+
+  if (!isSuperAdmin) {
+    const entitlements = await getTenantEntitlements(tenantId);
+    if (!entitlements.features.includes('GOOGLE_BUSINESS')) {
+      return {
+        ok: false,
+        error: 'This plan does not include the Marketing Hub & Guest Portal feature.',
+      };
+    }
+  }
+
+  const [dbUser, dbRoles, effectivePermissions] = await Promise.all([
+    prisma.user.findFirst({
+      where: isSuperAdmin
+        ? { id: sessionUser.id, deletedAt: null, isActive: true }
+        : { id: sessionUser.id, tenantId, deletedAt: null, isActive: true },
+      select: {
+        id: true,
+        tenantId: true,
+        role: true,
+        isActive: true,
+      },
+    }),
+    prisma.userRole.findMany({
+      where: {
+        userId: sessionUser.id,
+        user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
+      },
+      include: {
+        role: {
+          select: { name: true, isSystem: true },
+        },
+      },
+    }),
+    RoleService.getEffectivePermissions(sessionUser.id),
+  ]);
+
+  if (!dbUser) {
+    return { ok: false, error: 'Unauthorized: Active studio account required.' };
+  }
+
+  const allowed = canManageGuestPortal({
+    sessionRole: sessionUser.role,
+    dbUserRole: dbUser.role,
+    tenantRoleNames: dbRoles.map((ur) => ur.role.name),
+    isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
+    permissionModules: effectivePermissions.map((p) => p.module),
+    isActiveUser: dbUser.isActive,
+    sessionTenantId: tenantId,
+    userTenantId: dbUser.tenantId,
+  });
+
+  if (!allowed) {
+    return {
+      ok: false,
+      error:
+        'Permission denied: Only studio owners, admins, or authorized managers can manage the Guest Portal.',
+    };
+  }
+
+  return { ok: true, tenantId, userId: dbUser.id };
+}
+
+/**
+ * Deletes only the stored reference selfie for a single GuestLead (setting selfieImageUrl = null)
  * while preserving the guest lead name, WhatsApp number, and event linkage.
  */
 export async function deleteGuestSelfieAction(
   guestLeadId: string
 ): Promise<ActionResponse<{ id: string }>> {
   try {
-    const session = await auth();
-    const user = session?.user as { tenantId?: string; id?: string } | undefined;
-
-    if (!user?.tenantId) {
-      return { success: false, error: 'Unauthorized: Studio authentication required.' };
+    const authCtx = await authorizeGuestPortalManagerSession();
+    if (!authCtx.ok) {
+      return { success: false, error: authCtx.error };
     }
 
     if (!guestLeadId || typeof guestLeadId !== 'string') {
@@ -218,7 +295,7 @@ export async function deleteGuestSelfieAction(
     const existing = await prisma.guestLead.findFirst({
       where: {
         id: guestLeadId,
-        tenantId: user.tenantId,
+        tenantId: authCtx.tenantId,
         deletedAt: null,
       },
       select: { id: true },
@@ -230,7 +307,7 @@ export async function deleteGuestSelfieAction(
 
     await prisma.guestLead.update({
       where: { id: existing.id },
-      data: { selfieImageUrl: '' },
+      data: { selfieImageUrl: null },
     });
 
     revalidatePath('/dashboard/marketing');
@@ -256,11 +333,9 @@ export async function purgeOldGuestSelfiesAction(
   olderThanDays = 30
 ): Promise<ActionResponse<{ purgedCount: number; daysThreshold: number }>> {
   try {
-    const session = await auth();
-    const user = session?.user as { tenantId?: string; id?: string } | undefined;
-
-    if (!user?.tenantId) {
-      return { success: false, error: 'Unauthorized: Studio authentication required.' };
+    const authCtx = await authorizeGuestPortalManagerSession();
+    if (!authCtx.ok) {
+      return { success: false, error: authCtx.error };
     }
 
     const safeDays = Math.max(7, Math.min(3650, Math.floor(Number(olderThanDays) || 30)));
@@ -268,13 +343,13 @@ export async function purgeOldGuestSelfiesAction(
 
     const result = await prisma.guestLead.updateMany({
       where: {
-        tenantId: user.tenantId,
+        tenantId: authCtx.tenantId,
         deletedAt: null,
         createdAt: { lt: cutoffDate },
-        selfieImageUrl: { not: '' },
+        AND: [{ selfieImageUrl: { not: null } }, { selfieImageUrl: { not: '' } }],
       },
       data: {
-        selfieImageUrl: '',
+        selfieImageUrl: null,
       },
     });
 
@@ -310,73 +385,12 @@ export async function toggleGuestPortalAction(
   try {
     const parsed = toggleGuestPortalSchema.parse({ enabled });
 
-    const session = await auth();
-    const sessionUser = session?.user as { id?: string; tenantId?: string; role?: string } | undefined;
-
-    if (!sessionUser?.id || !sessionUser?.tenantId) {
-      return { success: false, error: 'Unauthorized: Studio login required.' };
+    const authCtx = await authorizeGuestPortalManagerSession();
+    if (!authCtx.ok) {
+      return { success: false, error: authCtx.error };
     }
 
-    const tenantId = sessionUser.tenantId;
-    const isSuperAdmin = sessionUser.role === 'SUPER_ADMIN';
-
-    if (!isSuperAdmin) {
-      const entitlements = await getTenantEntitlements(tenantId);
-      if (!entitlements.features.includes('GOOGLE_BUSINESS')) {
-        return {
-          success: false,
-          error: 'This plan does not include the Marketing Hub & Guest Portal feature.',
-        };
-      }
-    }
-
-    const [dbUser, dbRoles, effectivePermissions] = await Promise.all([
-      prisma.user.findFirst({
-        where: isSuperAdmin
-          ? { id: sessionUser.id, deletedAt: null, isActive: true }
-          : { id: sessionUser.id, tenantId, deletedAt: null, isActive: true },
-        select: {
-          id: true,
-          tenantId: true,
-          role: true,
-          isActive: true,
-        },
-      }),
-      prisma.userRole.findMany({
-        where: {
-          userId: sessionUser.id,
-          user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
-        },
-        include: {
-          role: {
-            select: { name: true, isSystem: true },
-          },
-        },
-      }),
-      RoleService.getEffectivePermissions(sessionUser.id),
-    ]);
-
-    if (!dbUser) {
-      return { success: false, error: 'Unauthorized: Active studio account required.' };
-    }
-
-    const allowed = canManageGuestPortal({
-      sessionRole: sessionUser.role,
-      dbUserRole: dbUser.role,
-      tenantRoleNames: dbRoles.map((ur) => ur.role.name),
-      isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
-      permissionModules: effectivePermissions.map((p) => p.module),
-      isActiveUser: dbUser.isActive,
-      sessionTenantId: tenantId,
-      userTenantId: dbUser.tenantId,
-    });
-
-    if (!allowed) {
-      return {
-        success: false,
-        error: 'Permission denied: Only studio owners, admins, or authorized managers can enable or pause the Guest Portal.',
-      };
-    }
+    const { tenantId, userId } = authCtx;
 
     const updatedTenant = await prisma.$transaction(async (tx) => {
       const existingTenant = await tx.tenant.findFirst({
@@ -407,7 +421,7 @@ export async function toggleGuestPortalAction(
       await tx.auditLog.create({
         data: {
           tenantId,
-          userId: dbUser.id,
+          userId,
           action: parsed.enabled ? 'GUEST_PORTAL_ENABLED' : 'GUEST_PORTAL_PAUSED',
           entityType: 'Tenant',
           entityId: tenantId,

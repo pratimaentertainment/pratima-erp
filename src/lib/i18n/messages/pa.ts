@@ -1264,6 +1264,8 @@ export const pa: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'ਦੁਬਾਰਾ ਬਣਾਓ',
     revokeLinkBtn: 'ਰੱਦ ਕਰੋ',
+    linkExpiredBadge: 'ਲਿੰਕ ਦੀ ਮਿਆਦ ਸਮਾਪਤ',
+    linkExpiresOn: '{{date}} ਤੱਕ ਵੈਧ',
     removeFromRoster: 'ਸੂਚੀ ਵਿੱਚੋਂ ਹਟਾਓ',
     confirmUnassign: 'ਕੀ ਇਸ ਕਰੂ ਮੈਂਬਰ ਨੂੰ ਪ੍ਰੋਗਰਾਮ ਸੂਚੀ ਵਿੱਚੋਂ ਹਟਾਉਣਾ ਹੈ?',
     assignCrewTitle: 'ਸ਼ੂਟ ਲਈ ਕਰੂ ਨਿਯੁਕਤ ਕਰੋ',

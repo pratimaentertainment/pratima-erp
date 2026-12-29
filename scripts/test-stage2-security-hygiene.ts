@@ -6,9 +6,16 @@ import {
 } from '../src/schemas/guest-lead.schema';
 import {
   generateEditorMagicToken,
+  getDefaultEditorTokenExpiry,
+  isEditorTokenExpired,
   isValidEditorTokenFormat,
   mergeVaultAssetsWithLegacyPhotos,
 } from '../src/lib/portal/editor-vault-utils';
+import {
+  decryptWithFallbackKeys,
+  deriveEncryptionKeyFromSecret,
+  encryptWithKey,
+} from '../src/lib/security/encryption';
 import { canManageGuestPortal } from '../src/lib/portal/guest-portal-rbac';
 
 function runTests() {
@@ -286,7 +293,39 @@ function runTests() {
     'Inactive user must remain blocked'
   );
 
-  console.log('ALL Stage 2A Security & Hygiene assertions passed!');
+  // 6. Editor Magic Link Expiry Helpers
+  const fixedNow = new Date('2026-12-29T10:00:00.000Z');
+  assert.equal(isEditorTokenExpired(null, fixedNow), false, 'Legacy null expiry must remain valid');
+  assert.equal(isEditorTokenExpired(undefined, fixedNow), false);
+  assert.equal(isEditorTokenExpired(new Date('2027-01-15T00:00:00.000Z'), fixedNow), false);
+  assert.equal(isEditorTokenExpired(new Date('2026-12-28T23:59:59.000Z'), fixedNow), true);
+  const defaultExpiry = getDefaultEditorTokenExpiry(30);
+  assert.ok(defaultExpiry.getTime() > Date.now() + 29 * 24 * 60 * 60 * 1000);
+
+  // 7. Multi-Key AES-256-GCM Decryption Fallback (pure mock secrets, zero .env dependency)
+  const primaryKey = deriveEncryptionKeyFromSecret('unit-test-primary-secret-key-0001');
+  const legacyAuthKey = deriveEncryptionKeyFromSecret('unit-test-legacy-auth-secret-0002');
+  const wrongKey = deriveEncryptionKeyFromSecret('unit-test-wrong-secret-0003');
+
+  const ciphertextPrimary = encryptWithKey('{"provider":"AWS_S3"}', primaryKey);
+  const ciphertextLegacy = encryptWithKey('{"provider":"GOOGLE_DRIVE"}', legacyAuthKey);
+
+  assert.equal(
+    decryptWithFallbackKeys(ciphertextPrimary, [primaryKey, legacyAuthKey]),
+    '{"provider":"AWS_S3"}'
+  );
+  assert.equal(
+    decryptWithFallbackKeys(ciphertextLegacy, [primaryKey, legacyAuthKey]),
+    '{"provider":"GOOGLE_DRIVE"}',
+    'Ordered fallback must decrypt rows encrypted with legacy AUTH_SECRET during rotation'
+  );
+  assert.throws(
+    () => decryptWithFallbackKeys(ciphertextPrimary, [wrongKey]),
+    /Decryption failed/,
+    'Wrong candidate key set must throw clean decryption error'
+  );
+
+  console.log('ALL Stage 2A & Stage 2B Security & Hygiene assertions passed!');
 }
 
 runTests();

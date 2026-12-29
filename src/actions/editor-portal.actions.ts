@@ -19,6 +19,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
 import {
   generateEditorMagicToken,
+  getDefaultEditorTokenExpiry,
+  isEditorTokenExpired,
   isValidEditorTokenFormat,
   mergeVaultAssetsWithLegacyPhotos,
 } from '@/lib/portal/editor-vault-utils';
@@ -119,6 +121,13 @@ export async function getDesignerTaskByTokenAction(token: string) {
 
     if (!task) {
       return { success: false, error: 'Magic link is invalid or has expired.' };
+    }
+
+    if (isEditorTokenExpired(task.editorTokenExpiresAt)) {
+      return {
+        success: false,
+        error: 'Magic link has expired. Please ask the studio to regenerate your link.',
+      };
     }
 
     const booking = task.eventBooking;
@@ -407,11 +416,19 @@ export async function generateDesignerUploadUrlAction(input: z.infer<typeof gene
         id: true,
         tenantId: true,
         eventBookingId: true,
+        editorTokenExpiresAt: true,
       },
     });
 
     if (!task) {
       return { success: false, error: 'Unauthorized: Invalid editor token.' };
+    }
+
+    if (isEditorTokenExpired(task.editorTokenExpiresAt)) {
+      return {
+        success: false,
+        error: 'Unauthorized: This editor Magic Link has expired.',
+      };
     }
 
     const tenantId = task.tenantId;
@@ -499,6 +516,13 @@ export async function submitAlbumSpreadsByTokenAction(input: z.infer<typeof subm
 
     if (!task) {
       return { success: false, error: 'Unauthorized: Invalid or expired editor token.' };
+    }
+
+    if (isEditorTokenExpired(task.editorTokenExpiresAt)) {
+      return {
+        success: false,
+        error: 'Unauthorized: This editor Magic Link has expired. Ask the studio for a new link.',
+      };
     }
 
     const tenantId = task.tenantId;
@@ -695,12 +719,16 @@ export async function rotateEditorTokenAction(taskId: string) {
     }
 
     const nextToken = generateEditorMagicToken();
+    const nextExpiry = getDefaultEditorTokenExpiry(30);
     const bookingId = task.eventBookingId || task.postProductionJob?.bookingId || null;
 
     await prisma.$transaction(async (tx) => {
       await tx.workflowTask.update({
         where: { id: task.id },
-        data: { editorToken: nextToken },
+        data: {
+          editorToken: nextToken,
+          editorTokenExpiresAt: nextExpiry,
+        },
       });
 
       if (bookingId) {
@@ -771,7 +799,10 @@ export async function revokeEditorTokenAction(taskId: string) {
     await prisma.$transaction(async (tx) => {
       await tx.workflowTask.update({
         where: { id: task.id },
-        data: { editorToken: null },
+        data: {
+          editorToken: null,
+          editorTokenExpiresAt: null,
+        },
       });
 
       if (bookingId) {

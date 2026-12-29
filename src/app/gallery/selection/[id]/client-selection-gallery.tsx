@@ -401,7 +401,7 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
   // Determine operational modes based on board flags
   const isDeliveryMode = board?.galleryMode === 'DELIVERY';
   const isSelectionMode = !isDeliveryMode;
-  const canDownload = Boolean(board?.allowDownloads || isDeliveryMode);
+  const canDownload = Boolean(board?.allowDownloads);
   const showWatermark = Boolean(isSelectionMode && board?.applyWatermark !== false);
 
   // Interval to update live countdown timer

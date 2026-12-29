@@ -1264,6 +1264,8 @@ export const ta: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'மீண்டும் உருவாக்கு',
     revokeLinkBtn: 'ரத்து செய்',
+    linkExpiredBadge: 'இணைப்பு காலாவதியானது',
+    linkExpiresOn: '{{date}} வரை செல்லும்',
     removeFromRoster: 'பட்டியலிலிருந்து நீக்கு',
     confirmUnassign: 'இந்தக் குழு உறுப்பினரை நிகழ்வு பட்டியலிலிருந்து நீக்கவா?',
     assignCrewTitle: 'படப்பிடிப்புக்குக் குழுவை நியமி',

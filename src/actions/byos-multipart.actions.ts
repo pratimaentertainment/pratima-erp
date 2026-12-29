@@ -16,7 +16,10 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { StorageProvider, TaskStatus, WorkflowType } from '@prisma/client';
 import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
-import { generateEditorMagicToken } from '@/lib/portal/editor-vault-utils';
+import {
+  generateEditorMagicToken,
+  getDefaultEditorTokenExpiry,
+} from '@/lib/portal/editor-vault-utils';
 
 /**
  * Validates active tenant user session.
@@ -399,6 +402,7 @@ export async function syncUploadedVideoToEditorAction(input: z.infer<typeof sync
           status: TaskStatus.IN_PROGRESS,
           assetsUrl,
           editorToken,
+          editorTokenExpiresAt: getDefaultEditorTokenExpiry(30),
           directorNotes: noteEntry,
         },
       });

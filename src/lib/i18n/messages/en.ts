@@ -1265,6 +1265,8 @@ export const en = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'Regenerate',
     revokeLinkBtn: 'Revoke',
+    linkExpiredBadge: 'Link Expired',
+    linkExpiresOn: 'Expires {{date}}',
     removeFromRoster: 'Remove from roster',
     confirmUnassign: 'Remove this crew member from the function roster?',
     assignCrewTitle: 'Assign Crew to Shoot',

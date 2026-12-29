@@ -333,12 +333,13 @@ export async function syncByosGalleryMetadataAction(
         // Fetch all existing folders for this selection board in a single query
         const existingFolders = await tx.galleryFolder.findMany({
           where: { selectionId: board.id },
-          select: { id: true, name: true },
+          select: { id: true, name: true, externalFolderId: true },
         });
 
-        const folderMap = new Map<string, { id: string; name: string }>(
-          existingFolders.map((f) => [f.name.toLowerCase().trim(), f])
-        );
+        const folderMap = new Map<
+          string,
+          { id: string; name: string; externalFolderId: string | null }
+        >(existingFolders.map((f) => [f.name.toLowerCase().trim(), f]));
 
         const allPhotosToInsert: Array<{
           tenantId: string;
@@ -368,6 +369,16 @@ export async function syncByosGalleryMetadataAction(
           const folderData = validated.foldersData[folderIdx];
           const cleanFolderName = folderData.folderName.trim() || 'General';
           const key = cleanFolderName.toLowerCase();
+          const s3OrR2FolderPrefix =
+            integration &&
+            (integration.provider === StorageProvider.AWS_S3 ||
+              integration.provider === StorageProvider.CLOUDFLARE_R2)
+              ? `${tenantId}/selections/${board.id}/${cleanFolderName.replace(/[^a-zA-Z0-9_-]/g, '_') || 'General'}`
+              : null;
+          const resolvedExternalFolderId =
+            (folderData.externalFolderId && folderData.externalFolderId.trim()) ||
+            s3OrR2FolderPrefix ||
+            null;
 
           // 1. Locate existing folder in memory or create new GalleryFolder
           let folder = folderMap.get(key);
@@ -379,13 +390,21 @@ export async function syncByosGalleryMetadataAction(
                 selectionId: board.id,
                 eventBookingId: board.eventBookingId,
                 name: cleanFolderName,
+                externalFolderId: resolvedExternalFolderId,
                 order: folderIdx,
               },
-              select: { id: true, name: true },
+              select: { id: true, name: true, externalFolderId: true },
             });
             folder = createdFolder;
             folderMap.set(key, folder);
             totalFoldersSynced++;
+          } else if (!folder.externalFolderId && resolvedExternalFolderId) {
+            await tx.galleryFolder.update({
+              where: { id: folder.id },
+              data: { externalFolderId: resolvedExternalFolderId },
+            });
+            folder = { ...folder, externalFolderId: resolvedExternalFolderId };
+            folderMap.set(key, folder);
           }
 
           // 2. Accumulate photos & matching unified StorageRecord rows

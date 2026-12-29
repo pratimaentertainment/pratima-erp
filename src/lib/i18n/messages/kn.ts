@@ -1264,6 +1264,8 @@ export const kn: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'ಮರು ರಚಿಸಿ',
     revokeLinkBtn: 'ರದ್ದುಮಾಡಿ',
+    linkExpiredBadge: 'ಲಿಂಕ್ ಅವಧಿ ಮುಗಿದಿದೆ',
+    linkExpiresOn: '{{date}} ರಂದು ಮುಕ್ತಾಯ',
     removeFromRoster: 'ಪಟ್ಟಿಯಿಂದ ತೆಗೆದುಹಾಕಿ',
     confirmUnassign: 'ಈ ಸಿಬ್ಬಂದಿಯನ್ನು ಕಾರ್ಯಕ್ರಮದ ಪಟ್ಟಿಯಿಂದ ತೆಗೆದುಹಾಕುವುದೇ?',
     assignCrewTitle: 'ಶೂಟ್‌ಗೆ ಸಿಬ್ಬಂದಿ ನಿಯೋಜಿಸಿ',

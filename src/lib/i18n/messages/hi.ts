@@ -1264,6 +1264,8 @@ export const hi: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'नया लिंक बनाएं',
     revokeLinkBtn: 'रद्द करें',
+    linkExpiredBadge: 'लिंक समाप्त',
+    linkExpiresOn: '{{date}} तक वैध',
     removeFromRoster: 'रोस्टर से हटाएं',
     confirmUnassign: 'क्या इस क्रू सदस्य को इस कार्यक्रम की सूची से हटाना है?',
     assignCrewTitle: 'शूट के लिए क्रू आवंटित करें',

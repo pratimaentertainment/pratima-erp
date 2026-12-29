@@ -10,6 +10,28 @@ export function generateEditorMagicToken(): string {
 }
 
 /**
+ * Returns a default expiry timestamp (30 days from now) for new or rotated Editor Magic Links.
+ */
+export function getDefaultEditorTokenExpiry(days = 30): Date {
+  const safeDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
+  return new Date(Date.now() + safeDays * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * Checks whether a WorkflowTask Magic Link expiry timestamp has passed.
+ * Returns false when `expiresAt` is null/undefined so active legacy links remain valid until rotated.
+ */
+export function isEditorTokenExpired(
+  expiresAt: Date | string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!expiresAt) return false;
+  const parsed = expiresAt instanceof Date ? expiresAt : new Date(expiresAt);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return parsed.getTime() <= now.getTime();
+}
+
+/**
  * Validates that an editor Magic Link token has a safe, non-empty format.
  * Accepts both legacy 36-char UUIDs and 32-char base64url CSPRNG tokens while
  * rejecting null, empty, whitespace, or malformed values.

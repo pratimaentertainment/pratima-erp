@@ -1264,6 +1264,8 @@ export const bn: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'পুনরায় তৈরি করুন',
     revokeLinkBtn: 'বাতিল করুন',
+    linkExpiredBadge: 'লিংকের মেয়াদ শেষ',
+    linkExpiresOn: 'মেয়াদ {{date}}',
     removeFromRoster: 'তালিকা থেকে সরান',
     confirmUnassign: 'এই ক্রু সদস্যকে পর্বের তালিকা থেকে সরাতে চান?',
     assignCrewTitle: 'শুটের জন্য ক্রু নিয়োগ করুন',

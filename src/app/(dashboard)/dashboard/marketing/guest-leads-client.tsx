@@ -266,9 +266,9 @@ export function GuestLeadsClient({
       const res = await deleteGuestSelfieAction(leadId);
       if (res.success) {
         setLeads((prev) =>
-          prev.map((item) => (item.id === leadId ? { ...item, selfieImageUrl: '' } : item))
+          prev.map((item) => (item.id === leadId ? { ...item, selfieImageUrl: null } : item))
         );
-        setPreviewLead((prev) => (prev && prev.id === leadId ? { ...prev, selfieImageUrl: '' } : prev));
+        setPreviewLead((prev) => (prev && prev.id === leadId ? { ...prev, selfieImageUrl: null } : prev));
         toast.success(t('marketing.toastSelfieDeleted'));
         router.refresh();
       } else {
@@ -292,7 +292,7 @@ export function GuestLeadsClient({
         const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
         setLeads((prev) =>
           prev.map((item) =>
-            new Date(item.createdAt).getTime() < cutoffMs ? { ...item, selfieImageUrl: '' } : item
+            new Date(item.createdAt).getTime() < cutoffMs ? { ...item, selfieImageUrl: null } : item
           )
         );
         toast.success(t('marketing.toastSelfiesPurged', { count: res.data.purgedCount }));
@@ -356,7 +356,7 @@ export function GuestLeadsClient({
               <ExternalLink className="h-4 w-4" />
               <span>{t('marketing.openPublicPortalBtn')}</span>
             </Button>
-            {leads.some((l) => Boolean(l.selfieImageUrl)) && (
+            {canTogglePortal && leads.some((l) => Boolean(l.selfieImageUrl)) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -870,7 +870,7 @@ export function GuestLeadsClient({
                 <Button variant="outline" size="sm" onClick={() => setPreviewLead(null)}>
                   {t('common.close')}
                 </Button>
-                {previewLead.selfieImageUrl && (
+                {canTogglePortal && previewLead.selfieImageUrl && (
                   <Button
                     variant="outline"
                     size="sm"

@@ -1588,7 +1588,7 @@ export async function resolveSelectionAssetDownloadUrlsAction(
       };
     }
 
-    if (!board.allowDownloads && board.galleryMode !== 'DELIVERY') {
+    if (!board.allowDownloads) {
       return {
         success: false,
         error: 'High-resolution downloads are not enabled for this gallery by the studio.',
@@ -1897,7 +1897,7 @@ export async function downloadMasterZipAction(selectionId: string, pinCode?: str
       };
     }
 
-    if (!board.allowDownloads && board.galleryMode !== 'DELIVERY') {
+    if (!board.allowDownloads) {
       return {
         success: false,
         error: 'High-resolution downloads are not enabled for this gallery by the studio.',

@@ -1264,6 +1264,8 @@ export const or: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'ପୁନଃ ପ୍ରସ୍ତୁତ କରନ୍ତୁ',
     revokeLinkBtn: 'ରଦ୍ଦ କରନ୍ତୁ',
+    linkExpiredBadge: 'ଲିଙ୍କ୍ ସମାପ୍ତ',
+    linkExpiresOn: '{{date}} ରେ ସମାପ୍ତ',
     removeFromRoster: 'ତାଲିକାରୁ ହଟାନ୍ତୁ',
     confirmUnassign: 'ଏହି କ୍ରୁ ସଦସ୍ୟଙ୍କୁ ପର୍ବ ତାଲିକାରୁ ହଟାଇବେ କି?',
     assignCrewTitle: 'ସୁଟ୍ ପାଇଁ କ୍ରୁ ନିଯୁକ୍ତ କରନ୍ତୁ',

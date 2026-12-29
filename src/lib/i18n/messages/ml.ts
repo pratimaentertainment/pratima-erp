@@ -1264,6 +1264,8 @@ export const ml: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'വീണ്ടും സൃഷ്ടിക്കുക',
     revokeLinkBtn: 'റദ്ദാക്കുക',
+    linkExpiredBadge: 'ലിങ്ക് കാലഹരണപ്പെട്ടു',
+    linkExpiresOn: 'കാലാവധി {{date}}',
     removeFromRoster: 'പട്ടികയിൽ നിന്ന് നീക്കുക',
     confirmUnassign: 'ഈ ക്രൂ അംഗത്തെ ചടങ്ങ് പട്ടികയിൽ നിന്ന് നീക്കണോ?',
     assignCrewTitle: 'ഷൂട്ടിലേക്ക് ക്രൂവിനെ നിയോഗിക്കുക',

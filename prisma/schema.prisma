@@ -1678,9 +1678,10 @@ model WorkflowTask {
   directorNotes       String?  @db.Text
   clientFeedback      String?  @db.Text
   referenceLinks      String[] @default([])
-  revisionsCount      Int      @default(0)
-  editorToken         String?  @unique
-  allowFullDataAccess Boolean  @default(false)
+  revisionsCount       Int       @default(0)
+  editorToken          String?   @unique
+  editorTokenExpiresAt DateTime?
+  allowFullDataAccess  Boolean   @default(false)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -2457,8 +2458,9 @@ model GalleryFolder {
   eventBookingId String?          @db.Uuid
   eventBooking   EventBooking?    @relation(fields: [eventBookingId], references: [id], onDelete: Cascade)
 
-  name   String
-  order  Int            @default(0)
+  name             String
+  externalFolderId String?
+  order            Int            @default(0)
   photos GalleryPhoto[]
 
   createdAt DateTime @default(now())
@@ -2558,15 +2560,17 @@ model GuestLead {
 
   guestName          String
   whatsappNumber     String
-  selfieImageUrl     String  @db.Text
-  isMatched          Boolean @default(false)
-  matchedPhotosCount Int     @default(0)
+  selfieImageUrl     String?   @db.Text
+  consentAcceptedAt  DateTime?
+  isMatched          Boolean   @default(false)
+  matchedPhotosCount Int       @default(0)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
   @@index([bookingId])
   @@index([whatsappNumber])
 }

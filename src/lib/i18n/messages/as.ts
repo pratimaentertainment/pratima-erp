@@ -1264,6 +1264,8 @@ export const as: TranslationDictionary = {
     magicLinkBtn: 'Magic Link',
     regenerateLinkBtn: 'পুনৰ সৃষ্টি কৰক',
     revokeLinkBtn: 'বাতিল কৰক',
+    linkExpiredBadge: 'লিংকৰ ম্যাদ উকলিল',
+    linkExpiresOn: 'ম্যাদ {{date}}',
     removeFromRoster: 'তালিকাৰ পৰা আঁতৰাওক',
     confirmUnassign: 'এই ক্ৰু সদস্যক পৰ্বৰ তালিকাৰ পৰা আঁতৰাব নেকি?',
     assignCrewTitle: 'শ্বুটৰ বাবে ক্ৰু নিযুক্ত কৰক',

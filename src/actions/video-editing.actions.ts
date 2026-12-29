@@ -8,7 +8,12 @@ import { serializePrisma } from '@/lib/serialize';
 import { formatDate, formatDateTime } from '@/lib/date';
 import { TaskStatus, WorkflowType, Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { generateEditorMagicToken, isValidEditorTokenFormat } from '@/lib/portal/editor-vault-utils';
+import {
+  generateEditorMagicToken,
+  getDefaultEditorTokenExpiry,
+  isEditorTokenExpired,
+  isValidEditorTokenFormat,
+} from '@/lib/portal/editor-vault-utils';
 
 /**
  * Validates active tenant user session and retrieves user & tenant context.
@@ -142,6 +147,7 @@ export async function assignVideoTaskAction(input: z.infer<typeof assignVideoTas
     const editorToken = isFreelanceAssignment
       ? task.editorToken || generateEditorMagicToken()
       : task.editorToken;
+    const isGeneratingNewToken = editorToken !== task.editorToken && Boolean(editorToken);
 
     const parsedDueDate = validated.dueDate ? new Date(validated.dueDate) : task.dueDate;
     const cleanAssetsUrl = validated.assetsUrl?.trim() || null;
@@ -160,6 +166,9 @@ export async function assignVideoTaskAction(input: z.infer<typeof assignVideoTas
       data: {
         assignedTo: validated.editorId !== undefined ? validated.editorId : task.assignedTo,
         editorToken,
+        ...(isGeneratingNewToken
+          ? { editorTokenExpiresAt: getDefaultEditorTokenExpiry(30) }
+          : {}),
         dueDate: parsedDueDate,
         assetsUrl: cleanAssetsUrl,
         previewUrl: cleanPreviewUrl,
@@ -314,7 +323,7 @@ export async function submitVideoForReviewAction(input: z.infer<typeof submitVid
         },
       });
 
-      if (!task) {
+      if (!task || isEditorTokenExpired(task.editorTokenExpiresAt)) {
         return { success: false, error: 'Invalid or expired freelancer editor token.' };
       }
     } else if (validated.taskId) {
@@ -508,6 +517,7 @@ export async function getEditorPortalTaskAction(editorToken: string) {
       select: {
         id: true,
         editorToken: true,
+        editorTokenExpiresAt: true,
         type: true,
         taskType: true,
         status: true,
@@ -544,6 +554,13 @@ export async function getEditorPortalTaskAction(editorToken: string) {
 
     if (!task) {
       return { success: false, error: 'No active video task found for this magic link.' };
+    }
+
+    if (isEditorTokenExpired(task.editorTokenExpiresAt)) {
+      return {
+        success: false,
+        error: 'This editor Magic Link has expired. Please ask the studio for a new link.',
+      };
     }
 
     return {

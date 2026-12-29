@@ -3689,6 +3689,22 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                                   Rev #{task.revisionsCount}
                                 </Badge>
                               )}
+                              {task.editorToken && task.editorTokenExpiresAt && (
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    task.isEditorTokenExpired
+                                      ? 'text-[9px] border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                                      : 'text-[9px] border-border/60 text-muted-foreground'
+                                  }
+                                >
+                                  {task.isEditorTokenExpired
+                                    ? t('bookings.linkExpiredBadge')
+                                    : t('bookings.linkExpiresOn', {
+                                        date: formatDate(task.editorTokenExpiresAt, 'dd MMM'),
+                                      })}
+                                </Badge>
+                              )}
                             </div>
                             {task.notes && (
                               <p className="text-[11px] text-muted-foreground line-clamp-1">{task.notes}</p>

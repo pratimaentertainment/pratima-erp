@@ -97,7 +97,7 @@ export async function submitGuestLeadAction(
       }
     }
 
-    // 5. Securely persist Guest Lead into PostgreSQL
+    // 5. Securely persist Guest Lead into PostgreSQL with DPDP consent timestamp
     const guestLead = await prisma.guestLead.create({
       data: {
         tenantId,
@@ -105,6 +105,7 @@ export async function submitGuestLeadAction(
         guestName: guestName.trim(),
         whatsappNumber: cleanPhone,
         selfieImageUrl: selfieImage,
+        consentAcceptedAt: new Date(),
         isMatched: false,
         matchedPhotosCount: 0,
       },
