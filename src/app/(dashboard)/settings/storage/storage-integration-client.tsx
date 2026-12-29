@@ -24,6 +24,8 @@ import {
   Copy,
   ChevronDown,
   ChevronUp,
+  FlaskConical,
+  XCircle,
 } from 'lucide-react';
 import { StorageProvider } from '@prisma/client';
 import {
@@ -32,7 +34,13 @@ import {
   deleteStorageIntegrationAction,
   setDefaultStorageIntegrationAction,
   testStorageConnectionAction,
+  prepareByosSelfTestAction,
+  cleanupByosSelfTestAction,
 } from '@/actions/storage.actions';
+import {
+  buildByosCorsPolicyJson,
+  isForbiddenDownloadContentType,
+} from '@/lib/storage/download-utils';
 import { toast } from 'sonner';
 import { useTranslation } from '@/providers/i18n-context';
 
@@ -112,14 +120,38 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
   const [showSecretKey, setShowSecretKey] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Connection testing states
+  // Connection testing & 1-click CORS + Download self-test states
   const [isTestingConnection, setIsTestingConnection] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [testingIntegrationId, setTestingIntegrationId] = useState<string | null>(null);
+  const [selfTestStates, setSelfTestStates] = useState<
+    Record<
+      string,
+      {
+        running: boolean;
+        put: 'idle' | 'pass' | 'fail';
+        get: 'idle' | 'pass' | 'fail';
+        cleanup: 'idle' | 'pass' | 'fail';
+        error?: string;
+        cleanupWarning?: string;
+      }
+    >
+  >({});
 
   // CORS helper states
   const [isCorsOpen, setIsCorsOpen] = useState(false);
   const [hasCopiedCors, setHasCopiedCors] = useState(false);
+  const [corsAppOrigin, setCorsAppOrigin] = useState<string>(
+    process.env.NEXT_PUBLIC_APP_URL || ''
+  );
+
+  React.useEffect(() => {
+    if (process.env.NEXT_PUBLIC_APP_URL || typeof window === 'undefined') return;
+    const timer = setTimeout(() => {
+      setCorsAppOrigin(window.location.origin);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Open modal for new integration
   const handleOpenAddModal = (provider?: 'AWS_S3' | 'CLOUDFLARE_R2' | 'GOOGLE_DRIVE') => {
@@ -437,22 +469,123 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
     }
   };
 
-  const corsPolicyJson = JSON.stringify(
-    [
-      {
-        AllowedHeaders: ['*'],
-        AllowedMethods: ['GET', 'PUT', 'POST', 'HEAD'],
-        AllowedOrigins: [
-          'https://pratima-erp.vercel.app',
-          'http://localhost:3000',
-        ],
-        ExposeHeaders: ['ETag'],
-        MaxAgeSeconds: 3600,
-      },
-    ],
-    null,
-    2
+  const corsPolicyJson = React.useMemo(
+    () => buildByosCorsPolicyJson(corsAppOrigin),
+    [corsAppOrigin]
   );
+
+  // 1-Click Live Upload (PUT) -> Download + CORS (GET) -> Server Cleanup Self-Test
+  const handleRunCorsSelfTest = async (id: string) => {
+    setSelfTestStates((prev) => ({
+      ...prev,
+      [id]: { running: true, put: 'idle', get: 'idle', cleanup: 'idle' },
+    }));
+
+    let probeObjectKey: string | undefined;
+    let putStatus: 'idle' | 'pass' | 'fail' = 'idle';
+    let getStatus: 'idle' | 'pass' | 'fail' = 'idle';
+    let cleanupStatus: 'idle' | 'pass' | 'fail' = 'idle';
+    let failureMsg: string | undefined;
+    let cleanupWarning: string | undefined;
+
+    try {
+      const prep = await prepareByosSelfTestAction(id);
+      if (!prep.success) {
+        failureMsg = prep.error || t('settings.storage.toastConnTestFailed');
+        toast.error(failureMsg);
+        return;
+      }
+
+      if (prep.skippedCors) {
+        toast.info(prep.message || t('settings.storage.toastConnVerified'));
+        return;
+      }
+
+      probeObjectKey = prep.objectKey;
+      const expectedText = prep.probeText || 'framiq-byos-selftest-ok';
+
+      // Step 2: Browser PUT probe
+      try {
+        const putRes = await fetch(prep.putUrl!, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'text/plain' },
+          body: expectedText,
+        });
+        if (!putRes.ok) {
+          putStatus = 'fail';
+          failureMsg = `${t('settings.storage.toastSelfTestPutFail')} (HTTP ${putRes.status})`;
+          toast.error(failureMsg);
+          return;
+        }
+        putStatus = 'pass';
+      } catch {
+        putStatus = 'fail';
+        failureMsg = t('settings.storage.toastSelfTestPutFail');
+        toast.error(failureMsg);
+        return;
+      }
+
+      // Step 3: Browser GET + CORS probe
+      try {
+        const getRes = await fetch(prep.getUrl!, { method: 'GET', mode: 'cors' });
+        const contentType = getRes.headers.get('content-type');
+        if (!getRes.ok || isForbiddenDownloadContentType(contentType)) {
+          getStatus = 'fail';
+          failureMsg = `${t('settings.storage.toastSelfTestGetFail')} (HTTP ${getRes.status})`;
+          toast.error(failureMsg);
+          return;
+        }
+        const downloadedText = await getRes.text();
+        if (downloadedText !== expectedText) {
+          getStatus = 'fail';
+          failureMsg = t('settings.storage.toastSelfTestGetFail');
+          toast.error(failureMsg);
+          return;
+        }
+        getStatus = 'pass';
+      } catch {
+        getStatus = 'fail';
+        failureMsg = t('settings.storage.toastSelfTestGetFail');
+        toast.error(failureMsg);
+        return;
+      }
+
+      toast.success(t('settings.storage.toastSelfTestPass'));
+    } catch (err: any) {
+      failureMsg = err?.message || t('settings.storage.toastConnTestUnexpected');
+      toast.error(failureMsg);
+    } finally {
+      // Step 4: Guaranteed server-side cleanup whenever a probe key was provisioned
+      if (probeObjectKey) {
+        try {
+          const cleanRes = await cleanupByosSelfTestAction(id, probeObjectKey);
+          if (cleanRes.success) {
+            cleanupStatus = 'pass';
+          } else {
+            cleanupStatus = 'fail';
+            cleanupWarning = cleanRes.error || t('settings.storage.toastSelfTestCleanupWarn');
+            toast.warning(cleanupWarning);
+          }
+        } catch {
+          cleanupStatus = 'fail';
+          cleanupWarning = t('settings.storage.toastSelfTestCleanupWarn');
+          toast.warning(cleanupWarning);
+        }
+      }
+
+      setSelfTestStates((prev) => ({
+        ...prev,
+        [id]: {
+          running: false,
+          put: putStatus,
+          get: getStatus,
+          cleanup: cleanupStatus,
+          error: failureMsg,
+          cleanupWarning,
+        },
+      }));
+    }
+  };
 
   const handleCopyCors = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -686,11 +819,59 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                         <span className="font-medium text-foreground">{formatDate(item.createdAt)}</span>
                       </div>
                     </div>
+
+                    {/* Step-by-step live PUT / GET+CORS / Cleanup Self-Test status */}
+                    {selfTestStates[item.id] && (
+                      <div className="pt-2 border-t border-border/60 space-y-2 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(
+                            [
+                              ['put', t('settings.storage.corsSelfTestStepPut')],
+                              ['get', t('settings.storage.corsSelfTestStepGet')],
+                              ['cleanup', t('settings.storage.corsSelfTestStepCleanup')],
+                            ] as const
+                          ).map(([stepKey, stepLabel]) => {
+                            const status = selfTestStates[item.id][stepKey];
+                            return (
+                              <span
+                                key={stepKey}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-medium ${
+                                  status === 'pass'
+                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                    : status === 'fail'
+                                    ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                                    : 'bg-muted text-muted-foreground border-border/60'
+                                }`}
+                              >
+                                {status === 'pass' ? (
+                                  <CheckCircle2 className="w-3 h-3" />
+                                ) : status === 'fail' ? (
+                                  <XCircle className="w-3 h-3" />
+                                ) : (
+                                  <RefreshCw className={`w-3 h-3 ${selfTestStates[item.id].running ? 'animate-spin' : ''}`} />
+                                )}
+                                <span>{stepLabel}</span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                        {selfTestStates[item.id].error && (
+                          <p className="text-rose-600 dark:text-rose-400 leading-snug">
+                            {selfTestStates[item.id].error}
+                          </p>
+                        )}
+                        {selfTestStates[item.id].cleanupWarning && (
+                          <p className="text-amber-600 dark:text-amber-400 leading-snug">
+                            {selfTestStates[item.id].cleanupWarning}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </CardContent>
 
                   {/* Actions Footer */}
-                  <div className="px-5 py-3.5 bg-muted/30 border-t border-border/60 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                  <div className="px-5 py-3.5 bg-muted/30 border-t border-border/60 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Button
                         variant="outline"
                         size="sm"
@@ -710,6 +891,28 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
                             : t('settings.storage.testBtn')}
                         </span>
                       </Button>
+
+                      {(item.provider === 'AWS_S3' || item.provider === 'CLOUDFLARE_R2') && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isPending || Boolean(selfTestStates[item.id]?.running)}
+                          onClick={() => handleRunCorsSelfTest(item.id)}
+                          className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5"
+                          title={t('settings.storage.corsSelfTestTooltip')}
+                        >
+                          <FlaskConical
+                            className={`w-3.5 h-3.5 ${
+                              selfTestStates[item.id]?.running ? 'animate-pulse text-primary' : 'text-amber-500'
+                            }`}
+                          />
+                          <span>
+                            {selfTestStates[item.id]?.running
+                              ? t('settings.storage.corsSelfTestingBtn')
+                              : t('settings.storage.corsSelfTestBtn')}
+                          </span>
+                        </Button>
+                      )}
 
                       {!item.isDefault && (
                         <Button
@@ -793,6 +996,36 @@ export function StorageIntegrationClient({ initialIntegrations }: StorageIntegra
               <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-1">
                 <span className="font-semibold text-foreground block">{t('settings.storage.cloudflareR2SetupLabel')}</span>
                 <span>{t('settings.storage.cloudflareR2SetupSteps')}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Provider Capability Guide Card */}
+        <Card className="border-border/80 bg-card/60 shadow-xs mt-4">
+          <CardContent className="p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Info className="w-4 h-4 text-primary" />
+              <h3 className="font-semibold text-sm">{t('settings.storage.capabilityCardTitle')}</h3>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="p-3 rounded-lg border border-orange-500/30 bg-orange-500/5 space-y-1">
+                <span className="font-semibold text-foreground block">Cloudflare R2</span>
+                <p className="text-muted-foreground leading-relaxed">
+                  {t('settings.storage.capabilityR2Note')}
+                </p>
+              </div>
+              <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 space-y-1">
+                <span className="font-semibold text-foreground block">AWS S3</span>
+                <p className="text-muted-foreground leading-relaxed">
+                  {t('settings.storage.capabilityS3Note')}
+                </p>
+              </div>
+              <div className="p-3 rounded-lg border border-blue-500/30 bg-blue-500/5 space-y-1">
+                <span className="font-semibold text-foreground block">Google Drive</span>
+                <p className="text-muted-foreground leading-relaxed">
+                  {t('settings.storage.capabilityDriveNote')}
+                </p>
               </div>
             </div>
           </CardContent>

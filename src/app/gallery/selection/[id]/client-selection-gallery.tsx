@@ -42,8 +42,12 @@ import {
 import {
   deduplicateFilename,
   evaluateZipBatchResult,
+  extractDriveFileIdPure,
+  formatZipPartFilename,
   isForbiddenDownloadContentType,
   sanitizeDownloadFilename,
+  splitIntoDownloadBatches,
+  type DownloadBatchSlice,
 } from '@/lib/storage/download-utils';
 import { toast } from 'sonner';
 import JSZip from 'jszip';
@@ -389,6 +393,12 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
   const [zipProgress, setZipProgress] = useState<{ active: boolean; current: number; total: number } | null>(null);
   const [downloadingItemId, setDownloadingItemId] = useState<string | null>(null);
   const [driveDownloadList, setDriveDownloadList] = useState<ResolvedSelectionDownloadAsset[] | null>(null);
+  const [batchZipModalState, setBatchZipModalState] = useState<{
+    batches: DownloadBatchSlice<GalleryPhotoItem>[];
+    driveItemsCount: number;
+  } | null>(null);
+  const [downloadedBatchParts, setDownloadedBatchParts] = useState<number[]>([]);
+  const [activeBatchPart, setActiveBatchPart] = useState<number | null>(null);
 
   // Expiry extension request state
   const [extensionRequested, setExtensionRequested] = useState<boolean>(
@@ -742,24 +752,25 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
     }
   };
 
-  // Delivery Vault: Bulk ZIP Download (Concurrent Presigned Fetch + Empty-ZIP Block + Honest Drive UX)
-  const handleDownloadAllZip = async () => {
-    if (!board || !canDownload) return;
+  // Delivery Vault: Execute Concurrent Presigned ZIP Download for an explicit item slice
+  const executeZipForItems = async (
+    itemsSubset: GalleryPhotoItem[],
+    zipFilename: string,
+    partNumber?: number
+  ) => {
+    if (!board || !canDownload || itemsSubset.length === 0) return;
 
-    const validItems = board.items.filter((i) => i.url);
-    if (validItems.length === 0) {
-      toast.error('No downloadable media available.');
-      return;
+    setZipProgress({ active: true, current: 0, total: itemsSubset.length });
+    if (partNumber !== undefined) {
+      setActiveBatchPart(partNumber);
     }
-
-    setZipProgress({ active: true, current: 0, total: validItems.length });
     const zip = new JSZip();
 
     try {
       const resolved = await resolveSelectionAssetDownloadUrlsAction(
         board.id,
         currentPin,
-        validItems.map((i) => i.id)
+        itemsSubset.map((i) => i.id)
       );
 
       if (!resolved.success || !resolved.assets) {
@@ -876,11 +887,15 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
 
       const link = document.createElement('a');
       link.href = downloadUrl;
-      link.download = `${board.title.replace(/[^a-z0-9]/gi, '_')}_Master_Delivery.zip`;
+      link.download = zipFilename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(downloadUrl);
+
+      if (partNumber !== undefined) {
+        setDownloadedBatchParts((prev) => (prev.includes(partNumber) ? prev : [...prev, partNumber]));
+      }
 
       if (batchEval.status === 'PARTIAL') {
         toast.warning(batchEval.message, { duration: 7000 });
@@ -896,6 +911,55 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
       toast.error('Failed to bundle ZIP. You can still download individual photos.');
     } finally {
       setZipProgress(null);
+      setActiveBatchPart(null);
+    }
+  };
+
+  // Delivery Vault: Open 50-Photo Batch ZIP Picker when > 50 S3/R2 items, else 1-click ZIP
+  const handleDownloadAllZip = async () => {
+    if (!board || !canDownload) return;
+
+    const validItems = board.items.filter((i) => i.url);
+    if (validItems.length === 0) {
+      toast.error('No downloadable media available.');
+      return;
+    }
+
+    const nonDriveItems = validItems.filter(
+      (i) => !isGoogleDriveUrl(i.url || '') && !extractDriveFileIdPure(i.url)
+    );
+    const driveItemsCount = validItems.length - nonDriveItems.length;
+
+    if (nonDriveItems.length > 50) {
+      const batches = splitIntoDownloadBatches(nonDriveItems, 50);
+      setBatchZipModalState({ batches, driveItemsCount });
+      return;
+    }
+
+    await executeZipForItems(validItems, formatZipPartFilename(board.title, 1, 1));
+  };
+
+  const handleOpenDriveHelperFromBatch = async () => {
+    if (!board || !canDownload) return;
+    const driveCandidates = board.items.filter(
+      (i) => i.url && (isGoogleDriveUrl(i.url) || Boolean(extractDriveFileIdPure(i.url)))
+    );
+    if (driveCandidates.length === 0) return;
+
+    const resolved = await resolveSelectionAssetDownloadUrlsAction(
+      board.id,
+      currentPin,
+      driveCandidates.map((i) => i.id)
+    );
+    if (!resolved.success || !resolved.assets) {
+      toast.error(resolved.error || 'Unable to load Google Drive download links.');
+      return;
+    }
+    const driveAssets = resolved.assets.filter(
+      (a) => a.provider === 'GOOGLE_DRIVE' && Boolean(a.downloadUrl)
+    );
+    if (driveAssets.length > 0) {
+      setDriveDownloadList(driveAssets);
     }
   };
 
@@ -2307,6 +2371,112 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
             )}
           </div>
         </div>
+      )}
+
+      {/* Part-Wise Batch ZIP Modal (> 50 S3/R2 Photos) */}
+      {batchZipModalState && batchZipModalState.batches.length > 0 && (
+        <Dialog open={true} onOpenChange={(open) => !open && !zipProgress?.active && setBatchZipModalState(null)}>
+          <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <FileArchive className="w-4 h-4 text-emerald-600" />
+                <span>Batch ZIP Downloads ({batchZipModalState.batches.length} Parts)</span>
+              </DialogTitle>
+              <DialogDescription className="text-xs leading-relaxed">
+                Your gallery has over 50 high-resolution photos. Downloading in batches of up to 50 prevents
+                mobile browser memory crashes and ensures every ZIP completes cleanly.
+              </DialogDescription>
+            </DialogHeader>
+
+            {zipProgress?.active && (
+              <div className="rounded-lg border bg-emerald-500/10 border-emerald-500/30 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>
+                  Packing Part {activeBatchPart ?? ''} ({zipProgress.current}/{zipProgress.total} photos)...
+                </span>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto divide-y border rounded-lg my-1">
+              {batchZipModalState.batches.map((batch) => {
+                const isDone = downloadedBatchParts.includes(batch.part);
+                const isRunningThis = Boolean(zipProgress?.active && activeBatchPart === batch.part);
+                return (
+                  <div
+                    key={batch.part}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-muted/40"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold">
+                          Part {batch.part} of {batch.totalParts} ({batch.label})
+                        </span>
+                        {isDone && (
+                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] gap-1">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Downloaded
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground font-mono truncate">
+                        {formatZipPartFilename(board.title, batch.part, batch.totalParts)}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={isDone ? 'outline' : 'default'}
+                      disabled={Boolean(zipProgress?.active)}
+                      onClick={() =>
+                        executeZipForItems(
+                          batch.items,
+                          formatZipPartFilename(board.title, batch.part, batch.totalParts),
+                          batch.part
+                        )
+                      }
+                      className="h-8 text-xs gap-1.5 shrink-0"
+                    >
+                      {isRunningThis ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isRunningThis ? 'Packing...' : isDone ? 'Download Again' : 'Download Part'}</span>
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {batchZipModalState.driveItemsCount > 0 && (
+              <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 px-3 py-2 text-[11px] flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">
+                  {batchZipModalState.driveItemsCount} Google Drive photos must be downloaded individually.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleOpenDriveHelperFromBatch}
+                  className="h-7 text-[11px] px-2.5 shrink-0"
+                >
+                  Open Drive Links
+                </Button>
+              </div>
+            )}
+
+            <DialogFooter>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={Boolean(zipProgress?.active)}
+                onClick={() => setBatchZipModalState(null)}
+              >
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* Honest Google Drive Individual Download Helper Modal */}

@@ -1,12 +1,25 @@
 'use server';
 
+import crypto from 'crypto';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { StorageProvider } from '@prisma/client';
-import { S3Client, HeadBucketCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  HeadBucketCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { encryptData, decryptData } from '@/lib/security/encryption';
 import { serializePrisma } from '@/lib/serialize';
+import { getTenantEntitlements } from '@/services/billing/entitlement.service';
+import { RoleService } from '@/services/role.service';
+import { canManageGuestPortal } from '@/lib/portal/guest-portal-rbac';
+import { isValidSelfTestObjectKey } from '@/lib/storage/download-utils';
 import { z } from 'zod';
 
 async function validateSession() {
@@ -584,4 +597,236 @@ export async function getDecryptedStorageCredentialsInternal(
     provider: record.provider,
     credentials,
   };
+}
+
+const prepareSelfTestSchema = z.object({
+  integrationId: z.string().uuid('Invalid storage integration ID'),
+});
+
+const cleanupSelfTestSchema = z.object({
+  integrationId: z.string().uuid('Invalid storage integration ID'),
+  objectKey: z.string().min(10, 'Invalid self-test probe object key'),
+});
+
+/**
+ * Authorizes studio owners/admins for BYOS storage settings & live CORS self-tests.
+ */
+async function authorizeStorageManager() {
+  const session = await auth();
+  const sessionUser = session?.user as { id?: string; tenantId?: string; role?: string } | undefined;
+
+  if (!sessionUser?.id || !sessionUser?.tenantId) {
+    throw new Error('Unauthorized: Active tenant session required.');
+  }
+
+  const tenantId = sessionUser.tenantId;
+  const isSuperAdmin = sessionUser.role === 'SUPER_ADMIN';
+
+  if (!isSuperAdmin) {
+    const entitlements = await getTenantEntitlements(tenantId);
+    if (!entitlements.features.includes('CLOUD_STORAGE_BYOS')) {
+      throw new Error('Plan feature CLOUD_STORAGE_BYOS is required for storage management.');
+    }
+  }
+
+  const [dbUser, dbRoles, effectivePermissions] = await Promise.all([
+    prisma.user.findFirst({
+      where: isSuperAdmin
+        ? { id: sessionUser.id, deletedAt: null, isActive: true }
+        : { id: sessionUser.id, tenantId, deletedAt: null, isActive: true },
+      select: { id: true, tenantId: true, role: true, isActive: true },
+    }),
+    prisma.userRole.findMany({
+      where: {
+        userId: sessionUser.id,
+        user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
+      },
+      include: { role: { select: { name: true, isSystem: true } } },
+    }),
+    RoleService.getEffectivePermissions(sessionUser.id),
+  ]);
+
+  if (!dbUser) {
+    throw new Error('Unauthorized: Active studio staff account required.');
+  }
+
+  const allowed = canManageGuestPortal({
+    sessionRole: sessionUser.role,
+    dbUserRole: dbUser.role,
+    tenantRoleNames: dbRoles.map((ur) => ur.role.name),
+    isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
+    permissionModules: effectivePermissions.map((p) => p.module),
+    isActiveUser: dbUser.isActive,
+    sessionTenantId: tenantId,
+    userTenantId: dbUser.tenantId,
+  });
+
+  if (!allowed) {
+    throw new Error('Permission denied: Only studio owners or admins can run storage self-tests.');
+  }
+
+  return { tenantId, userId: dbUser.id };
+}
+
+function buildS3ClientForIntegration(provider: StorageProvider, credentials: Record<string, any>) {
+  const isR2 = provider === StorageProvider.CLOUDFLARE_R2;
+  const endpoint = isR2
+    ? `https://${String(credentials.accountId || '').trim()}.r2.cloudflarestorage.com`
+    : credentials.endpoint
+    ? String(credentials.endpoint).trim()
+    : undefined;
+  const region = isR2 ? 'auto' : String(credentials.region || 'ap-south-1').trim();
+
+  return new S3Client({
+    region,
+    endpoint,
+    credentials: {
+      accessKeyId: String(credentials.accessKeyId || '').trim(),
+      secretAccessKey: String(credentials.secretAccessKey || '').trim(),
+    },
+  });
+}
+
+/**
+ * Generates short-lived presigned PUT and GET probe URLs inside `__pratima_selftest__/{tenantId}/`
+ * so the browser can verify end-to-end direct upload, download, and CORS rules without touching real files.
+ */
+export async function prepareByosSelfTestAction(integrationId: string): Promise<{
+  success: boolean;
+  error?: string;
+  skippedCors?: boolean;
+  message?: string;
+  provider?: StorageProvider;
+  objectKey?: string;
+  putUrl?: string;
+  getUrl?: string;
+  probeText?: string;
+}> {
+  try {
+    const { tenantId } = await authorizeStorageManager();
+    const validated = prepareSelfTestSchema.parse({ integrationId });
+
+    const integration = await prisma.storageIntegration.findFirst({
+      where: {
+        id: validated.integrationId,
+        tenantId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        provider: true,
+        encryptedCredentials: true,
+      },
+    });
+
+    if (!integration) {
+      return { success: false, error: 'Storage integration not found or access denied.' };
+    }
+
+    if (integration.provider === StorageProvider.GOOGLE_DRIVE) {
+      return {
+        success: true,
+        skippedCors: true,
+        provider: integration.provider,
+        message:
+          'Google Drive uses direct OAuth connections and does not use S3/R2 bucket CORS. Use the "Test" button for live OAuth verification.',
+      };
+    }
+
+    const credentials = JSON.parse(decryptData(integration.encryptedCredentials));
+    const bucket = String(credentials.bucket || '').trim();
+    if (!bucket) {
+      return { success: false, error: 'Bucket name is missing in integration credentials.' };
+    }
+
+    const s3Client = buildS3ClientForIntegration(integration.provider, credentials);
+    const objectKey = `__pratima_selftest__/${tenantId}/${crypto.randomUUID()}.txt`;
+    const probeText = 'framiq-byos-selftest-ok';
+
+    const putCmd = new PutObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+      ContentType: 'text/plain',
+    });
+
+    const getCmd = new GetObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+      ResponseContentType: 'text/plain',
+    });
+
+    const [putUrl, getUrl] = await Promise.all([
+      getSignedUrl(s3Client, putCmd, { expiresIn: 120 }),
+      getSignedUrl(s3Client, getCmd, { expiresIn: 120 }),
+    ]);
+
+    return {
+      success: true,
+      provider: integration.provider,
+      objectKey,
+      putUrl,
+      getUrl,
+      probeText,
+    };
+  } catch (error: any) {
+    console.error('[PREPARE_BYOS_SELFTEST_ERROR]', error?.message);
+    return {
+      success: false,
+      error: error?.message || 'Failed to prepare BYOS self-test URLs.',
+    };
+  }
+}
+
+/**
+ * Strictly deletes only ephemeral self-test probes under `__pratima_selftest__/{tenantId}/` server-side.
+ * Never exposes browser DELETE permissions or deletes real media objects.
+ */
+export async function cleanupByosSelfTestAction(
+  integrationId: string,
+  objectKey: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { tenantId } = await authorizeStorageManager();
+    const validated = cleanupSelfTestSchema.parse({ integrationId, objectKey });
+
+    if (!isValidSelfTestObjectKey(tenantId, validated.objectKey)) {
+      return { success: false, error: 'Invalid or unauthorized self-test probe key.' };
+    }
+
+    const integration = await prisma.storageIntegration.findFirst({
+      where: {
+        id: validated.integrationId,
+        tenantId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        provider: true,
+        encryptedCredentials: true,
+      },
+    });
+
+    if (!integration || integration.provider === StorageProvider.GOOGLE_DRIVE) {
+      return { success: false, error: 'Valid S3/R2 storage integration not found.' };
+    }
+
+    const credentials = JSON.parse(decryptData(integration.encryptedCredentials));
+    const bucket = String(credentials.bucket || '').trim();
+    const s3Client = buildS3ClientForIntegration(integration.provider, credentials);
+
+    await s3Client.send(
+      new DeleteObjectCommand({
+        Bucket: bucket,
+        Key: validated.objectKey,
+      })
+    );
+
+    return { success: true };
+  } catch (error: any) {
+    console.error('[CLEANUP_BYOS_SELFTEST_ERROR]', error?.message);
+    return {
+      success: false,
+      error: error?.message || 'Failed to clean up self-test probe file.',
+    };
+  }
 }

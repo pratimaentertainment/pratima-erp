@@ -267,3 +267,138 @@ export function evaluateZipBatchResult(input: ZipBatchEvaluationInput): ZipBatch
     message: `ZIP downloaded with ${addedCount} original high-res photos!`,
   };
 }
+
+export interface DownloadBatchSlice<T> {
+  part: number;
+  totalParts: number;
+  startIndex: number;
+  endIndex: number;
+  label: string;
+  items: T[];
+}
+
+const DEFAULT_CORS_PRODUCTION_ORIGIN = 'https://pratima-erp.vercel.app';
+const LOCAL_DEV_ORIGIN = 'http://localhost:3000';
+
+/**
+ * Normalizes a candidate URL string into a clean scheme+host(+port) origin.
+ */
+function normalizeHttpOrigin(candidate: string | null | undefined): string | null {
+  if (!candidate || typeof candidate !== 'string') return null;
+  const trimmed = candidate.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Generates dynamic, SaaS-safe S3/R2 Bucket CORS Policy JSON matching the active domain.
+ * Intentionally omits DELETE from AllowedMethods so browsers never gain object deletion access.
+ */
+export function buildByosCorsPolicyJson(appOrigin?: string | null): string {
+  const primaryOrigin = normalizeHttpOrigin(appOrigin) || DEFAULT_CORS_PRODUCTION_ORIGIN;
+  const allowedOrigins = Array.from(new Set([primaryOrigin, LOCAL_DEV_ORIGIN]));
+
+  return JSON.stringify(
+    [
+      {
+        AllowedHeaders: ['*'],
+        AllowedMethods: ['GET', 'PUT', 'POST', 'HEAD'],
+        AllowedOrigins: allowedOrigins,
+        ExposeHeaders: ['ETag', 'Content-Length', 'Content-Type'],
+        MaxAgeSeconds: 3600,
+      },
+    ],
+    null,
+    2
+  );
+}
+
+/**
+ * Splits downloadable media arrays into bounded batches (default 50, clamped 10..100)
+ * to prevent client-side JSZip memory exhaustion on mobile devices.
+ */
+export function splitIntoDownloadBatches<T>(
+  items: T[],
+  batchSize = 50
+): DownloadBatchSlice<T>[] {
+  if (!Array.isArray(items) || items.length === 0) {
+    return [];
+  }
+
+  const safeBatchSize = Math.max(10, Math.min(100, Math.floor(Number(batchSize) || 50)));
+  const totalParts = Math.ceil(items.length / safeBatchSize);
+  const batches: DownloadBatchSlice<T>[] = [];
+
+  for (let i = 0; i < items.length; i += safeBatchSize) {
+    const part = Math.floor(i / safeBatchSize) + 1;
+    const chunk = items.slice(i, i + safeBatchSize);
+    const endIndex = i + chunk.length - 1;
+    batches.push({
+      part,
+      totalParts,
+      startIndex: i,
+      endIndex,
+      label: `${i + 1}–${endIndex + 1}`,
+      items: chunk,
+    });
+  }
+
+  return batches;
+}
+
+/**
+ * Builds deterministic, OS-safe archive filenames for single or multi-part ZIP batches.
+ */
+export function formatZipPartFilename(
+  baseTitle: string,
+  part: number,
+  totalParts: number
+): string {
+  const cleanedBase = (baseTitle || '')
+    .replace(/\.zip$/i, '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 120) || 'Gallery_Delivery';
+
+  const safeTotal = Math.max(1, Math.floor(Number(totalParts) || 1));
+  const safePart = Math.max(1, Math.min(safeTotal, Math.floor(Number(part) || 1)));
+
+  const fileName =
+    safeTotal > 1 ? `${cleanedBase}_Part${safePart}of${safeTotal}.zip` : `${cleanedBase}.zip`;
+
+  return sanitizeDownloadFilename(fileName, safePart, 'zip');
+}
+
+/**
+ * Strict prefix & traversal validator ensuring self-test cleanup can only
+ * ever remove ephemeral probe files inside the owning tenant's probe namespace.
+ */
+export function isValidSelfTestObjectKey(tenantId: string, objectKey: string): boolean {
+  if (!tenantId || !objectKey || typeof tenantId !== 'string' || typeof objectKey !== 'string') {
+    return false;
+  }
+  if (objectKey.includes('..') || objectKey.includes('\\') || /\s/.test(objectKey)) {
+    return false;
+  }
+
+  const expectedPrefix = `__pratima_selftest__/${tenantId}/`;
+  if (!objectKey.startsWith(expectedPrefix)) {
+    return false;
+  }
+
+  const leafName = objectKey.slice(expectedPrefix.length);
+  if (!leafName || leafName.includes('/') || !leafName.endsWith('.txt')) {
+    return false;
+  }
+
+  return /^[a-zA-Z0-9._-]+\.txt$/.test(leafName);
+}

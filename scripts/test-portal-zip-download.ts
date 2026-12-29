@@ -11,6 +11,10 @@ import {
   deduplicateFilename,
   isForbiddenDownloadContentType,
   evaluateZipBatchResult,
+  buildByosCorsPolicyJson,
+  splitIntoDownloadBatches,
+  formatZipPartFilename,
+  isValidSelfTestObjectKey,
 } from '../src/lib/storage/download-utils';
 
 async function runTests() {
@@ -151,7 +155,51 @@ async function runTests() {
   const fileNames = Object.keys(reloaded.files).filter((k) => !reloaded.files[k].dir);
   assert.deepEqual(fileNames.sort(), ['IMG_1.jpg', 'img_1 (1).jpg']);
 
-  console.log('ALL 7 Stage 1 Portal ZIP & BYOS Download assertions passed!');
+  // 8. Dynamic SaaS CORS Policy JSON helper
+  const customCors = JSON.parse(buildByosCorsPolicyJson('https://studio.framiq.in/settings/storage/'));
+  assert.equal(Array.isArray(customCors), true);
+  assert.deepEqual(customCors[0].AllowedOrigins, ['https://studio.framiq.in', 'http://localhost:3000']);
+  assert.equal(customCors[0].AllowedMethods.includes('DELETE'), false);
+  assert.deepEqual(customCors[0].AllowedMethods, ['GET', 'PUT', 'POST', 'HEAD']);
+  assert.deepEqual(customCors[0].ExposeHeaders, ['ETag', 'Content-Length', 'Content-Type']);
+
+  const localDedupCors = JSON.parse(buildByosCorsPolicyJson('http://localhost:3000/'));
+  assert.deepEqual(localDedupCors[0].AllowedOrigins, ['http://localhost:3000']);
+
+  const fallbackCors = JSON.parse(buildByosCorsPolicyJson('ftp://invalid-origin'));
+  assert.deepEqual(fallbackCors[0].AllowedOrigins, ['https://pratima-erp.vercel.app', 'http://localhost:3000']);
+
+  // 9. Part-wise Batch ZIP Slicing & Filename Formatting
+  assert.deepEqual(splitIntoDownloadBatches([], 50), []);
+
+  const fiftyItems = Array.from({ length: 50 }, (_, idx) => `item-${idx + 1}`);
+  const batches50 = splitIntoDownloadBatches(fiftyItems, 50);
+  assert.equal(batches50.length, 1);
+  assert.equal(batches50[0].label, '1–50');
+  assert.equal(batches50[0].totalParts, 1);
+
+  const items125 = Array.from({ length: 125 }, (_, idx) => `item-${idx + 1}`);
+  const batches125 = splitIntoDownloadBatches(items125, 50);
+  assert.equal(batches125.length, 3);
+  assert.equal(batches125[0].label, '1–50');
+  assert.equal(batches125[1].label, '51–100');
+  assert.equal(batches125[2].label, '101–125');
+  assert.equal(batches125[2].items.length, 25);
+
+  const clampedSmall = splitIntoDownloadBatches(items125, 2);
+  assert.equal(clampedSmall[0].items.length, 10, 'batchSize below 10 must clamp to 10');
+
+  assert.equal(formatZipPartFilename('Rohan & Priya Wedding', 1, 1), 'Rohan_Priya_Wedding.zip');
+  assert.equal(formatZipPartFilename('../../Secret:Wedding?', 2, 3), 'Secret_Wedding_Part2of3.zip');
+
+  // 10. Strict Self-Test Probe Prefix & Traversal Guard
+  assert.equal(isValidSelfTestObjectKey('tenant-a', '__pratima_selftest__/tenant-a/abc-123.txt'), true);
+  assert.equal(isValidSelfTestObjectKey('tenant-a', '__pratima_selftest__/tenant-b/abc-123.txt'), false);
+  assert.equal(isValidSelfTestObjectKey('tenant-a', '__pratima_selftest__/tenant-a/../tenant-b/abc.txt'), false);
+  assert.equal(isValidSelfTestObjectKey('tenant-a', 'tenant-a/selections/wedding/IMG_001.jpg'), false);
+  assert.equal(isValidSelfTestObjectKey('tenant-a', '__pratima_selftest__/tenant-a/nested/abc.txt'), false);
+
+  console.log('ALL Stage 1 & Stage 3A Portal ZIP, Batching & BYOS Self-Test assertions passed!');
 }
 
 runTests().catch((err) => {
