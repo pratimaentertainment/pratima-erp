@@ -3,6 +3,8 @@
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { getTenantEntitlements } from '@/services/billing/entitlement.service';
 import type { ActionResponse } from './action-response';
 
 export interface MarketingGuestLeadItem {
@@ -288,6 +290,158 @@ export async function purgeOldGuestSelfiesAction(
     return {
       success: false,
       error: error?.message || 'Failed to purge old guest selfies.',
+    };
+  }
+}
+
+const toggleGuestPortalSchema = z.object({
+  enabled: z.boolean(),
+});
+
+const ALLOWED_PORTAL_MANAGER_ROLES = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'STUDIO_OWNER',
+  'MANAGER',
+]);
+
+/**
+ * Enables or pauses the studio's public Guest Photo Portal (`Tenant.isAIGuestPortalEnabled`).
+ * Enforces active studio staff authentication, owner/admin/manager RBAC, and GOOGLE_BUSINESS feature entitlement.
+ */
+export async function toggleGuestPortalAction(
+  enabled: boolean
+): Promise<ActionResponse<{ enabled: boolean }>> {
+  try {
+    const parsed = toggleGuestPortalSchema.parse({ enabled });
+
+    const session = await auth();
+    const sessionUser = session?.user as { id?: string; tenantId?: string; role?: string } | undefined;
+
+    if (!sessionUser?.id || !sessionUser?.tenantId) {
+      return { success: false, error: 'Unauthorized: Studio login required.' };
+    }
+
+    const tenantId = sessionUser.tenantId;
+    const isSuperAdmin = sessionUser.role === 'SUPER_ADMIN';
+
+    if (!isSuperAdmin) {
+      const entitlements = await getTenantEntitlements(tenantId);
+      if (!entitlements.features.includes('GOOGLE_BUSINESS')) {
+        return {
+          success: false,
+          error: 'This plan does not include the Marketing Hub & Guest Portal feature.',
+        };
+      }
+    }
+
+    const [dbUser, dbRoles] = await Promise.all([
+      prisma.user.findFirst({
+        where: {
+          id: sessionUser.id,
+          tenantId,
+          deletedAt: null,
+          isActive: true,
+        },
+        select: {
+          id: true,
+          role: true,
+        },
+      }),
+      prisma.userRole.findMany({
+        where: {
+          userId: sessionUser.id,
+          user: { tenantId, deletedAt: null },
+        },
+        include: {
+          role: {
+            select: { name: true, isSystem: true },
+          },
+        },
+      }),
+    ]);
+
+    if (!dbUser) {
+      return { success: false, error: 'Unauthorized: Active studio account required.' };
+    }
+
+    const hasManagerRole =
+      ALLOWED_PORTAL_MANAGER_ROLES.has(dbUser.role) ||
+      dbRoles.some(
+        (ur) =>
+          ur.role.isSystem ||
+          ALLOWED_PORTAL_MANAGER_ROLES.has(ur.role.name.toUpperCase()) ||
+          /owner|admin|manager/i.test(ur.role.name)
+      );
+
+    if (!hasManagerRole) {
+      return {
+        success: false,
+        error: 'Permission denied: Only studio owners or admins can enable or pause the Guest Portal.',
+      };
+    }
+
+    const updatedTenant = await prisma.$transaction(async (tx) => {
+      const existingTenant = await tx.tenant.findFirst({
+        where: { id: tenantId, deletedAt: null },
+        select: {
+          id: true,
+          slug: true,
+          universalStudioQrCode: true,
+          isAIGuestPortalEnabled: true,
+        },
+      });
+
+      if (!existingTenant) {
+        throw new Error('Studio tenant record not found.');
+      }
+
+      const saved = await tx.tenant.update({
+        where: { id: existingTenant.id },
+        data: { isAIGuestPortalEnabled: parsed.enabled },
+        select: {
+          id: true,
+          slug: true,
+          universalStudioQrCode: true,
+          isAIGuestPortalEnabled: true,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId: dbUser.id,
+          action: parsed.enabled ? 'GUEST_PORTAL_ENABLED' : 'GUEST_PORTAL_PAUSED',
+          entityType: 'Tenant',
+          entityId: tenantId,
+          oldValues: { isAIGuestPortalEnabled: existingTenant.isAIGuestPortalEnabled },
+          newValues: { isAIGuestPortalEnabled: saved.isAIGuestPortalEnabled },
+        },
+      });
+
+      return saved;
+    });
+
+    revalidatePath('/dashboard/marketing');
+    revalidatePath('/guest', 'layout');
+    revalidatePath(`/guest/${updatedTenant.id}`);
+    if (updatedTenant.slug) {
+      revalidatePath(`/guest/${updatedTenant.slug}`);
+    }
+    if (updatedTenant.universalStudioQrCode) {
+      revalidatePath(`/guest/${updatedTenant.universalStudioQrCode}`);
+    }
+
+    return {
+      success: true,
+      data: { enabled: updatedTenant.isAIGuestPortalEnabled },
+    };
+  } catch (error: any) {
+    console.error('[TOGGLE_GUEST_PORTAL_ERROR]', error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to update Guest Portal status.',
     };
   }
 }
