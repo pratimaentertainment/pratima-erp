@@ -22,6 +22,32 @@ function getGoogleOAuth2(refreshToken: string) {
 }
 
 /**
+ * Exchanges stored Google Drive OAuth refresh token for a short-lived Bearer access token.
+ * Never logs or persists the returned access token.
+ */
+export async function getFreshGoogleDriveAccessToken(
+  credentials: Record<string, any> | null | undefined
+): Promise<string> {
+  const refreshToken = String(
+    credentials?.refreshToken || credentials?.refresh_token || ''
+  ).trim();
+  if (!refreshToken) {
+    throw new Error('Google Drive refresh token is missing from tenant storage credentials.');
+  }
+
+  const oauth2Client = getGoogleOAuth2(refreshToken);
+  const tokenResponse = await oauth2Client.getAccessToken();
+  const accessToken =
+    typeof tokenResponse === 'string' ? tokenResponse : tokenResponse?.token || '';
+
+  if (!accessToken) {
+    throw new Error('Unable to obtain a fresh Google Drive access token.');
+  }
+
+  return accessToken;
+}
+
+/**
  * Extracts a Google Drive file or folder ID from various Google Drive URL formats or a raw ID string.
  * Supports:
  * - Direct ID: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OIvE2up08"

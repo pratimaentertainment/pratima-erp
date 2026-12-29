@@ -16,7 +16,7 @@ export const proxy = auth((req) => {
   const { nextUrl } = req;
   const pathname = nextUrl.pathname;
 
-  if (pathname === '/api/health') {
+  if (pathname === '/api/health' || pathname === '/api/internal/stream-manifest') {
     return NextResponse.next();
   }
 

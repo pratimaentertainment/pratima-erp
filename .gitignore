@@ -43,3 +43,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# standalone stream gateway service
+services/stream-gateway/node_modules/
+services/stream-gateway/dist/

@@ -31,6 +31,17 @@ import {
   isValidDriveFileId,
   sanitizeDownloadFilename,
 } from '@/lib/storage/download-utils';
+import {
+  buildStreamGatewayDownloadUrl,
+  isDriveStreamGatewayConfigured,
+  normalizeStreamGatewayUrl,
+  resolveStreamGatewaySecret,
+  signStreamTicket,
+} from '@/lib/storage/stream-ticket';
+import {
+  loadDriveSelectionGateAndAssets,
+  sliceDriveBatch,
+} from '@/lib/storage/selection-drive-manifest';
 
 /**
  * Validates active tenant user session for internal studio actions.
@@ -1014,6 +1025,7 @@ export async function getPublicSelectionBoardAction(selectionId: string, pinCode
       maxSelections: board.maxSelections,
       galleryMode: board.galleryMode || 'SELECTION',
       allowDownloads: allowDownloadsEffective,
+      driveStreamGatewayAvailable: isDriveStreamGatewayConfigured(process.env),
       applyWatermark: board.applyWatermark ?? true,
       paymentRequired: isPaymentPending,
       balanceDue: balanceDue,
@@ -1832,6 +1844,147 @@ export async function resolveSelectionAssetDownloadUrlsAction(
     return {
       success: false,
       error: (error as Error).message || 'Failed to resolve download links.',
+    };
+  }
+}
+
+/**
+ * Public Client Action: Mints a short-lived signed stream gateway ticket for Google Drive
+ * single-file or part-wise ZIP downloads without proxying media bytes through Vercel.
+ */
+export async function createDriveStreamTicketAction(
+  selectionId: string,
+  options: {
+    mode: 'single' | 'zip';
+    itemId?: string;
+    part?: number;
+    batchSize?: number;
+    pinCode?: string;
+  }
+): Promise<{
+  success: boolean;
+  url?: string;
+  fileName?: string;
+  error?: string;
+  paymentRequired?: boolean;
+  balanceDue?: number;
+}> {
+  try {
+    const gatewayBaseUrl = normalizeStreamGatewayUrl(process.env.STREAM_GATEWAY_URL);
+    const gatewaySecret = resolveStreamGatewaySecret(process.env);
+
+    if (!gatewayBaseUrl || !gatewaySecret) {
+      return {
+        success: false,
+        error: 'Google Drive streaming gateway is not configured on the server.',
+      };
+    }
+
+    const gate = await loadDriveSelectionGateAndAssets({
+      selectionId,
+      pinCode: options.pinCode,
+      skipPinCheck: false,
+    });
+
+    if (!gate.ok || !gate.board) {
+      return {
+        success: false,
+        error: gate.error || 'Download is not authorized for this gallery.',
+        paymentRequired: gate.paymentRequired,
+        balanceDue: gate.balanceDue,
+      };
+    }
+
+    if (gate.driveFiles.length === 0) {
+      return {
+        success: false,
+        error: 'No Google Drive files found in this gallery.',
+      };
+    }
+
+    if (options.mode === 'single') {
+      const targetItemId = (options.itemId || '').trim();
+      const match = gate.driveFiles.find((f) => f.id === targetItemId);
+      if (!match) {
+        return {
+          success: false,
+          error: 'Requested Google Drive file was not found in this gallery.',
+        };
+      }
+
+      const ticket = signStreamTicket(
+        {
+          selectionId: gate.board.id,
+          tenantId: gate.board.tenantId,
+          mode: 'single',
+          itemId: match.id,
+          ttlSeconds: 600,
+        },
+        gatewaySecret
+      );
+
+      return {
+        success: true,
+        url: buildStreamGatewayDownloadUrl({
+          gatewayBaseUrl,
+          mode: 'single',
+          ticket,
+        }),
+        fileName: match.fileName,
+      };
+    }
+
+    const requestedBatchSize =
+      typeof options.batchSize === 'number' &&
+      Number.isInteger(options.batchSize) &&
+      options.batchSize >= 1
+        ? Math.min(200, options.batchSize)
+        : 50;
+    const requestedPart =
+      typeof options.part === 'number' && Number.isInteger(options.part) && options.part >= 1
+        ? options.part
+        : 1;
+
+    const sliced = sliceDriveBatch(
+      gate.driveFiles,
+      gate.board.title,
+      requestedPart,
+      requestedBatchSize
+    );
+
+    if (!sliced || sliced.files.length === 0) {
+      return {
+        success: false,
+        error: 'Requested download part has no Google Drive files.',
+      };
+    }
+
+    const ticket = signStreamTicket(
+      {
+        selectionId: gate.board.id,
+        tenantId: gate.board.tenantId,
+        mode: 'zip',
+        part: sliced.partNumber,
+        batchSize: requestedBatchSize,
+        ttlSeconds: 600,
+      },
+      gatewaySecret
+    );
+
+    return {
+      success: true,
+      url: buildStreamGatewayDownloadUrl({
+        gatewayBaseUrl,
+        mode: 'zip',
+        ticket,
+      }),
+      fileName: sliced.zipFilename,
+    };
+  } catch (error: unknown) {
+    console.error('[CREATE_DRIVE_STREAM_TICKET_ERROR]', (error as Error)?.message || 'Internal error');
+    return {
+      success: false,
+      error: (error as Error)?.message || 'Failed to issue streaming download ticket.',
     };
   }
 }

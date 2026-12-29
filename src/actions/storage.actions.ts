@@ -18,7 +18,7 @@ import { encryptData, decryptData } from '@/lib/security/encryption';
 import { serializePrisma } from '@/lib/serialize';
 import { getTenantEntitlements } from '@/services/billing/entitlement.service';
 import { RoleService } from '@/services/role.service';
-import { canManageGuestPortal } from '@/lib/portal/guest-portal-rbac';
+import { canManageStorageSettings } from '@/lib/storage/storage-rbac';
 import { isValidSelfTestObjectKey } from '@/lib/storage/download-utils';
 import { z } from 'zod';
 
@@ -74,7 +74,7 @@ const saveStorageIntegrationSchema = z.object({
  */
 export async function saveStorageIntegrationAction(input: z.infer<typeof saveStorageIntegrationSchema>) {
   try {
-    const { tenantId } = await validateSession();
+    const { tenantId } = await authorizeStorageManager();
     const validated = saveStorageIntegrationSchema.parse(input);
 
     // Validate provider-specific credential structure
@@ -222,7 +222,7 @@ export async function getStorageIntegrationsAction() {
  */
 export async function toggleStorageIntegrationAction(id: string, isActive: boolean) {
   try {
-    const { tenantId } = await validateSession();
+    const { tenantId } = await authorizeStorageManager();
 
     const existing = await prisma.storageIntegration.findFirst({
       where: { id, tenantId, deletedAt: null },
@@ -263,7 +263,7 @@ export async function toggleStorageIntegrationAction(id: string, isActive: boole
  */
 export async function setDefaultStorageIntegrationAction(id: string) {
   try {
-    const { tenantId } = await validateSession();
+    const { tenantId } = await authorizeStorageManager();
 
     const existing = await prisma.storageIntegration.findFirst({
       where: { id, tenantId, deletedAt: null },
@@ -311,7 +311,7 @@ export async function setDefaultStorageIntegrationAction(id: string) {
  */
 export async function deleteStorageIntegrationAction(id: string) {
   try {
-    const { tenantId } = await validateSession();
+    const { tenantId } = await authorizeStorageManager();
 
     const existing = await prisma.storageIntegration.findFirst({
       where: { id, tenantId, deletedAt: null },
@@ -357,7 +357,7 @@ const testStorageConnectionSchema = z.object({
  */
 export async function testStorageConnectionAction(input: z.infer<typeof testStorageConnectionSchema>) {
   try {
-    const { tenantId } = await validateSession();
+    const { tenantId } = await authorizeStorageManager();
     const validated = testStorageConnectionSchema.parse(input);
 
     let provider: StorageProvider;
@@ -650,7 +650,7 @@ async function authorizeStorageManager() {
     throw new Error('Unauthorized: Active studio staff account required.');
   }
 
-  const allowed = canManageGuestPortal({
+  const allowed = canManageStorageSettings({
     sessionRole: sessionUser.role,
     dbUserRole: dbUser.role,
     tenantRoleNames: dbRoles.map((ur) => ur.role.name),

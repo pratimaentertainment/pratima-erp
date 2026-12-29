@@ -37,6 +37,7 @@ import {
   requestSelectionExtensionAction,
   submitClientSelectionAction,
   resolveSelectionAssetDownloadUrlsAction,
+  createDriveStreamTicketAction,
   type ResolvedSelectionDownloadAsset,
 } from '@/actions/selection.actions';
 import {
@@ -119,6 +120,7 @@ export interface GalleryBoard {
   maxSelections?: number | null;
   galleryMode?: 'SELECTION' | 'DELIVERY' | string;
   allowDownloads?: boolean;
+  driveStreamGatewayAvailable?: boolean;
   applyWatermark?: boolean;
   customer: {
     firstName: string;
@@ -395,10 +397,13 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
   const [driveDownloadList, setDriveDownloadList] = useState<ResolvedSelectionDownloadAsset[] | null>(null);
   const [batchZipModalState, setBatchZipModalState] = useState<{
     batches: DownloadBatchSlice<GalleryPhotoItem>[];
+    driveBatches: DownloadBatchSlice<GalleryPhotoItem>[];
     driveItemsCount: number;
   } | null>(null);
   const [downloadedBatchParts, setDownloadedBatchParts] = useState<number[]>([]);
   const [activeBatchPart, setActiveBatchPart] = useState<number | null>(null);
+  const [downloadedDriveParts, setDownloadedDriveParts] = useState<number[]>([]);
+  const [downloadingDrivePart, setDownloadingDrivePart] = useState<number | null>(null);
 
   // Expiry extension request state
   const [extensionRequested, setExtensionRequested] = useState<boolean>(
@@ -714,12 +719,42 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
     });
   };
 
-  // Single Asset Download (Gated Presigned S3/R2 or Direct Drive Link)
+  const isItemGoogleDrive = (item: GalleryPhotoItem): boolean =>
+    Boolean(item.url && (isGoogleDriveUrl(item.url) || extractDriveFileIdPure(item.url)));
+
+  const triggerDirectBrowserDownload = (downloadUrl: string, fileName?: string) => {
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.referrerPolicy = 'no-referrer';
+    link.rel = 'noopener noreferrer';
+    if (fileName) {
+      link.download = sanitizeDownloadFilename(fileName);
+    }
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Single Asset Download (Stream Gateway for Drive when configured, else Presigned S3/R2 or Direct Drive Link)
   const handleSingleDownload = async (item: GalleryPhotoItem) => {
     if (!board || !canDownload || downloadingItemId) return;
 
     setDownloadingItemId(item.id);
     try {
+      if (board.driveStreamGatewayAvailable && isItemGoogleDrive(item)) {
+        const ticketRes = await createDriveStreamTicketAction(board.id, {
+          mode: 'single',
+          itemId: item.id,
+          pinCode: currentPin,
+        });
+        if (!ticketRes.success || !ticketRes.url) {
+          toast.error(ticketRes.error || 'Could not authorize Google Drive download.');
+          return;
+        }
+        triggerDirectBrowserDownload(ticketRes.url, ticketRes.fileName || item.fileName);
+        return;
+      }
+
       const resolved = await resolveSelectionAssetDownloadUrlsAction(board.id, currentPin, [item.id]);
       if (!resolved.success) {
         toast.error(resolved.error || 'Download is not authorized for this gallery.');
@@ -915,7 +950,43 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
     }
   };
 
-  // Delivery Vault: Open 50-Photo Batch ZIP Picker when > 50 S3/R2 items, else 1-click ZIP
+  const handleDownloadDrivePartViaGateway = async (
+    partNumber: number,
+    totalParts: number,
+    batchSize = 50
+  ) => {
+    if (!board || !canDownload) return;
+    setDownloadingDrivePart(partNumber);
+    try {
+      const ticketRes = await createDriveStreamTicketAction(board.id, {
+        mode: 'zip',
+        part: partNumber,
+        batchSize,
+        pinCode: currentPin,
+      });
+      if (!ticketRes.success || !ticketRes.url) {
+        toast.error(ticketRes.error || 'Could not start Google Drive ZIP stream.');
+        return;
+      }
+      triggerDirectBrowserDownload(
+        ticketRes.url,
+        ticketRes.fileName || formatZipPartFilename(board.title, partNumber, totalParts)
+      );
+      setDownloadedDriveParts((prev) => (prev.includes(partNumber) ? prev : [...prev, partNumber]));
+      toast.success(
+        totalParts > 1
+          ? `Downloading Google Drive ZIP Part ${partNumber} of ${totalParts}...`
+          : 'Downloading Google Drive ZIP archive...'
+      );
+    } catch (err: any) {
+      console.error('[DRIVE_STREAM_ZIP_ERROR]', err);
+      toast.error(err?.message || 'Failed to start Google Drive ZIP download.');
+    } finally {
+      setDownloadingDrivePart(null);
+    }
+  };
+
+  // Delivery Vault: Open 50-Photo Batch ZIP Picker when > 50 items, else 1-click ZIP / Gateway Stream
   const handleDownloadAllZip = async () => {
     if (!board || !canDownload) return;
 
@@ -925,14 +996,45 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
       return;
     }
 
-    const nonDriveItems = validItems.filter(
-      (i) => !isGoogleDriveUrl(i.url || '') && !extractDriveFileIdPure(i.url)
-    );
-    const driveItemsCount = validItems.length - nonDriveItems.length;
+    const driveItems = validItems.filter(isItemGoogleDrive);
+    const nonDriveItems = validItems.filter((i) => !isItemGoogleDrive(i));
+    const driveItemsCount = driveItems.length;
+    const driveGatewayEnabled = Boolean(board.driveStreamGatewayAvailable);
 
-    if (nonDriveItems.length > 50) {
-      const batches = splitIntoDownloadBatches(nonDriveItems, 50);
-      setBatchZipModalState({ batches, driveItemsCount });
+    if (driveGatewayEnabled && nonDriveItems.length === 0 && driveItems.length > 0) {
+      const driveBatches = splitIntoDownloadBatches(driveItems, 50);
+      if (driveBatches.length === 1) {
+        await handleDownloadDrivePartViaGateway(1, 1, 50);
+        return;
+      }
+      setBatchZipModalState({
+        batches: [],
+        driveBatches,
+        driveItemsCount,
+      });
+      return;
+    }
+
+    if (
+      nonDriveItems.length > 50 ||
+      (driveGatewayEnabled && driveItems.length > 50) ||
+      (driveGatewayEnabled &&
+        nonDriveItems.length > 0 &&
+        driveItems.length > 0 &&
+        validItems.length > 50)
+    ) {
+      const batches = nonDriveItems.length > 0 ? splitIntoDownloadBatches(nonDriveItems, 50) : [];
+      const driveBatches =
+        driveGatewayEnabled && driveItems.length > 0
+          ? splitIntoDownloadBatches(driveItems, 50)
+          : [];
+      setBatchZipModalState({ batches, driveBatches, driveItemsCount });
+      return;
+    }
+
+    if (driveGatewayEnabled && nonDriveItems.length > 0 && driveItems.length > 0) {
+      await executeZipForItems(nonDriveItems, formatZipPartFilename(board.title, 1, 1));
+      await handleDownloadDrivePartViaGateway(1, 1, 50);
       return;
     }
 
@@ -1314,7 +1416,7 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
                 variant={isDeliveryMode ? 'default' : 'outline'}
                 size="sm"
                 onClick={handleDownloadAllZip}
-                disabled={Boolean(zipProgress?.active)}
+                disabled={Boolean(zipProgress?.active) || downloadingDrivePart !== null}
                 className={`text-xs h-9 gap-1.5 shadow-xs font-semibold ${
                   isDeliveryMode ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''
                 }`}
@@ -1323,6 +1425,11 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
                   <>
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                     <span>Packing ZIP ({zipProgress.current}/{zipProgress.total})...</span>
+                  </>
+                ) : downloadingDrivePart !== null ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Starting ZIP Stream...</span>
                   </>
                 ) : (
                   <>
@@ -2373,14 +2480,23 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
         </div>
       )}
 
-      {/* Part-Wise Batch ZIP Modal (> 50 S3/R2 Photos) */}
-      {batchZipModalState && batchZipModalState.batches.length > 0 && (
-        <Dialog open={true} onOpenChange={(open) => !open && !zipProgress?.active && setBatchZipModalState(null)}>
+      {/* Part-Wise Batch ZIP Modal (> 50 Photos or Streamed Drive ZIP Parts) */}
+      {batchZipModalState &&
+        (batchZipModalState.batches.length > 0 || batchZipModalState.driveBatches.length > 0) && (
+        <Dialog
+          open={true}
+          onOpenChange={(open) =>
+            !open && !zipProgress?.active && downloadingDrivePart === null && setBatchZipModalState(null)
+          }
+        >
           <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base">
                 <FileArchive className="w-4 h-4 text-emerald-600" />
-                <span>Batch ZIP Downloads ({batchZipModalState.batches.length} Parts)</span>
+                <span>
+                  Batch ZIP Downloads (
+                  {batchZipModalState.batches.length + batchZipModalState.driveBatches.length} Parts)
+                </span>
               </DialogTitle>
               <DialogDescription className="text-xs leading-relaxed">
                 Your gallery has over 50 high-resolution photos. Downloading in batches of up to 50 prevents
@@ -2403,7 +2519,7 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
                 const isRunningThis = Boolean(zipProgress?.active && activeBatchPart === batch.part);
                 return (
                   <div
-                    key={batch.part}
+                    key={`s3-part-${batch.part}`}
                     className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-muted/40"
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
@@ -2426,7 +2542,7 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
                       type="button"
                       size="sm"
                       variant={isDone ? 'outline' : 'default'}
-                      disabled={Boolean(zipProgress?.active)}
+                      disabled={Boolean(zipProgress?.active) || downloadingDrivePart !== null}
                       onClick={() =>
                         executeZipForItems(
                           batch.items,
@@ -2446,9 +2562,55 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
                   </div>
                 );
               })}
+
+              {board.driveStreamGatewayAvailable &&
+                batchZipModalState.driveBatches.map((batch) => {
+                  const isDone = downloadedDriveParts.includes(batch.part);
+                  const isRunningThis = downloadingDrivePart === batch.part;
+                  return (
+                    <div
+                      key={`drive-part-${batch.part}`}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-muted/40"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold">
+                            Drive Part {batch.part} of {batch.totalParts} ({batch.label})
+                          </span>
+                          {isDone && (
+                            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] gap-1">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Started
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground font-mono truncate">
+                          {formatZipPartFilename(board.title, batch.part, batch.totalParts)}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isDone ? 'outline' : 'default'}
+                        disabled={Boolean(zipProgress?.active) || downloadingDrivePart !== null}
+                        onClick={() =>
+                          handleDownloadDrivePartViaGateway(batch.part, batch.totalParts, 50)
+                        }
+                        className="h-8 text-xs gap-1.5 shrink-0"
+                      >
+                        {isRunningThis ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isRunningThis ? 'Starting...' : isDone ? 'Download Again' : 'Download Part'}</span>
+                      </Button>
+                    </div>
+                  );
+                })}
             </div>
 
-            {batchZipModalState.driveItemsCount > 0 && (
+            {!board.driveStreamGatewayAvailable && batchZipModalState.driveItemsCount > 0 && (
               <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 px-3 py-2 text-[11px] flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">
                   {batchZipModalState.driveItemsCount} Google Drive photos must be downloaded individually.
@@ -2469,7 +2631,7 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
               <Button
                 variant="outline"
                 size="sm"
-                disabled={Boolean(zipProgress?.active)}
+                disabled={Boolean(zipProgress?.active) || downloadingDrivePart !== null}
                 onClick={() => setBatchZipModalState(null)}
               >
                 Close

@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "generate-artifact.js",
+    "services/stream-gateway/**",
   ]),
   {
     rules: {

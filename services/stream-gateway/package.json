@@ -1,0 +1,21 @@
+{
+  "name": "framiq-stream-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone zero-disk Google Drive streaming & Store-mode ZIP gateway for FRAMIQ Client Portals.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "dev": "tsx watch src/server.ts",
+    "test:smoke": "tsx src/smoke-test.ts"
+  },
+  "dependencies": {
+    "archiver": "^7.0.1"
+  },
+  "devDependencies": {
+    "@types/archiver": "^6.0.3",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
