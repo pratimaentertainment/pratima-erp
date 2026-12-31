@@ -17,8 +17,13 @@ import {
   extractGoogleDriveId,
   getOrCreateCustomerFolder,
   getOrCreateNestedFolderPath,
+  ensureBoardDerivativeSubfolders,
+  getOrCreatePrivateDriveFolder,
+  getOrCreateSubfolderInContainer,
+  createDriveResumableUploadSession,
 } from '@/services/storage/google-drive.service';
 import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
+import { buildDerivativeObjectKey } from '@/lib/storage/derivative-utils';
 
 /**
  * Validates active tenant user session.
@@ -46,6 +51,12 @@ function sanitizeFileName(fileName: string): string {
 // SCHEMAS
 // ============================================================================
 
+const derivativeUploadMetaSchema = z.object({
+  filename: z.string().min(1),
+  mimeType: z.string().min(1),
+  sizeBytes: z.number().nonnegative().optional(),
+});
+
 const initiateUploadSchema = z.object({
   fileName: z.string().min(1, 'Filename is required'),
   mimeType: z.string().min(1, 'Mime type is required'),
@@ -55,6 +66,8 @@ const initiateUploadSchema = z.object({
   selectionBoardId: z.string().uuid().optional().nullable(),
   galleryMode: z.enum(['SELECTION', 'DELIVERY']).optional().nullable(),
   relativeFolderPath: z.string().optional().nullable(),
+  preview: derivativeUploadMetaSchema.optional(),
+  watermarked: derivativeUploadMetaSchema.optional(),
 });
 
 const confirmUploadSchema = z.object({
@@ -64,6 +77,9 @@ const confirmUploadSchema = z.object({
   mimeType: z.string().min(1, 'Mime type is required'),
   sizeBytes: z.number().positive('File size must be positive'),
   url: z.string().min(1, 'Delivered file URL is required'),
+  previewStorageKey: z.string().optional().nullable(),
+  watermarkedStorageKey: z.string().optional().nullable(),
+  derivativesVersion: z.number().int().positive().optional().nullable(),
   customerId: z.string().uuid().optional().nullable(),
   eventBookingId: z.string().uuid().optional().nullable(),
   selectionBoardId: z.string().uuid().optional().nullable(),
@@ -103,7 +119,12 @@ export async function initiateUploadAction(input: z.infer<typeof initiateUploadS
           .filter(Boolean)
           .join('/')
       : '';
-    const objectKey = `${tenantId}/${folderPrefix}/${sanitizedSubPath ? `${sanitizedSubPath}/` : ''}${Date.now()}-${safeName}`;
+    const basePrefix = `${tenantId}/${folderPrefix}${sanitizedSubPath ? `/${sanitizedSubPath}` : ''}`;
+    const timestamp = Date.now();
+    const hasDerivatives = Boolean(validated.preview || validated.watermarked);
+    const objectKey = hasDerivatives
+      ? buildDerivativeObjectKey(basePrefix, 'originals', `${timestamp}-${safeName}`)
+      : `${basePrefix}/${timestamp}-${safeName}`;
 
     // 1. AWS S3 or Cloudflare R2
     if (provider === StorageProvider.AWS_S3 || provider === StorageProvider.CLOUDFLARE_R2) {
@@ -122,13 +143,47 @@ export async function initiateUploadAction(input: z.infer<typeof initiateUploadS
         },
       });
 
-      const putCommand = new PutObjectCommand({
-        Bucket: credentials.bucket,
-        Key: objectKey,
-        ContentType: validated.mimeType,
-      });
+      const signS3Put = async (key: string, mimeType: string) => {
+        const cmd = new PutObjectCommand({
+          Bucket: credentials.bucket,
+          Key: key,
+          ContentType: mimeType,
+        });
+        return getSignedUrl(s3Client, cmd, { expiresIn: 3600 });
+      };
 
-      const uploadUrl = await getSignedUrl(s3Client, putCommand, { expiresIn: 3600 });
+      const uploadUrl = await signS3Put(objectKey, validated.mimeType);
+
+      let previewTarget: { uploadUrl: string; objectKey: string; headers: Record<string, string> } | undefined;
+      let watermarkedTarget: { uploadUrl: string; objectKey: string; headers: Record<string, string> } | undefined;
+
+      if (validated.preview) {
+        const previewKey = buildDerivativeObjectKey(
+          basePrefix,
+          'preview',
+          `${timestamp}-${sanitizeFileName(validated.preview.filename)}`
+        );
+        const previewPutUrl = await signS3Put(previewKey, validated.preview.mimeType);
+        previewTarget = {
+          uploadUrl: previewPutUrl,
+          objectKey: previewKey,
+          headers: { 'Content-Type': validated.preview.mimeType },
+        };
+      }
+
+      if (validated.watermarked) {
+        const watermarkedKey = buildDerivativeObjectKey(
+          basePrefix,
+          'watermarked',
+          `${timestamp}-${sanitizeFileName(validated.watermarked.filename)}`
+        );
+        const watermarkedPutUrl = await signS3Put(watermarkedKey, validated.watermarked.mimeType);
+        watermarkedTarget = {
+          uploadUrl: watermarkedPutUrl,
+          objectKey: watermarkedKey,
+          headers: { 'Content-Type': validated.watermarked.mimeType },
+        };
+      }
 
       // Calculate final delivered public/worker asset URL
       const finalUrl = isR2
@@ -147,6 +202,14 @@ export async function initiateUploadAction(input: z.infer<typeof initiateUploadS
           },
           externalFileId: objectKey,
           finalUrl,
+          ...(previewTarget || watermarkedTarget
+            ? {
+                derivatives: {
+                  ...(previewTarget ? { preview: previewTarget } : {}),
+                  ...(watermarkedTarget ? { watermarked: watermarkedTarget } : {}),
+                },
+              }
+            : {}),
         },
       };
     }
@@ -207,45 +270,148 @@ export async function initiateUploadAction(input: z.infer<typeof initiateUploadS
         origin = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000';
       }
 
-      // Dynamic customer & project folder routing
+      // Dynamic customer & project folder routing with Stage 4A isolated subfolders when linked to a board
+      const boardRecord = validated.selectionBoardId
+        ? await prisma.clientSelection.findFirst({
+            where: { id: validated.selectionBoardId, tenantId, deletedAt: null },
+            select: {
+              id: true,
+              title: true,
+              driveOriginalsFolderId: true,
+              drivePreviewFolderId: true,
+              driveWatermarkedFolderId: true,
+              driveFolderUrl: true,
+              customer: { select: { firstName: true, lastName: true } },
+            },
+          })
+        : null;
+
+      if (boardRecord) {
+        let originalsParentId = boardRecord.driveOriginalsFolderId;
+        let previewParentId = boardRecord.drivePreviewFolderId;
+        let watermarkedParentId = boardRecord.driveWatermarkedFolderId;
+
+        if (!originalsParentId || !previewParentId || !watermarkedParentId) {
+          const customerName = boardRecord.customer
+            ? [boardRecord.customer.firstName, boardRecord.customer.lastName].filter(Boolean).join(' ').trim() || 'Customer'
+            : 'Customer';
+          const selectionTitle = boardRecord.title?.trim() || 'Selection Gallery';
+          const boardRootId = await getOrCreatePrivateDriveFolder(
+            credentials.folderId || null,
+            `${customerName} - ${selectionTitle}`,
+            credentials
+          );
+          const subfolders = await ensureBoardDerivativeSubfolders(credentials, boardRootId);
+          originalsParentId = subfolders.originalsFolderId;
+          previewParentId = subfolders.previewFolderId;
+          watermarkedParentId = subfolders.watermarkedFolderId;
+
+          await prisma.clientSelection.update({
+            where: { id: boardRecord.id },
+            data: {
+              driveOriginalsFolderId: originalsParentId,
+              drivePreviewFolderId: previewParentId,
+              driveWatermarkedFolderId: watermarkedParentId,
+              driveFolderUrl: boardRecord.driveFolderUrl || subfolders.originalsWebViewLink,
+            },
+          });
+        }
+
+        let targetOrigId = originalsParentId;
+        let targetPrevId = previewParentId;
+        let targetWmId = watermarkedParentId;
+
+        if (validated.relativeFolderPath) {
+          const segments = validated.relativeFolderPath
+            .split('/')
+            .map((seg) => seg.trim())
+            .filter(Boolean);
+          for (const seg of segments) {
+            targetOrigId = await getOrCreateSubfolderInContainer(credentials, targetOrigId, seg);
+            if (validated.preview) {
+              targetPrevId = await getOrCreateSubfolderInContainer(credentials, targetPrevId, seg);
+            }
+            if (validated.watermarked) {
+              targetWmId = await getOrCreateSubfolderInContainer(credentials, targetWmId, seg);
+            }
+          }
+        }
+
+        const resumableUploadUrl = await createDriveResumableUploadSession({
+          accessToken,
+          filename: validated.fileName,
+          mimeType: validated.mimeType,
+          parentFolderId: targetOrigId,
+          origin,
+          fileSize: validated.sizeBytes,
+        });
+
+        const previewUploadUrl = validated.preview
+          ? await createDriveResumableUploadSession({
+              accessToken,
+              filename: validated.preview.filename,
+              mimeType: validated.preview.mimeType,
+              parentFolderId: targetPrevId,
+              origin,
+              fileSize: validated.preview.sizeBytes,
+            })
+          : undefined;
+
+        const watermarkedUploadUrl = validated.watermarked
+          ? await createDriveResumableUploadSession({
+              accessToken,
+              filename: validated.watermarked.filename,
+              mimeType: validated.watermarked.mimeType,
+              parentFolderId: targetWmId,
+              origin,
+              fileSize: validated.watermarked.sizeBytes,
+            })
+          : undefined;
+
+        return {
+          success: true,
+          data: {
+            provider,
+            integrationId,
+            uploadUrl: resumableUploadUrl,
+            method: 'PUT' as const,
+            headers: {},
+            externalFileId: `gdrive-${Date.now()}-${safeName}`,
+            finalUrl: '',
+            ...(previewUploadUrl || watermarkedUploadUrl
+              ? {
+                  derivatives: {
+                    ...(previewUploadUrl ? { preview: { uploadUrl: previewUploadUrl, headers: {} } } : {}),
+                    ...(watermarkedUploadUrl
+                      ? { watermarked: { uploadUrl: watermarkedUploadUrl, headers: {} } }
+                      : {}),
+                  },
+                }
+              : {}),
+          },
+        };
+      }
+
       let destinationFolderId: string | null = credentials.folderId || null;
 
-      if (validated.selectionBoardId || validated.customerId) {
+      if (validated.customerId) {
         let customerName = 'Customer';
         let selectionTitle = 'Selection Gallery';
 
-        if (validated.selectionBoardId) {
-          const board = await prisma.clientSelection.findFirst({
-            where: { id: validated.selectionBoardId, tenantId, deletedAt: null },
-            select: {
-              title: true,
-              customer: {
-                select: { firstName: true, lastName: true },
-              },
-            },
+        const customer = await prisma.customer.findFirst({
+          where: { id: validated.customerId, tenantId },
+          select: { firstName: true, lastName: true },
+        });
+        if (customer) {
+          customerName = [customer.firstName, customer.lastName].filter(Boolean).join(' ').trim() || customerName;
+        }
+        if (validated.eventBookingId) {
+          const booking = await prisma.eventBooking.findFirst({
+            where: { id: validated.eventBookingId, tenantId },
+            select: { title: true },
           });
-          if (board) {
-            selectionTitle = board.title?.trim() || selectionTitle;
-            if (board.customer) {
-              customerName = [board.customer.firstName, board.customer.lastName].filter(Boolean).join(' ').trim() || customerName;
-            }
-          }
-        } else if (validated.customerId) {
-          const customer = await prisma.customer.findFirst({
-            where: { id: validated.customerId, tenantId },
-            select: { firstName: true, lastName: true },
-          });
-          if (customer) {
-            customerName = [customer.firstName, customer.lastName].filter(Boolean).join(' ').trim() || customerName;
-          }
-          if (validated.eventBookingId) {
-            const booking = await prisma.eventBooking.findFirst({
-              where: { id: validated.eventBookingId, tenantId },
-              select: { title: true },
-            });
-            if (booking?.title) {
-              selectionTitle = booking.title.trim();
-            }
+          if (booking?.title) {
+            selectionTitle = booking.title.trim();
           }
         }
 
@@ -367,15 +533,24 @@ export async function confirmUploadAction(input: z.infer<typeof confirmUploadSch
     // Convert Google Drive links to direct rendering format
     const directUrl = convertToDirectDriveLink(finalUrlToSave);
 
-    // If Google Drive, ensure public read permission asynchronously
-    if (integration.provider === StorageProvider.GOOGLE_DRIVE) {
-      const decryptedIntegration = await getDecryptedStorageCredentialsInternal(tenantId);
-      if (decryptedIntegration?.credentials) {
-        const driveFileId = extractGoogleDriveId(directUrl) || extractGoogleDriveId(finalExternalFileId);
-        if (driveFileId) {
-          makeFilePublic(driveFileId, decryptedIntegration.credentials).catch((err) =>
-            console.warn('[FINALIZE_UPLOAD_DRIVE_PUBLIC_WARN]', err?.message)
-          );
+    // If Google Drive without isolated Stage 4A derivatives, keep legacy public reader fallback
+    if (integration.provider === StorageProvider.GOOGLE_DRIVE && !validated.derivativesVersion) {
+      const targetBoard = validated.selectionBoardId
+        ? await prisma.clientSelection.findFirst({
+            where: { id: validated.selectionBoardId, tenantId, deletedAt: null },
+            select: { driveOriginalsFolderId: true },
+          })
+        : null;
+
+      if (!targetBoard?.driveOriginalsFolderId) {
+        const decryptedIntegration = await getDecryptedStorageCredentialsInternal(tenantId);
+        if (decryptedIntegration?.credentials) {
+          const driveFileId = extractGoogleDriveId(directUrl) || extractGoogleDriveId(finalExternalFileId);
+          if (driveFileId) {
+            makeFilePublic(driveFileId, decryptedIntegration.credentials).catch((err) =>
+              console.warn('[FINALIZE_UPLOAD_DRIVE_PUBLIC_WARN]', err?.message)
+            );
+          }
         }
       }
     }
@@ -392,6 +567,9 @@ export async function confirmUploadAction(input: z.infer<typeof confirmUploadSch
         sizeBytes: BigInt(validated.sizeBytes),
         url: directUrl,
         folderPath: validated.folderPath || null,
+        previewStorageKey: validated.previewStorageKey || null,
+        watermarkedStorageKey: validated.watermarkedStorageKey || null,
+        derivativesVersion: validated.derivativesVersion ?? null,
         status: StorageRecordStatus.ACTIVE,
       },
     });

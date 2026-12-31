@@ -481,3 +481,277 @@ export async function batchDeleteDriveAssets(
 
   return { successCount, failureCount };
 }
+
+/**
+ * Finds or creates a Google Drive folder without implicitly granting anyone/reader access
+ * unless `makePublic === true`.
+ */
+async function findOrCreateDriveFolder(
+  driveClient: drive_v3.Drive,
+  parentFolderId: string | null | undefined,
+  folderName: string,
+  makePublic: boolean,
+  tenantAuthForPublic?: any
+): Promise<{ id: string; webViewLink: string | null }> {
+  const cleanName = folderName.trim().replace(/\s+/g, ' ');
+  if (!cleanName) {
+    throw new Error('Folder name is required.');
+  }
+
+  const cleanParentId = parentFolderId
+    ? extractGoogleDriveId(parentFolderId) || parentFolderId.trim()
+    : null;
+
+  const lockKey = `s4:${makePublic ? 'pub' : 'priv'}:${cleanParentId || 'root'}:${cleanName.toLowerCase()}`;
+  const existingLock = folderCreationLocks.get(lockKey);
+  if (existingLock) {
+    const id = await existingLock;
+    return {
+      id,
+      webViewLink: `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`,
+    };
+  }
+
+  const creationPromise = (async () => {
+    const escapedName = cleanName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    let query = `mimeType = 'application/vnd.google-apps.folder' and trashed = false and name = '${escapedName}'`;
+    if (cleanParentId) {
+      query += ` and '${cleanParentId}' in parents`;
+    }
+
+    const listResponse = await driveClient.files.list({
+      q: query,
+      fields: 'files(id, name, webViewLink)',
+      spaces: 'drive',
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+      pageSize: 1,
+    });
+
+    const existing = listResponse.data.files?.[0];
+    if (existing?.id) {
+      if (makePublic && tenantAuthForPublic) {
+        await makeFolderPublic(existing.id, tenantAuthForPublic);
+      }
+      return existing.id;
+    }
+
+    const requestBody: drive_v3.Schema$File = {
+      name: cleanName,
+      mimeType: 'application/vnd.google-apps.folder',
+      ...(cleanParentId ? { parents: [cleanParentId] } : {}),
+    };
+
+    const created = await driveClient.files.create({
+      requestBody,
+      fields: 'id, name, webViewLink',
+      supportsAllDrives: true,
+    });
+
+    const newId = created.data.id;
+    if (!newId) {
+      throw new Error(`Google Drive did not return an ID for folder "${cleanName}".`);
+    }
+
+    if (makePublic && tenantAuthForPublic) {
+      await makeFolderPublic(newId, tenantAuthForPublic);
+    }
+
+    return newId;
+  })();
+
+  folderCreationLocks.set(lockKey, creationPromise);
+
+  try {
+    const id = await creationPromise;
+    return {
+      id,
+      webViewLink: `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`,
+    };
+  } finally {
+    setTimeout(() => {
+      folderCreationLocks.delete(lockKey);
+    }, 15000);
+  }
+}
+
+/**
+ * Resolves/creates a private board root folder under parentFolderId without setting public access.
+ */
+export async function getOrCreatePrivateDriveFolder(
+  parentFolderId: string | null | undefined,
+  folderName: string,
+  tenantAuth: any
+): Promise<string> {
+  const driveClient = getGoogleDriveClient(tenantAuth);
+  const res = await findOrCreateDriveFolder(driveClient, parentFolderId, folderName, false);
+  return res.id;
+}
+
+/**
+ * Idempotently creates/finds `originals`, `preview`, and `watermarked` subfolders inside
+ * a board's Drive folder. Sets `anyone/reader` ONLY on `watermarked`; `originals` and
+ * `preview` stay strictly private on creation.
+ */
+export async function ensureBoardDerivativeSubfolders(
+  tenantAuth: any,
+  boardFolderId: string | null | undefined
+): Promise<{
+  originalsFolderId: string;
+  previewFolderId: string;
+  watermarkedFolderId: string;
+  originalsWebViewLink: string;
+}> {
+  const driveClient = getGoogleDriveClient(tenantAuth);
+  const [originals, preview, watermarked] = await Promise.all([
+    findOrCreateDriveFolder(driveClient, boardFolderId, 'originals', false),
+    findOrCreateDriveFolder(driveClient, boardFolderId, 'preview', false),
+    findOrCreateDriveFolder(driveClient, boardFolderId, 'watermarked', true, tenantAuth),
+  ]);
+
+  return {
+    originalsFolderId: originals.id,
+    previewFolderId: preview.id,
+    watermarkedFolderId: watermarked.id,
+    originalsWebViewLink:
+      originals.webViewLink ||
+      `https://drive.google.com/drive/folders/${encodeURIComponent(originals.id)}`,
+  };
+}
+
+/**
+ * Resolves or creates a private named subfolder inside a Drive derivative container
+ * (used for Haldi/Reception subfolders inside `originals/`, `preview/`, or `watermarked/`).
+ */
+export async function getOrCreateSubfolderInContainer(
+  tenantAuth: any,
+  containerFolderId: string,
+  subfolderName: string
+): Promise<string> {
+  const driveClient = getGoogleDriveClient(tenantAuth);
+  const res = await findOrCreateDriveFolder(driveClient, containerFolderId, subfolderName, false);
+  return res.id;
+}
+
+/**
+ * Enables or revokes folder-level `anyone/reader` permission on Google Drive in a single
+ * idempotent API flow.
+ */
+export async function setDriveFolderAnyoneAccess(
+  tenantAuth: any,
+  folderIdOrUrl: string,
+  enabled: boolean
+): Promise<{ ok: boolean; webViewLink: string | null }> {
+  const folderId = extractGoogleDriveId(folderIdOrUrl) || folderIdOrUrl?.trim();
+  if (!folderId) {
+    throw new Error('Invalid Google Drive folder ID.');
+  }
+
+  const driveClient = getGoogleDriveClient(tenantAuth);
+  const fileMeta = await driveClient.files.get({
+    fileId: folderId,
+    fields: 'id, webViewLink',
+    supportsAllDrives: true,
+  });
+
+  const permsRes = await driveClient.permissions.list({
+    fileId: folderId,
+    fields: 'permissions(id, type, role)',
+    supportsAllDrives: true,
+  });
+
+  const anyonePerms = (permsRes.data.permissions || []).filter((p) => p.type === 'anyone');
+
+  if (enabled) {
+    const alreadyHasReader = anyonePerms.some(
+      (p) => p.role === 'reader' || p.role === 'commenter' || p.role === 'writer'
+    );
+    if (!alreadyHasReader) {
+      await driveClient.permissions.create({
+        fileId: folderId,
+        supportsAllDrives: true,
+        requestBody: {
+          role: 'reader',
+          type: 'anyone',
+        },
+      });
+    }
+
+    return {
+      ok: true,
+      webViewLink:
+        fileMeta.data.webViewLink ||
+        `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`,
+    };
+  }
+
+  for (const perm of anyonePerms) {
+    if (perm.id) {
+      await driveClient.permissions.delete({
+        fileId: folderId,
+        permissionId: perm.id,
+        supportsAllDrives: true,
+      });
+    }
+  }
+
+  return { ok: true, webViewLink: null };
+}
+
+/**
+ * Initiates a Google Drive Resumable Upload session URI bound to the caller's Origin header
+ * so browsers can PUT directly to Google Drive with zero Vercel byte proxy.
+ */
+export async function createDriveResumableUploadSession(params: {
+  accessToken: string;
+  filename: string;
+  mimeType: string;
+  parentFolderId?: string | null;
+  origin: string;
+  fileSize?: number;
+}): Promise<string> {
+  let cleanOrigin = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
+  try {
+    if (params.origin) {
+      cleanOrigin = new URL(params.origin).origin;
+    }
+  } catch {
+    // keep fallback origin
+  }
+  if (!cleanOrigin) {
+    cleanOrigin = 'http://localhost:3000';
+  }
+
+  const metadata: Record<string, any> = {
+    name: params.filename,
+    ...(params.parentFolderId ? { parents: [params.parentFolderId] } : {}),
+  };
+
+  const reqHeaders: Record<string, string> = {
+    Authorization: `Bearer ${params.accessToken}`,
+    'Content-Type': 'application/json; charset=UTF-8',
+    Origin: cleanOrigin,
+    'X-Upload-Content-Type': params.mimeType || 'application/octet-stream',
+  };
+
+  if (typeof params.fileSize === 'number' && Number.isFinite(params.fileSize) && params.fileSize > 0) {
+    reqHeaders['X-Upload-Content-Length'] = String(Math.round(params.fileSize));
+  }
+
+  const response = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink,thumbnailLink',
+    {
+      method: 'POST',
+      headers: reqHeaders,
+      body: JSON.stringify(metadata),
+    }
+  );
+
+  const location = response.headers.get('location');
+  if (!response.ok || !location) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`Google Drive resumable upload session failed (${response.status}): ${errText}`);
+  }
+
+  return location;
+}

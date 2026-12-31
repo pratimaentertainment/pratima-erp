@@ -83,72 +83,13 @@ export async function redeemAiEventCreditAction(eventId: string) {
       return { success: false, error: 'Unauthorized: Authentication required.' };
     }
 
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { id: true, aiEventCredits: true },
-    });
-
-    if (!tenant || tenant.aiEventCredits < 1) {
-      return {
-        success: false,
-        error: 'Insufficient AI event credits. Please purchase a credit pack or pay ₹149 to unlock this event.',
-      };
+    if (!eventId) {
+      return { success: false, error: 'Event booking ID is required.' };
     }
-
-    const booking = await prisma.eventBooking.findFirst({
-      where: { id: eventId, tenantId, deletedAt: null },
-      select: {
-        id: true,
-        title: true,
-        aiFaceRecognitionUnlocked: true,
-      },
-    });
-
-    if (!booking) {
-      return { success: false, error: 'Event booking not found.' };
-    }
-
-    if (booking.aiFaceRecognitionUnlocked) {
-      return {
-        success: true,
-        message: 'AI Face Recognition is already unlocked for this event.',
-      };
-    }
-
-    // Atomically decrement credit and unlock event
-    await prisma.$transaction([
-      prisma.tenant.update({
-        where: { id: tenantId },
-        data: { aiEventCredits: { decrement: 1 } },
-      }),
-      prisma.eventBooking.update({
-        where: { id: eventId },
-        data: {
-          aiFaceRecognitionUnlocked: true,
-          aiUnlockedAt: new Date(),
-        },
-      }),
-      prisma.billingTransaction.create({
-        data: {
-          tenantId,
-          amount: 0,
-          currency: 'INR',
-          status: 'SUCCESS',
-          paymentMode: 'CREDIT_WALLET',
-          purchaseType: 'PER_EVENT_AI',
-          eventBookingId: eventId,
-          notes: `Redeemed 1 prepaid AI credit for event "${booking.title}"`,
-        },
-      }),
-    ]);
-
-    revalidatePath(`/operations/bookings/${eventId}`);
-    revalidatePath('/operations/bookings');
-    revalidatePath('/settings/billing');
 
     return {
-      success: true,
-      message: 'AI Face Recognition unlocked successfully for this event!',
+      success: false,
+      error: 'AI Face Search checkout is temporarily paused until the matching engine launches.',
     };
   } catch (error: any) {
     console.error('[redeemAiEventCreditAction] Error:', error);

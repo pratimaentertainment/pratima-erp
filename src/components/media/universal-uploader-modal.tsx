@@ -33,6 +33,7 @@ import {
   confirmUploadAction,
   getOrCreateSelectionBoardAction,
 } from '@/actions/upload.actions';
+import { generateClientImageDerivatives } from '@/lib/storage/client-image-derivatives';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -217,9 +218,12 @@ export function UniversalUploaderModal({
 
   // Synchronize incoming props
   useEffect(() => {
-    if (preSelectedCustomerId) setCustomerId(preSelectedCustomerId);
-    if (preSelectedEventBookingId) setEventBookingId(preSelectedEventBookingId);
-    if (defaultGalleryMode) setGalleryMode(defaultGalleryMode);
+    const timer = setTimeout(() => {
+      if (preSelectedCustomerId) setCustomerId(preSelectedCustomerId);
+      if (preSelectedEventBookingId) setEventBookingId(preSelectedEventBookingId);
+      if (defaultGalleryMode) setGalleryMode(defaultGalleryMode);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [preSelectedCustomerId, preSelectedEventBookingId, defaultGalleryMode]);
 
   // Check storage configuration on open
@@ -246,20 +250,23 @@ export function UniversalUploaderModal({
       }
     };
 
+    const loadContextOptions = async () => {
+      setIsLoadingContext(true);
+      try {
+        const res = await getUploaderContextOptionsAction();
+        if (isMounted && res.success && res.data) {
+          setCustomerOptions(res.data);
+        }
+      } finally {
+        if (isMounted) setIsLoadingContext(false);
+      }
+    };
+
     verifyStorage();
 
     // If customer is not pre-selected, fetch options
     if (!preSelectedCustomerId) {
-      setIsLoadingContext(true);
-      getUploaderContextOptionsAction()
-        .then((res) => {
-          if (isMounted && res.success && res.data) {
-            setCustomerOptions(res.data);
-          }
-        })
-        .finally(() => {
-          if (isMounted) setIsLoadingContext(false);
-        });
+      loadContextOptions();
     }
 
     return () => {
@@ -353,8 +360,14 @@ export function UniversalUploaderModal({
     e.target.value = '';
   };
 
-  // Upload single file directly from browser to cloud
+  // Upload single file directly from browser to cloud (plus Stage 4A preview + watermarked derivatives)
   const uploadSingleFile = async (item: FileQueueItem, resolvedBoardId?: string | null) => {
+    const derivativeResult = await generateClientImageDerivatives(item.file, {
+      watermarkText: 'STUDIO PROOF • DO NOT REPRODUCE',
+      maxDimension: 1600,
+      quality: 0.82,
+    });
+
     // 1. Request presigned upload URL from server with subfolder routing
     const initRes = await initiateUploadAction({
       fileName: item.fileName,
@@ -365,6 +378,20 @@ export function UniversalUploaderModal({
       selectionBoardId: resolvedBoardId || preSelectedSelectionBoardId || null,
       galleryMode,
       relativeFolderPath: item.relativeFolderPath || null,
+      ...(!derivativeResult.skipped
+        ? {
+            preview: {
+              filename: derivativeResult.preview.fileName,
+              mimeType: derivativeResult.preview.mimeType,
+              sizeBytes: derivativeResult.preview.blob.size,
+            },
+            watermarked: {
+              filename: derivativeResult.watermarked.fileName,
+              mimeType: derivativeResult.watermarked.mimeType,
+              sizeBytes: derivativeResult.watermarked.blob.size,
+            },
+          }
+        : {}),
     });
 
     if (!initRes.success || !initRes.data) {
@@ -378,7 +405,54 @@ export function UniversalUploaderModal({
       return;
     }
 
-    const { uploadUrl, method, headers, externalFileId, finalUrl, integrationId, provider } = initRes.data;
+    const {
+      uploadUrl,
+      method,
+      headers,
+      externalFileId,
+      finalUrl,
+      integrationId,
+      provider,
+      derivatives,
+    } = initRes.data as {
+      uploadUrl: string;
+      method: 'PUT';
+      headers?: Record<string, string>;
+      externalFileId: string;
+      finalUrl: string;
+      integrationId: string;
+      provider: string;
+      derivatives?: any;
+    };
+
+    const uploadDerivativeBlob = async (
+      target: { uploadUrl: string; objectKey?: string; headers?: Record<string, string> } | undefined,
+      blob: Blob | undefined,
+      isDrive: boolean
+    ): Promise<string | null> => {
+      if (!target?.uploadUrl || !blob) return null;
+      try {
+        const res = await fetch(target.uploadUrl, {
+          method: 'PUT',
+          headers: isDrive ? undefined : target.headers,
+          body: blob,
+        });
+        if (!res.ok) return null;
+        if (isDrive) {
+          const text = await res.text();
+          try {
+            const parsed = JSON.parse(text);
+            return parsed?.id ? String(parsed.id) : null;
+          } catch {
+            const match = text.match(/"id"\s*:\s*"([^"]+)"/);
+            return match?.[1] || null;
+          }
+        }
+        return target.objectKey || null;
+      } catch {
+        return null;
+      }
+    };
 
     // 2. Perform direct-to-cloud upload from browser
     return new Promise<void>((resolve) => {
@@ -420,9 +494,11 @@ export function UniversalUploaderModal({
         if (xhr.status >= 200 && xhr.status < 300) {
           let resolvedUrl = finalUrl;
           let resolvedFileId = externalFileId;
+          const isDrive =
+            provider === 'GOOGLE_DRIVE' || uploadUrl.includes('googleapis.com');
 
           // Parse Google Drive response to extract the uploaded file ID
-          if (uploadUrl.includes('googleapis.com') || provider === 'GOOGLE_DRIVE') {
+          if (isDrive) {
             try {
               const resData = JSON.parse(xhr.responseText);
               if (resData && resData.id) {
@@ -454,7 +530,19 @@ export function UniversalUploaderModal({
             return;
           }
 
-          // 3. Confirm upload with PostgreSQL (persisting folder hierarchy)
+          let previewStorageKey: string | null = null;
+          let watermarkedStorageKey: string | null = null;
+
+          if (!derivativeResult.skipped && derivatives) {
+            const [prevKey, wmKey] = await Promise.all([
+              uploadDerivativeBlob(derivatives.preview, derivativeResult.preview.blob, isDrive),
+              uploadDerivativeBlob(derivatives.watermarked, derivativeResult.watermarked.blob, isDrive),
+            ]);
+            previewStorageKey = prevKey;
+            watermarkedStorageKey = wmKey;
+          }
+
+          // 3. Confirm upload with PostgreSQL (persisting folder hierarchy + derivatives)
           const confirmRes = await confirmUploadAction({
             integrationId,
             externalFileId: resolvedFileId,
@@ -462,6 +550,9 @@ export function UniversalUploaderModal({
             mimeType: item.file.type || 'application/octet-stream',
             sizeBytes: item.sizeBytes,
             url: resolvedUrl,
+            ...(previewStorageKey ? { previewStorageKey } : {}),
+            ...(watermarkedStorageKey ? { watermarkedStorageKey } : {}),
+            ...(previewStorageKey || watermarkedStorageKey ? { derivativesVersion: 1 } : {}),
             customerId: customerId || null,
             eventBookingId: eventBookingId || null,
             selectionBoardId: resolvedBoardId || preSelectedSelectionBoardId || null,
@@ -554,8 +645,8 @@ export function UniversalUploaderModal({
         }
       }
 
-      // Parallel streaming with CONCURRENCY_LIMIT = 4 workers
-      const CONCURRENCY_LIMIT = 4;
+      // Parallel streaming with CONCURRENCY_LIMIT = 2 workers
+      const CONCURRENCY_LIMIT = 2;
       let currentIndex = 0;
       const worker = async () => {
         while (currentIndex < queued.length) {

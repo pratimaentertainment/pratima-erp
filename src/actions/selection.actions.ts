@@ -21,9 +21,17 @@ import {
   batchDeleteDriveAssets,
   deleteDriveFolder,
   getGoogleDriveClient,
+  setDriveFolderAnyoneAccess,
 } from '@/services/storage/google-drive.service';
 import { S3Client, DeleteObjectsCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { decryptData } from '@/lib/security/encryption';
+import { RoleService } from '@/services/role.service';
+import { canManageStorageSettings } from '@/lib/storage/storage-rbac';
+import {
+  canExposeCleanPreview,
+  canExposeOriginalDriveFolder,
+} from '@/lib/storage/derivative-utils';
 import {
   buildDriveDirectDownloadUrl,
   extractDriveFileIdPure,
@@ -56,6 +64,76 @@ async function validateSession() {
     tenantId: user.tenantId as string,
     userId: user.id as string,
   };
+}
+
+/**
+ * Strict RBAC guard for studio Drive access control & folder unlock/revoke actions.
+ */
+async function authorizeBoardDriveManager() {
+  const session = await auth();
+  const sessionUser = session?.user as { id?: string; tenantId?: string; role?: string } | undefined;
+
+  if (!sessionUser?.id || !sessionUser?.tenantId) {
+    throw new Error('Unauthorized: Active tenant session required.');
+  }
+
+  const tenantId = sessionUser.tenantId;
+  const isSuperAdmin = sessionUser.role === 'SUPER_ADMIN';
+
+  const [dbUser, dbRoles, effectivePermissions] = await Promise.all([
+    prisma.user.findFirst({
+      where: isSuperAdmin
+        ? { id: sessionUser.id, deletedAt: null, isActive: true }
+        : { id: sessionUser.id, tenantId, deletedAt: null, isActive: true },
+      select: { id: true, tenantId: true, role: true, isActive: true },
+    }),
+    prisma.userRole.findMany({
+      where: {
+        userId: sessionUser.id,
+        user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
+      },
+      include: { role: { select: { name: true, isSystem: true } } },
+    }),
+    RoleService.getEffectivePermissions(sessionUser.id),
+  ]);
+
+  if (!dbUser) {
+    throw new Error('Unauthorized: Active studio staff account required.');
+  }
+
+  const allowed = canManageStorageSettings({
+    sessionRole: sessionUser.role,
+    dbUserRole: dbUser.role,
+    tenantRoleNames: dbRoles.map((ur) => ur.role.name),
+    isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
+    permissionModules: effectivePermissions.map((p) => p.module),
+    isActiveUser: dbUser.isActive,
+    sessionTenantId: tenantId,
+    userTenantId: dbUser.tenantId,
+  });
+
+  if (!allowed) {
+    throw new Error('Permission denied: Only studio owners or admins can manage Google Drive folder access.');
+  }
+
+  return { tenantId, userId: dbUser.id };
+}
+
+async function getDecryptedTenantDriveCredentials(tenantId: string): Promise<Record<string, any> | null> {
+  const integration = await prisma.storageIntegration.findFirst({
+    where: {
+      tenantId,
+      provider: StorageProvider.GOOGLE_DRIVE,
+      isActive: true,
+      deletedAt: null,
+    },
+    orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
+    select: { encryptedCredentials: true },
+  });
+
+  if (!integration) return null;
+  const parsed = JSON.parse(decryptData(integration.encryptedCredentials));
+  return parsed as Record<string, any>;
 }
 
 /**
@@ -720,6 +798,13 @@ export async function listAllSelectionBoardsAction(params?: { take?: number; ski
         maxSelections: board.maxSelections,
         instructions: board.instructions,
         operatorNotes: board.operatorNotes,
+        galleryMode: board.galleryMode || 'SELECTION',
+        allowDownloads: Boolean(board.allowDownloads),
+        applyWatermark: board.applyWatermark ?? true,
+        driveOriginalsFolderId: board.driveOriginalsFolderId || null,
+        drivePreviewFolderId: board.drivePreviewFolderId || null,
+        driveOriginalsShared: Boolean(board.driveOriginalsShared),
+        drivePreviewShared: Boolean(board.drivePreviewShared),
         customer: board.customer,
         eventBooking: board.eventBooking,
         stats: {
@@ -928,11 +1013,16 @@ export async function getPublicSelectionBoardAction(selectionId: string, pinCode
             storageRecord: {
               select: {
                 id: true,
+                integrationId: true,
+                externalFileId: true,
                 fileName: true,
                 mimeType: true,
                 sizeBytes: true,
                 url: true,
                 folderPath: true,
+                previewStorageKey: true,
+                watermarkedStorageKey: true,
+                derivativesVersion: true,
               },
             },
           },
@@ -1007,6 +1097,177 @@ export async function getPublicSelectionBoardAction(selectionId: string, pinCode
     const balanceDue = invoice?.balanceDue ? Number(invoice.balanceDue) : 0;
     const isPaymentPending = balanceDue > 0;
     const allowDownloadsEffective = (board.allowDownloads ?? false) && !isPaymentPending;
+    const applyWatermarkEffective = board.applyWatermark ?? true;
+
+    const viewerS3Cache = new Map<
+      string,
+      { bucket: string; credentials: Record<string, any>; client: S3Client } | null
+    >();
+
+    const getViewerS3Storage = async (integrationId?: string | null) => {
+      const cacheKey = integrationId || '__DEFAULT__';
+      if (viewerS3Cache.has(cacheKey)) {
+        return viewerS3Cache.get(cacheKey)!;
+      }
+      const config = await getDecryptedStorageCredentialsInternal(board.tenantId, integrationId || undefined);
+      if (
+        !config ||
+        (config.provider !== StorageProvider.AWS_S3 && config.provider !== StorageProvider.CLOUDFLARE_R2)
+      ) {
+        viewerS3Cache.set(cacheKey, null);
+        return null;
+      }
+      const isR2 = config.provider === StorageProvider.CLOUDFLARE_R2;
+      const endpoint = isR2
+        ? `https://${config.credentials.accountId}.r2.cloudflarestorage.com`
+        : config.credentials.endpoint || undefined;
+      const region = isR2 ? 'auto' : config.credentials.region || 'ap-south-1';
+      const entry = {
+        bucket: config.credentials.bucket as string,
+        credentials: config.credentials,
+        client: new S3Client({
+          region,
+          endpoint,
+          credentials: {
+            accessKeyId: config.credentials.accessKeyId,
+            secretAccessKey: config.credentials.secretAccessKey,
+          },
+        }),
+      };
+      viewerS3Cache.set(cacheKey, entry);
+      return entry;
+    };
+
+    const resolveSafeViewerUrl = async (params: {
+      url: string | null;
+      externalFileId?: string | null;
+      integrationId?: string | null;
+      previewStorageKey?: string | null;
+      watermarkedStorageKey?: string | null;
+    }): Promise<string | null> => {
+      const hasPreview = Boolean(params.previewStorageKey);
+      const hasWatermarked = Boolean(params.watermarkedStorageKey);
+      const showClean = canExposeCleanPreview({
+        applyWatermark: applyWatermarkEffective,
+        balanceDue,
+        hasPreviewDerivative: hasPreview,
+      });
+
+      const isDriveCandidate =
+        Boolean(params.url && (params.url.includes('drive.google.com') || params.url.includes('googleusercontent.com'))) ||
+        isValidDriveFileId(params.externalFileId) ||
+        Boolean(extractDriveFileIdPure(params.url));
+
+      if (!isDriveCandidate) {
+        const storage = await getViewerS3Storage(params.integrationId);
+        if (storage) {
+          let targetKey: string | null = null;
+          if (hasPreview || hasWatermarked) {
+            targetKey = showClean
+              ? params.previewStorageKey || params.watermarkedStorageKey!
+              : params.watermarkedStorageKey || null;
+          } else {
+            targetKey =
+              params.externalFileId && !/^gdrive-/i.test(params.externalFileId) && !/^https?:\/\//i.test(params.externalFileId)
+                ? params.externalFileId
+                : params.url
+                ? extractS3OrR2KeyFromUrl(params.url, storage.credentials, board.tenantId)
+                : null;
+          }
+
+          if (targetKey) {
+            return getSignedUrl(
+              storage.client,
+              new GetObjectCommand({
+                Bucket: storage.bucket,
+                Key: targetKey.replace(/^\/+/, ''),
+              }),
+              { expiresIn: 3600 }
+            );
+          }
+        }
+      }
+
+      if (hasPreview || hasWatermarked) {
+        if (showClean && params.previewStorageKey) {
+          if (!board.drivePreviewFolderId || board.drivePreviewShared) {
+            return `https://drive.google.com/thumbnail?id=${encodeURIComponent(params.previewStorageKey)}&sz=w2500`;
+          }
+        }
+        if (params.watermarkedStorageKey) {
+          return `https://drive.google.com/thumbnail?id=${encodeURIComponent(params.watermarkedStorageKey)}&sz=w2500`;
+        }
+        // Stage 4A gated board without public watermarked copy must never fall back to private originals
+        return null;
+      }
+
+      return params.url;
+    };
+
+    const resolvedItems = await Promise.all(
+      board.items.map(async (item) => {
+        const safeUrl = await resolveSafeViewerUrl({
+          url: item.storageRecord.url,
+          externalFileId: item.storageRecord.externalFileId,
+          integrationId: item.storageRecord.integrationId,
+          previewStorageKey: item.storageRecord.previewStorageKey,
+          watermarkedStorageKey: item.storageRecord.watermarkedStorageKey,
+        });
+        return {
+          id: item.id,
+          storageRecordId: item.storageRecordId,
+          fileName: item.storageRecord.fileName,
+          url: safeUrl,
+          mimeType: item.storageRecord.mimeType,
+          sizeBytes: item.storageRecord.sizeBytes,
+          status: item.status,
+          isFavorite: item.isFavorite,
+          clientNote: item.clientNote,
+          folderPath: item.folderPath || (item.storageRecord as any)?.folderPath || null,
+        };
+      })
+    );
+
+    const resolvedGalleryFolders = await Promise.all(
+      (board.galleryFolders || []).map(async (f) => ({
+        id: f.id,
+        name: f.name,
+        order: f.order,
+        photos: await Promise.all(
+          f.photos.map(async (p) => {
+            const safeUrl = await resolveSafeViewerUrl({
+              url: p.url,
+              previewStorageKey: p.previewStorageKey,
+              watermarkedStorageKey: p.watermarkedStorageKey,
+            });
+            return {
+              id: p.id,
+              url: safeUrl,
+              filename: p.filename,
+              isSelected: p.isSelected,
+              clientNote: p.clientNote,
+              aspectRatio: p.aspectRatio,
+              width: p.width,
+              height: p.height,
+            };
+          })
+        ),
+      }))
+    );
+
+    const exposeOriginalsFolder = canExposeOriginalDriveFolder({
+      balanceDue,
+      allowDownloads: allowDownloadsEffective,
+      driveOriginalsShared: Boolean(board.driveOriginalsShared),
+      hasOriginalsFolderId: Boolean(board.driveOriginalsFolderId),
+    });
+
+    const exposedDriveFolderUrl = exposeOriginalsFolder
+      ? board.driveFolderUrl ||
+        (board.driveOriginalsFolderId
+          ? `https://drive.google.com/drive/folders/${encodeURIComponent(board.driveOriginalsFolderId)}`
+          : null)
+      : null;
 
     const sanitizedData = {
       id: board.id,
@@ -1026,7 +1287,8 @@ export async function getPublicSelectionBoardAction(selectionId: string, pinCode
       galleryMode: board.galleryMode || 'SELECTION',
       allowDownloads: allowDownloadsEffective,
       driveStreamGatewayAvailable: isDriveStreamGatewayConfigured(process.env),
-      applyWatermark: board.applyWatermark ?? true,
+      driveFolderUrl: exposedDriveFolderUrl,
+      applyWatermark: applyWatermarkEffective,
       paymentRequired: isPaymentPending,
       balanceDue: balanceDue,
       invoiceNumber: invoice?.invoiceNumber || null,
@@ -1050,33 +1312,8 @@ export async function getPublicSelectionBoardAction(selectionId: string, pinCode
         rejectedCount,
         favoriteCount,
       },
-      items: board.items.map((item) => ({
-        id: item.id,
-        storageRecordId: item.storageRecordId,
-        fileName: item.storageRecord.fileName,
-        url: item.storageRecord.url,
-        mimeType: item.storageRecord.mimeType,
-        sizeBytes: item.storageRecord.sizeBytes,
-        status: item.status,
-        isFavorite: item.isFavorite,
-        clientNote: item.clientNote,
-        folderPath: item.folderPath || (item.storageRecord as any)?.folderPath || null,
-      })),
-      galleryFolders: board.galleryFolders?.map((f) => ({
-        id: f.id,
-        name: f.name,
-        order: f.order,
-        photos: f.photos.map((p) => ({
-          id: p.id,
-          url: p.url,
-          filename: p.filename,
-          isSelected: p.isSelected,
-          clientNote: p.clientNote,
-          aspectRatio: p.aspectRatio,
-          width: p.width,
-          height: p.height,
-        })),
-      })) || [],
+      items: resolvedItems,
+      galleryFolders: resolvedGalleryFolders,
     };
 
     return {
@@ -2339,6 +2576,204 @@ export async function unlockClientSelectionAction(selectionId: string, operatorN
     return {
       success: false,
       error: (error as Error).message || 'Failed to unlock selection board.',
+    };
+  }
+}
+
+const driveFolderAccessSchema = z.object({
+  selectionId: z.string().uuid('Invalid selection board ID'),
+  target: z.enum(['preview', 'originals']),
+  action: z.enum(['unlock', 'revoke']),
+});
+
+/**
+ * Studio Owner/Admin Action: Unlocks or revokes folder-level Google Drive `anyone/reader`
+ * permissions on isolated `preview/` or `originals/` folders in a single Drive API flow.
+ */
+export async function unlockOrRevokeDriveAccessAction(
+  input: z.infer<typeof driveFolderAccessSchema>
+) {
+  try {
+    const { tenantId } = await authorizeBoardDriveManager();
+    const validated = driveFolderAccessSchema.parse(input);
+
+    const board = await prisma.clientSelection.findFirst({
+      where: { id: validated.selectionId, tenantId, deletedAt: null },
+      include: {
+        eventBooking: {
+          select: {
+            id: true,
+            invoice: {
+              select: { balanceDue: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!board) {
+      return { success: false, error: 'Selection board not found or access denied.' };
+    }
+
+    const balanceDue = board.eventBooking?.invoice?.balanceDue
+      ? Number(board.eventBooking.invoice.balanceDue)
+      : 0;
+
+    const targetFolderId =
+      validated.target === 'originals' ? board.driveOriginalsFolderId : board.drivePreviewFolderId;
+
+    if (!targetFolderId) {
+      return {
+        success: false,
+        error:
+          validated.target === 'originals'
+            ? 'This gallery does not have an isolated Google Drive originals folder.'
+            : 'This gallery does not have an isolated Google Drive preview folder.',
+      };
+    }
+
+    if (validated.action === 'unlock') {
+      if (balanceDue > 0) {
+        return {
+          success: false,
+          error: `Invoice balance of ₹${balanceDue.toLocaleString('en-IN')} is still unpaid. Clear balance to ₹0 before unlocking Google Drive folders.`,
+        };
+      }
+      if (validated.target === 'originals' && !board.allowDownloads) {
+        return {
+          success: false,
+          error: 'Enable downloads on this board before unlocking the original Google Drive folder.',
+        };
+      }
+    }
+
+    const credentials = await getDecryptedTenantDriveCredentials(tenantId);
+    if (!credentials) {
+      return {
+        success: false,
+        error: 'Active Google Drive BYOS connection not found. Please reconnect Google Drive in Settings -> Cloud Storage.',
+      };
+    }
+
+    const enableAccess = validated.action === 'unlock';
+    const driveRes = await setDriveFolderAnyoneAccess(credentials, targetFolderId, enableAccess);
+
+    const updated = await prisma.clientSelection.update({
+      where: { id: board.id },
+      data:
+        validated.target === 'originals'
+          ? {
+              driveOriginalsShared: enableAccess,
+              driveOriginalsSharedAt: enableAccess ? new Date() : null,
+              driveFolderUrl: enableAccess
+                ? driveRes.webViewLink ||
+                  board.driveFolderUrl ||
+                  `https://drive.google.com/drive/folders/${encodeURIComponent(targetFolderId)}`
+                : null,
+            }
+          : {
+              drivePreviewShared: enableAccess,
+            },
+    });
+
+    revalidatePath(`/gallery/selection/${board.id}`);
+    revalidatePath('/operations/selections');
+    if (board.eventBooking?.id) {
+      revalidatePath(`/operations/bookings/${board.eventBooking.id}`);
+    }
+
+    return {
+      success: true,
+      data: serializePrisma({
+        id: updated.id,
+        driveOriginalsShared: updated.driveOriginalsShared,
+        drivePreviewShared: updated.drivePreviewShared,
+        driveFolderUrl: updated.driveFolderUrl,
+      }),
+    };
+  } catch (error: unknown) {
+    console.error('[DRIVE_FOLDER_ACCESS_ERROR]', (error as Error)?.message);
+    return {
+      success: false,
+      error: (error as Error)?.message || 'Failed to update Google Drive folder access.',
+    };
+  }
+}
+
+/**
+ * Toggles `allowDownloads` on a selection/delivery board.
+ * If turned OFF while an isolated Drive `originals/` folder is shared, revokes Drive access atomically first.
+ */
+export async function toggleSelectionAllowDownloadsAction(
+  selectionId: string,
+  allowDownloads: boolean
+) {
+  try {
+    const { tenantId } = await authorizeBoardDriveManager();
+    const board = await prisma.clientSelection.findFirst({
+      where: { id: selectionId, tenantId, deletedAt: null },
+      select: {
+        id: true,
+        eventBookingId: true,
+        driveOriginalsFolderId: true,
+        driveOriginalsShared: true,
+      },
+    });
+
+    if (!board) {
+      return { success: false, error: 'Selection board not found or access denied.' };
+    }
+
+    let revokeUpdate: {
+      driveOriginalsShared?: boolean;
+      driveOriginalsSharedAt?: Date | null;
+      driveFolderUrl?: string | null;
+    } = {};
+
+    if (!allowDownloads && board.driveOriginalsShared && board.driveOriginalsFolderId) {
+      const credentials = await getDecryptedTenantDriveCredentials(tenantId);
+      if (!credentials) {
+        return {
+          success: false,
+          error: 'Could not revoke Google Drive originals access because Google Drive BYOS connection is inactive.',
+        };
+      }
+      await setDriveFolderAnyoneAccess(credentials, board.driveOriginalsFolderId, false);
+      revokeUpdate = {
+        driveOriginalsShared: false,
+        driveOriginalsSharedAt: null,
+        driveFolderUrl: null,
+      };
+    }
+
+    const updated = await prisma.clientSelection.update({
+      where: { id: board.id },
+      data: {
+        allowDownloads,
+        ...revokeUpdate,
+      },
+    });
+
+    revalidatePath(`/gallery/selection/${board.id}`);
+    revalidatePath('/operations/selections');
+    if (board.eventBookingId) {
+      revalidatePath(`/operations/bookings/${board.eventBookingId}`);
+    }
+
+    return {
+      success: true,
+      data: serializePrisma({
+        id: updated.id,
+        allowDownloads: updated.allowDownloads,
+        driveOriginalsShared: updated.driveOriginalsShared,
+        driveFolderUrl: updated.driveFolderUrl,
+      }),
+    };
+  } catch (error: unknown) {
+    console.error('[TOGGLE_ALLOW_DOWNLOADS_ERROR]', (error as Error)?.message);
+    return {
+      success: false,
+      error: (error as Error)?.message || 'Failed to update download permissions.',
     };
   }
 }

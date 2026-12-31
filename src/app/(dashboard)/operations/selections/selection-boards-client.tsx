@@ -43,6 +43,7 @@ import {
 } from '@/actions/selection.actions';
 import { forcePublicizeGalleryAction } from '@/actions/byos-sync.actions';
 import { UniversalUploaderModal } from '@/components/media/universal-uploader-modal';
+import { DriveFolderAccessControls } from '@/components/gallery/drive-folder-access-controls';
 import { ByosFolderUploader } from '@/components/gallery/byos-folder-uploader';
 import { toast } from 'sonner';
 import { useTranslation } from '@/providers/i18n-context';
@@ -85,6 +86,13 @@ export interface SelectionBoardItem {
   operatorNotes?: string | null;
   isStoragePurged?: boolean;
   purgedAt?: string | Date | null;
+  galleryMode?: string;
+  allowDownloads?: boolean;
+  applyWatermark?: boolean;
+  driveOriginalsFolderId?: string | null;
+  drivePreviewFolderId?: string | null;
+  driveOriginalsShared?: boolean;
+  drivePreviewShared?: boolean;
   minSelections?: number | null;
   maxSelections?: number | null;
   instructions?: string | null;
@@ -823,6 +831,23 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                               <span>{t('customers.storageCleared')} ({formatDate(board.purgedAt)})</span>
                             </Badge>
                           )}
+                          <DriveFolderAccessControls
+                            compact
+                            selectionId={board.id}
+                            allowDownloads={Boolean(board.allowDownloads)}
+                            driveOriginalsFolderId={board.driveOriginalsFolderId}
+                            drivePreviewFolderId={board.drivePreviewFolderId}
+                            driveOriginalsShared={Boolean(board.driveOriginalsShared)}
+                            drivePreviewShared={Boolean(board.drivePreviewShared)}
+                            isStoragePurged={Boolean(board.isStoragePurged)}
+                            onUpdated={(next) =>
+                              setBoards((prev) =>
+                                prev.map((b) =>
+                                  b.id === board.id ? { ...b, ...next } : b
+                                )
+                              )
+                            }
+                          />
                         </div>
                       </TableCell>
 

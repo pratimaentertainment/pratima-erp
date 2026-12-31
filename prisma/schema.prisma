@@ -2329,13 +2329,16 @@ model StorageRecord {
   eventBookingId String?            @db.Uuid
   eventBooking   EventBooking?      @relation(fields: [eventBookingId], references: [id], onDelete: SetNull)
 
-  fileName       String
-  externalFileId String
-  mimeType       String
-  sizeBytes      BigInt
-  url            String?             @db.Text
-  folderPath     String?
-  status         StorageRecordStatus @default(ACTIVE)
+  fileName              String
+  externalFileId        String
+  mimeType              String
+  sizeBytes             BigInt
+  url                   String?             @db.Text
+  folderPath            String?
+  previewStorageKey     String?
+  watermarkedStorageKey String?
+  derivativesVersion    Int?
+  status                StorageRecordStatus @default(ACTIVE)
 
   selectionItems SelectionItem[]
   albumCoverFor  AlbumProject[]  @relation("AlbumCoverImage")
@@ -2402,9 +2405,16 @@ model ClientSelection {
   minSelections      Int?
   maxSelections      Int?
 
-  galleryMode    String  @default("SELECTION")
-  allowDownloads Boolean @default(false)
-  applyWatermark Boolean @default(true)
+  galleryMode              String    @default("SELECTION")
+  allowDownloads           Boolean   @default(false)
+  applyWatermark           Boolean   @default(true)
+  driveOriginalsFolderId   String?
+  drivePreviewFolderId     String?
+  driveWatermarkedFolderId String?
+  driveOriginalsShared     Boolean   @default(false)
+  drivePreviewShared       Boolean   @default(false)
+  driveOriginalsSharedAt   DateTime?
+  driveFolderUrl           String?
 
   items          SelectionItem[]
   galleryFolders GalleryFolder[]
@@ -2478,9 +2488,12 @@ model GalleryPhoto {
   folderId String        @db.Uuid
   folder   GalleryFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
 
-  url         String
-  filename    String
-  isSelected  Boolean @default(false)
+  url                   String
+  filename              String
+  previewStorageKey     String?
+  watermarkedStorageKey String?
+  derivativesVersion    Int?
+  isSelected            Boolean @default(false)
   clientNote  String? @db.Text
   aspectRatio Float?  @default(1.0)
   width       Int?

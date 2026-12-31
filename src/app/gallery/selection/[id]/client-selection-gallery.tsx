@@ -121,6 +121,7 @@ export interface GalleryBoard {
   galleryMode?: 'SELECTION' | 'DELIVERY' | string;
   allowDownloads?: boolean;
   driveStreamGatewayAvailable?: boolean;
+  driveFolderUrl?: string | null;
   applyWatermark?: boolean;
   customer: {
     firstName: string;
@@ -1411,6 +1412,18 @@ export function ClientSelectionGallery({ initialData, selectionId }: ClientSelec
 
           {/* Header Action Controls */}
           <div className="flex items-center gap-2.5">
+            {canDownload && board.driveFolderUrl && (
+              <a
+                href={board.driveFolderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors shrink-0"
+              >
+                <Folder className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Open Original Google Drive Folder</span>
+                <span className="md:hidden">Drive Folder</span>
+              </a>
+            )}
             {canDownload && (
               <Button
                 variant={isDeliveryMode ? 'default' : 'outline'}

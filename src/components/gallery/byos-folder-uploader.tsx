@@ -35,11 +35,13 @@ import {
   syncByosGalleryMetadataAction,
   ByosFolderInput,
 } from '@/actions/byos-sync.actions';
+import { generateClientImageDerivatives } from '@/lib/storage/client-image-derivatives';
 import { cn } from '@/lib/utils';
 
 export interface ByosFolderUploaderProps {
   selectionId: string;
   selectionTitle?: string;
+  studioName?: string;
   onUploadComplete?: () => void;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -57,7 +59,55 @@ interface FolderGroupSummary {
   sampleFileName: string;
 }
 
-const CONCURRENCY_LIMIT = 4;
+const CONCURRENCY_LIMIT = 2;
+
+async function extractDriveFileIdFromPutResponse(response: Response): Promise<string | null> {
+  const responseText = await response.text();
+  try {
+    const resJson = JSON.parse(responseText);
+    if (resJson && resJson.id) {
+      return String(resJson.id);
+    }
+  } catch {
+    const idMatch = responseText.match(/"id"\s*:\s*"([^"]+)"/);
+    if (idMatch && idMatch[1]) {
+      return idMatch[1];
+    }
+  }
+  return null;
+}
+
+async function putBinaryToCloud(
+  uploadUrl: string,
+  body: Blob,
+  headers: Record<string, string> | undefined,
+  isGoogleDrive: boolean,
+  fallbackObjectKey?: string
+): Promise<{ ok: boolean; storageKey?: string; error?: string }> {
+  try {
+    const res = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: isGoogleDrive ? undefined : headers || undefined,
+      body,
+    });
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    if (isGoogleDrive) {
+      const driveId = await extractDriveFileIdFromPutResponse(res);
+      if (!driveId) {
+        return { ok: false, error: 'Missing Google Drive file ID in upload response' };
+      }
+      return { ok: true, storageKey: driveId };
+    }
+    return { ok: true, storageKey: fallbackObjectKey };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || 'Direct cloud transfer blocked or failed',
+    };
+  }
+}
 
 /**
  * Extracts clean logical parent folder from webkitRelativePath
@@ -103,6 +153,7 @@ async function scanEntryTree(item: any, path = ''): Promise<{ file: File; relati
 export function ByosFolderUploader({
   selectionId,
   selectionTitle = 'Photo Selection Board',
+  studioName,
   onUploadComplete,
   isOpen: controlledOpen,
   onOpenChange: setControlledOpen,
@@ -121,6 +172,7 @@ export function ByosFolderUploader({
   const [currentProgress, setCurrentProgress] = useState(0);
   const [totalFilesCount, setTotalFilesCount] = useState(0);
   const [currentFolderLabel, setCurrentFolderLabel] = useState<string>('');
+  const [uploadPhaseLabel, setUploadPhaseLabel] = useState<string>('');
   const [isSyncingMetadata, setIsSyncingMetadata] = useState(false);
 
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -233,6 +285,7 @@ export function ByosFolderUploader({
     // Results container to store metadata ONLY
     const completedFoldersData: ByosFolderInput[] = [];
     let completedCount = 0;
+    let skippedDerivativesCount = 0;
     let lastPresignedError: string | null = null;
 
     try {
@@ -242,14 +295,19 @@ export function ByosFolderUploader({
           filename: string;
           byosUrl: string;
           externalFileId?: string;
+          previewStorageKey?: string;
+          watermarkedStorageKey?: string;
+          derivativesVersion?: number;
           mimeType?: string;
           sizeBytes?: number;
           integrationId?: string;
           aspectRatio: number;
+          width?: number;
+          height?: number;
         }> = [];
         let folderExternalId: string | undefined = undefined;
 
-        // Concurrency queue for memory safety (4 workers max)
+        // Concurrency queue for memory safety (2 workers max for canvas + parallel PUTs)
         const uploadQueue = [...files];
         const workers = Array(Math.min(CONCURRENCY_LIMIT, uploadQueue.length))
           .fill(null)
@@ -259,12 +317,39 @@ export function ByosFolderUploader({
               if (!file) break;
 
               try {
-                // 1. Fetch direct-to-cloud Pre-signed PUT URL
+                setUploadPhaseLabel('Generating preview & watermark...');
+                const derivativeResult = await generateClientImageDerivatives(file, {
+                  watermarkText: `${(studioName || selectionTitle || 'STUDIO').toUpperCase()} • PROOF`,
+                  maxDimension: 1600,
+                  quality: 0.82,
+                });
+
+                if (derivativeResult.skipped) {
+                  skippedDerivativesCount++;
+                }
+
+                // 1. Fetch direct-to-cloud Pre-signed PUT URLs (original + optional preview/watermarked)
+                setUploadPhaseLabel('Authorizing cloud upload...');
                 const presignedRes = await generateByosPresignedUrlAction({
                   selectionId,
                   filename: file.name,
                   mimeType: file.type || 'image/jpeg',
                   folderName,
+                  fileSize: file.size,
+                  ...(!derivativeResult.skipped
+                    ? {
+                        preview: {
+                          filename: derivativeResult.preview.fileName,
+                          mimeType: derivativeResult.preview.mimeType,
+                          sizeBytes: derivativeResult.preview.blob.size,
+                        },
+                        watermarked: {
+                          filename: derivativeResult.watermarked.fileName,
+                          mimeType: derivativeResult.watermarked.mimeType,
+                          sizeBytes: derivativeResult.watermarked.blob.size,
+                        },
+                      }
+                    : {}),
                 });
 
                 if (!presignedRes.success || !presignedRes.data) {
@@ -273,59 +358,89 @@ export function ByosFolderUploader({
                   continue;
                 }
 
-                if (presignedRes.data.destinationFolderId) {
-                  folderExternalId = presignedRes.data.destinationFolderId;
+                const {
+                  uploadUrl,
+                  finalUrl,
+                  objectKey,
+                  integrationId,
+                  headers: putHeaders,
+                  destinationFolderId,
+                  derivatives,
+                } = presignedRes.data as any;
+
+                if (destinationFolderId) {
+                  folderExternalId = destinationFolderId;
                 }
 
-                const { uploadUrl, finalUrl, objectKey, integrationId } = presignedRes.data;
-
-                // 2. Execute direct PUT to BYOS Cloud Storage (zero server payload)
+                // 2. Execute direct PUTs to BYOS Cloud Storage (zero server byte proxy)
+                setUploadPhaseLabel('Uploading...');
                 let actualByosUrl = finalUrl;
                 let uploadedExternalFileId: string | undefined = objectKey;
                 const isGoogleDriveUpload = uploadUrl.includes('googleapis.com');
 
-                if (uploadUrl) {
-                  const uploadResponse = await fetch(uploadUrl, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': file.type || 'image/jpeg' },
-                    body: file,
-                  });
-
-                  if (uploadResponse.ok) {
-                    if (isGoogleDriveUpload) {
-                      // Google Drive API returns the uploaded file JSON object upon 100% completion
-                      const responseText = await uploadResponse.text();
-                      let driveFileId: string | null = null;
-
-                      try {
-                        const resJson = JSON.parse(responseText);
-                        if (resJson && resJson.id) {
-                          driveFileId = resJson.id;
-                        }
-                      } catch {
-                        const idMatch = responseText.match(/"id":\s*"([^"]+)"/);
-                        if (idMatch && idMatch[1]) {
-                          driveFileId = idMatch[1];
-                        }
-                      }
-
-                      if (driveFileId) {
-                        actualByosUrl = `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w2500`;
-                        uploadedExternalFileId = driveFileId;
-                      } else {
-                        console.error(
-                          `[BYOS_UPLOAD_ERROR] Could not extract Google Drive file ID from response for ${file.name}`
-                        );
-                        continue;
-                      }
-                    }
-                  } else {
-                    console.error(`[BYOS_UPLOAD_FAILED] HTTP ${uploadResponse.status} for ${file.name}`);
-                    continue;
-                  }
-                } else {
+                if (!uploadUrl) {
                   console.error(`[BYOS_UPLOAD_FAILED] Missing upload URL for ${file.name}`);
                   continue;
+                }
+
+                const originalPut = await putBinaryToCloud(
+                  uploadUrl,
+                  file,
+                  putHeaders,
+                  isGoogleDriveUpload,
+                  objectKey
+                );
+
+                if (!originalPut.ok) {
+                  lastPresignedError =
+                    isGoogleDriveUpload && originalPut.error
+                      ? `Google Drive direct upload failed (${originalPut.error}). Originals remained private.`
+                      : lastPresignedError;
+                  console.error(`[BYOS_UPLOAD_FAILED] ${originalPut.error} for ${file.name}`);
+                  continue;
+                }
+
+                if (isGoogleDriveUpload && originalPut.storageKey) {
+                  actualByosUrl = `https://drive.google.com/thumbnail?id=${originalPut.storageKey}&sz=w2500`;
+                  uploadedExternalFileId = originalPut.storageKey;
+                }
+
+                // Upload preview & watermarked derivatives cleanly in parallel when generated
+                let previewStorageKey: string | undefined;
+                let watermarkedStorageKey: string | undefined;
+                let derivativesVersion: number | undefined;
+
+                if (!derivativeResult.skipped && derivatives) {
+                  const [prevPut, wmPut] = await Promise.all([
+                    derivatives.preview?.uploadUrl
+                      ? putBinaryToCloud(
+                          derivatives.preview.uploadUrl,
+                          derivativeResult.preview.blob,
+                          derivatives.preview.headers,
+                          isGoogleDriveUpload,
+                          derivatives.preview.objectKey
+                        )
+                      : Promise.resolve({ ok: false, storageKey: undefined }),
+                    derivatives.watermarked?.uploadUrl
+                      ? putBinaryToCloud(
+                          derivatives.watermarked.uploadUrl,
+                          derivativeResult.watermarked.blob,
+                          derivatives.watermarked.headers,
+                          isGoogleDriveUpload,
+                          derivatives.watermarked.objectKey
+                        )
+                      : Promise.resolve({ ok: false, storageKey: undefined }),
+                  ]);
+
+                  if (prevPut.ok && prevPut.storageKey) {
+                    previewStorageKey = prevPut.storageKey;
+                  }
+                  if (wmPut.ok && wmPut.storageKey) {
+                    watermarkedStorageKey = wmPut.storageKey;
+                  }
+                  if (previewStorageKey || watermarkedStorageKey) {
+                    derivativesVersion = 1;
+                  }
                 }
 
                 // Strict sanity check: Never store temporary resumable upload session URLs
@@ -334,15 +449,24 @@ export function ByosFolderUploader({
                   continue;
                 }
 
-                // 3. Store metadata (including StorageRecord linkage fields)
+                // 3. Store metadata (including derivative keys & dimensions)
                 folderPhotos.push({
                   filename: file.name,
                   byosUrl: actualByosUrl,
                   externalFileId: uploadedExternalFileId,
+                  ...(previewStorageKey ? { previewStorageKey } : {}),
+                  ...(watermarkedStorageKey ? { watermarkedStorageKey } : {}),
+                  ...(derivativesVersion ? { derivativesVersion } : {}),
                   mimeType: file.type || 'image/jpeg',
                   sizeBytes: file.size,
                   integrationId,
-                  aspectRatio: 1.5,
+                  aspectRatio: !derivativeResult.skipped ? derivativeResult.aspectRatio : 1.5,
+                  ...(!derivativeResult.skipped
+                    ? {
+                        width: derivativeResult.originalWidth,
+                        height: derivativeResult.originalHeight,
+                      }
+                    : {}),
                 });
               } catch (fileErr) {
                 console.error(`Failed to upload ${file.name}:`, fileErr);
@@ -381,6 +505,11 @@ export function ByosFolderUploader({
         toast.success(
           `Successfully mirrored ${completedCount} photos across ${completedFoldersData.length} folders into your gallery!`
         );
+        if (skippedDerivativesCount > 0) {
+          toast.info(
+            `${skippedDerivativesCount} RAW/video or non-decodable file(s) were uploaded as originals without web derivatives.`
+          );
+        }
         setParsedFiles([]);
         setFolderSummary([]);
         setIsDialogOpen(false);
@@ -556,7 +685,9 @@ export function ByosFolderUploader({
 
                 <div className="space-y-1">
                   <h4 className="font-bold text-base text-foreground">
-                    {isSyncingMetadata ? 'Synchronizing Gallery Records...' : 'Streaming Direct to BYOS Cloud...'}
+                    {isSyncingMetadata
+                      ? 'Synchronizing Gallery Records...'
+                      : uploadPhaseLabel || 'Streaming Direct to BYOS Cloud...'}
                   </h4>
                   <p className="text-xs text-muted-foreground">
                     {isSyncingMetadata ? (

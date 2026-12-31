@@ -9,15 +9,20 @@ import { getDecryptedStorageCredentialsInternal } from '@/actions/storage.action
 import { StorageProvider } from '@prisma/client';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { headers } from 'next/headers';
 import {
   convertToDirectDriveLink,
   makeFolderPublic,
   batchMakeDriveAssetsPublic,
   extractGoogleDriveId,
-  getOrCreateCustomerFolder,
+  ensureBoardDerivativeSubfolders,
+  getFreshGoogleDriveAccessToken,
+  getOrCreatePrivateDriveFolder,
+  getOrCreateSubfolderInContainer,
+  createDriveResumableUploadSession,
 } from '@/services/storage/google-drive.service';
-import { createGoogleDriveResumableUploadSession } from '@/lib/storage.service';
 import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
+import { buildDerivativeObjectKey } from '@/lib/storage/derivative-utils';
 
 /**
  * Validates active tenant user session.
@@ -45,17 +50,29 @@ function sanitizeFileName(fileName: string): string {
 // SCHEMAS
 // ============================================================================
 
+const derivativeRequestSchema = z.object({
+  filename: z.string().min(1),
+  mimeType: z.string().min(1),
+  sizeBytes: z.number().nonnegative().optional(),
+});
+
 const generatePresignedUrlSchema = z.object({
   selectionId: z.string().uuid('Invalid selection board ID'),
   filename: z.string().min(1, 'Filename is required'),
   mimeType: z.string().optional().default('image/jpeg'),
   folderName: z.string().optional().default('General'),
+  fileSize: z.number().nonnegative().optional(),
+  preview: derivativeRequestSchema.optional(),
+  watermarked: derivativeRequestSchema.optional(),
 });
 
 const byosPhotoSchema = z.object({
   filename: z.string().min(1, 'Filename is required'),
   byosUrl: z.string().min(1, 'BYOS Cloud URL is required'),
   externalFileId: z.string().optional().nullable(),
+  previewStorageKey: z.string().optional().nullable(),
+  watermarkedStorageKey: z.string().optional().nullable(),
+  derivativesVersion: z.number().int().positive().optional().nullable(),
   mimeType: z.string().optional().nullable(),
   sizeBytes: z.number().nonnegative().optional().nullable(),
   integrationId: z.string().uuid().optional().nullable(),
@@ -82,8 +99,39 @@ export type ByosFolderInput = z.infer<typeof byosFolderSchema>;
 // SERVER ACTIONS
 // ============================================================================
 
+async function resolveCallerOrigin(): Promise<string> {
+  let callerOrigin = '';
+  try {
+    const reqHeaders = await headers();
+    callerOrigin = reqHeaders.get('origin') || '';
+    if (!callerOrigin) {
+      const referer = reqHeaders.get('referer');
+      if (referer) {
+        callerOrigin = new URL(referer).origin;
+      }
+    }
+    if (!callerOrigin) {
+      const host = reqHeaders.get('host');
+      if (host) {
+        const proto = reqHeaders.get('x-forwarded-proto') || 'https';
+        callerOrigin = `${proto}://${host}`;
+      }
+    }
+  } catch {
+    // ignore outside HTTP request
+  }
+
+  return (
+    callerOrigin ||
+    (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '') ||
+    (process.env.NEXTAUTH_URL || '').trim().replace(/\/+$/, '') ||
+    'http://localhost:3000'
+  );
+}
+
 /**
- * Generates a direct-to-cloud BYOS Pre-signed PUT URL.
+ * Generates a direct-to-cloud BYOS Pre-signed PUT URL (plus optional Stage 4A
+ * `preview/` and `watermarked/` upload URLs).
  * STRICT BYOS RULE: Image binaries are uploaded directly from the browser to cloud storage.
  * Zero bytes touch the Next.js API or Server Action runtime.
  */
@@ -94,7 +142,12 @@ export async function generateByosPresignedUrlAction(input: z.infer<typeof gener
 
     const safeName = sanitizeFileName(validated.filename);
     const cleanFolder = validated.folderName.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'General';
-    const objectKey = `${tenantId}/selections/${validated.selectionId}/${cleanFolder}/${Date.now()}-${safeName}`;
+    const basePrefix = `${tenantId}/selections/${validated.selectionId}/${cleanFolder}`;
+    const timestamp = Date.now();
+    const hasDerivatives = Boolean(validated.preview || validated.watermarked);
+    const objectKey = hasDerivatives
+      ? buildDerivativeObjectKey(basePrefix, 'originals', `${timestamp}-${safeName}`)
+      : `${basePrefix}/${timestamp}-${safeName}`;
 
     // Check if tenant has BYOS cloud storage configured
     const integration = await getDecryptedStorageCredentialsInternal(tenantId);
@@ -116,13 +169,47 @@ export async function generateByosPresignedUrlAction(input: z.infer<typeof gener
         },
       });
 
-      const putCommand = new PutObjectCommand({
-        Bucket: credentials.bucket,
-        Key: objectKey,
-        ContentType: validated.mimeType,
-      });
+      const signS3Put = async (key: string, mimeType: string) => {
+        const cmd = new PutObjectCommand({
+          Bucket: credentials.bucket,
+          Key: key,
+          ContentType: mimeType,
+        });
+        return getSignedUrl(s3Client, cmd, { expiresIn: 3600 });
+      };
 
-      const uploadUrl = await getSignedUrl(s3Client, putCommand, { expiresIn: 3600 });
+      const uploadUrl = await signS3Put(objectKey, validated.mimeType);
+
+      let previewTarget: { uploadUrl: string; objectKey: string; headers: Record<string, string> } | undefined;
+      let watermarkedTarget: { uploadUrl: string; objectKey: string; headers: Record<string, string> } | undefined;
+
+      if (validated.preview) {
+        const previewKey = buildDerivativeObjectKey(
+          basePrefix,
+          'preview',
+          `${timestamp}-${sanitizeFileName(validated.preview.filename)}`
+        );
+        const previewPutUrl = await signS3Put(previewKey, validated.preview.mimeType);
+        previewTarget = {
+          uploadUrl: previewPutUrl,
+          objectKey: previewKey,
+          headers: { 'Content-Type': validated.preview.mimeType },
+        };
+      }
+
+      if (validated.watermarked) {
+        const watermarkedKey = buildDerivativeObjectKey(
+          basePrefix,
+          'watermarked',
+          `${timestamp}-${sanitizeFileName(validated.watermarked.filename)}`
+        );
+        const watermarkedPutUrl = await signS3Put(watermarkedKey, validated.watermarked.mimeType);
+        watermarkedTarget = {
+          uploadUrl: watermarkedPutUrl,
+          objectKey: watermarkedKey,
+          headers: { 'Content-Type': validated.watermarked.mimeType },
+        };
+      }
 
       const finalUrl = isR2
         ? buildR2StorageUrl(credentials, objectKey)
@@ -131,34 +218,54 @@ export async function generateByosPresignedUrlAction(input: z.infer<typeof gener
       return {
         success: true,
         data: {
+          provider,
           uploadUrl,
           finalUrl,
           objectKey,
           integrationId: integration.id,
           method: 'PUT' as const,
           headers: { 'Content-Type': validated.mimeType },
+          ...(previewTarget || watermarkedTarget
+            ? {
+                derivatives: {
+                  ...(previewTarget ? { preview: previewTarget } : {}),
+                  ...(watermarkedTarget ? { watermarked: watermarkedTarget } : {}),
+                },
+              }
+            : {}),
         },
       };
     }
 
-    // Google Drive BYOS: Resumable direct-to-cloud upload session with Dynamic Folder Routing
+    // Google Drive BYOS: Isolate into private originals/ & preview/ + public watermarked/
     if (integration && integration.provider === StorageProvider.GOOGLE_DRIVE) {
       const refreshToken = integration.credentials.refresh_token || integration.credentials.refreshToken;
       if (refreshToken) {
         try {
-          let destinationFolderId: string | null = integration.credentials.folderId || null;
+          const callerOrigin = await resolveCallerOrigin();
+          const accessToken = await getFreshGoogleDriveAccessToken(integration.credentials);
 
-          // Resolve Selection Board and Customer to dynamically create/retrieve dedicated project folder
-          if (validated.selectionId) {
-            const board = await prisma.clientSelection.findFirst({
-              where: { id: validated.selectionId, tenantId, deletedAt: null },
-              select: {
-                title: true,
-                customer: {
-                  select: { firstName: true, lastName: true },
-                },
+          const board = await prisma.clientSelection.findFirst({
+            where: { id: validated.selectionId, tenantId, deletedAt: null },
+            select: {
+              id: true,
+              title: true,
+              driveOriginalsFolderId: true,
+              drivePreviewFolderId: true,
+              driveWatermarkedFolderId: true,
+              driveFolderUrl: true,
+              customer: {
+                select: { firstName: true, lastName: true },
               },
-            });
+            },
+          });
+
+          let originalsParentId: string | null = board?.driveOriginalsFolderId || null;
+          let previewParentId: string | null = board?.drivePreviewFolderId || null;
+          let watermarkedParentId: string | null = board?.driveWatermarkedFolderId || null;
+
+          if (!originalsParentId || !previewParentId || !watermarkedParentId) {
+            let boardRootFolderId: string | null = integration.credentials.folderId || null;
 
             if (board) {
               const customerName = board.customer
@@ -166,55 +273,111 @@ export async function generateByosPresignedUrlAction(input: z.infer<typeof gener
                 : 'Customer';
               const selectionTitle = board.title?.trim() || 'Selection Gallery';
               const customerFolderName = `${customerName} - ${selectionTitle}`;
+              boardRootFolderId = await getOrCreatePrivateDriveFolder(
+                integration.credentials.folderId || null,
+                customerFolderName,
+                integration.credentials
+              );
+            }
 
-              try {
-                // Get or create the main customer selection folder under the root BYOS folder
-                destinationFolderId = await getOrCreateCustomerFolder(
-                  integration.credentials.folderId || null,
-                  customerFolderName,
-                  integration.credentials
-                );
+            const subfolders = await ensureBoardDerivativeSubfolders(
+              integration.credentials,
+              boardRootFolderId
+            );
+            originalsParentId = subfolders.originalsFolderId;
+            previewParentId = subfolders.previewFolderId;
+            watermarkedParentId = subfolders.watermarkedFolderId;
 
-                // If a subfolder name (e.g. "Haldi", "Wedding") is provided and not "General", route inside
-                const subfolderName = validated.folderName?.trim();
-                if (subfolderName && subfolderName.toLowerCase() !== 'general') {
-                  destinationFolderId = await getOrCreateCustomerFolder(
-                    destinationFolderId,
-                    subfolderName,
-                    integration.credentials
-                  );
-                }
-              } catch (folderErr: any) {
-                console.warn('[BYOS_GDRIVE_CUSTOMER_FOLDER_WARN] Falling back to default root folder:', folderErr?.message);
-              }
+            if (board) {
+              await prisma.clientSelection.update({
+                where: { id: board.id },
+                data: {
+                  driveOriginalsFolderId: originalsParentId,
+                  drivePreviewFolderId: previewParentId,
+                  driveWatermarkedFolderId: watermarkedParentId,
+                  driveFolderUrl: board.driveFolderUrl || subfolders.originalsWebViewLink,
+                },
+              });
             }
           }
 
-          const resumableSessionUrl = await createGoogleDriveResumableUploadSession({
-            refreshToken,
-            fileName: safeName,
+          let targetOriginalFolderId = originalsParentId;
+          let targetPreviewFolderId = previewParentId;
+          let targetWatermarkedFolderId = watermarkedParentId;
+
+          const subfolderName = validated.folderName?.trim();
+          if (subfolderName && subfolderName.toLowerCase() !== 'general') {
+            const [origSub, prevSub, wmSub] = await Promise.all([
+              getOrCreateSubfolderInContainer(integration.credentials, originalsParentId, subfolderName),
+              validated.preview
+                ? getOrCreateSubfolderInContainer(integration.credentials, previewParentId, subfolderName)
+                : Promise.resolve(previewParentId),
+              validated.watermarked
+                ? getOrCreateSubfolderInContainer(integration.credentials, watermarkedParentId, subfolderName)
+                : Promise.resolve(watermarkedParentId),
+            ]);
+            targetOriginalFolderId = origSub;
+            targetPreviewFolderId = prevSub;
+            targetWatermarkedFolderId = wmSub;
+          }
+
+          const resumableSessionUrl = await createDriveResumableUploadSession({
+            accessToken,
+            filename: safeName,
             mimeType: validated.mimeType,
-            sizeBytes: 15 * 1024 * 1024,
-            folderId: destinationFolderId,
+            parentFolderId: targetOriginalFolderId,
+            origin: callerOrigin,
+            fileSize: validated.fileSize,
           });
 
-          // Ensure destination folder is public
-          if (destinationFolderId) {
-            makeFolderPublic(destinationFolderId, integration.credentials).catch((err) =>
-              console.warn('[BYOS_GDRIVE_MAKE_DESTINATION_PUBLIC_WARN]', err?.message)
-            );
+          let previewUploadUrl: string | undefined;
+          let watermarkedUploadUrl: string | undefined;
+
+          if (validated.preview) {
+            previewUploadUrl = await createDriveResumableUploadSession({
+              accessToken,
+              filename: sanitizeFileName(validated.preview.filename),
+              mimeType: validated.preview.mimeType,
+              parentFolderId: targetPreviewFolderId,
+              origin: callerOrigin,
+              fileSize: validated.preview.sizeBytes,
+            });
+          }
+
+          if (validated.watermarked) {
+            watermarkedUploadUrl = await createDriveResumableUploadSession({
+              accessToken,
+              filename: sanitizeFileName(validated.watermarked.filename),
+              mimeType: validated.watermarked.mimeType,
+              parentFolderId: targetWatermarkedFolderId,
+              origin: callerOrigin,
+              fileSize: validated.watermarked.sizeBytes,
+            });
           }
 
           return {
             success: true,
             data: {
+              provider: integration.provider,
               uploadUrl: resumableSessionUrl,
-              finalUrl: '', // Google Drive resumable session URLs must never be stored as finalUrl. Final URL is constructed from the returned file ID.
+              finalUrl: '',
               objectKey,
               integrationId: integration.id,
               method: 'PUT' as const,
               headers: {},
-              destinationFolderId: destinationFolderId || undefined,
+              destinationFolderId: targetOriginalFolderId || undefined,
+              ...(previewUploadUrl || watermarkedUploadUrl
+                ? {
+                    derivatives: {
+                      ...(previewUploadUrl
+                        ? { preview: { uploadUrl: previewUploadUrl, headers: {} } }
+                        : {}),
+                      ...(watermarkedUploadUrl
+                        ? { watermarked: { uploadUrl: watermarkedUploadUrl, headers: {} } }
+                        : {}),
+                    },
+                  }
+                : {}),
             },
           };
         } catch (gErr: any) {
@@ -264,7 +427,15 @@ export async function syncByosGalleryMetadataAction(
     // Verify tenant ownership of this selection board
     const board = await prisma.clientSelection.findFirst({
       where: { id: validated.selectionId, tenantId, deletedAt: null },
-      select: { id: true, customerId: true, eventBookingId: true, status: true },
+      select: {
+        id: true,
+        customerId: true,
+        eventBookingId: true,
+        status: true,
+        galleryMode: true,
+        driveOriginalsFolderId: true,
+        driveOriginalsShared: true,
+      },
     });
 
     if (!board) {
@@ -295,33 +466,51 @@ export async function syncByosGalleryMetadataAction(
         )
       );
 
-    // 2. Automate Google Drive Permissions (role: reader, type: anyone) asynchronously
-    if (isGoogleDrive && integration?.credentials) {
-      // Make integration's configured parent folder public if present
-      if (integration.credentials.folderId) {
-        makeFolderPublic(integration.credentials.folderId, integration.credentials).catch((err) =>
-          console.warn('[BYOS_SYNC_MAKE_PARENT_FOLDER_PUBLIC_WARN]', err?.message)
-        );
-      }
+    // 2. Automate Google Drive Permissions cleanly:
+    // For Stage 4A isolated derivative boards, NEVER publicize originalsFolderId or parent folder!
+    // Only publicize watermarked derivative IDs (or legacy flat photos without Stage 4A derivatives).
+    const isIsolatedDriveBoard = Boolean(board.driveOriginalsFolderId) ||
+      validated.foldersData.some((f) => f.photos.some((p) => Boolean(p.derivativesVersion)));
 
-      // Make any subfolder externalFolderIds public if present
-      for (const f of validated.foldersData) {
-        if (f.externalFolderId) {
-          makeFolderPublic(f.externalFolderId, integration.credentials).catch((err) =>
-            console.warn('[BYOS_SYNC_MAKE_SUBFOLDER_PUBLIC_WARN]', err?.message)
+    if (isGoogleDrive && integration?.credentials) {
+      if (!isIsolatedDriveBoard) {
+        if (integration.credentials.folderId) {
+          makeFolderPublic(integration.credentials.folderId, integration.credentials).catch((err) =>
+            console.warn('[BYOS_SYNC_MAKE_PARENT_FOLDER_PUBLIC_WARN]', err?.message)
           );
         }
-      }
 
-      // Collect Google Drive file IDs from photo URLs and batch-update permissions asynchronously
-      const driveAssetIds = validated.foldersData
-        .flatMap((f) => f.photos.map((p) => extractGoogleDriveId(p.byosUrl)))
-        .filter((id): id is string => Boolean(id));
+        for (const f of validated.foldersData) {
+          if (f.externalFolderId) {
+            makeFolderPublic(f.externalFolderId, integration.credentials).catch((err) =>
+              console.warn('[BYOS_SYNC_MAKE_SUBFOLDER_PUBLIC_WARN]', err?.message)
+            );
+          }
+        }
 
-      if (driveAssetIds.length > 0) {
-        batchMakeDriveAssetsPublic(driveAssetIds, integration.credentials).catch((err) =>
-          console.warn('[BYOS_SYNC_BATCH_DRIVE_PUBLIC_WARN]', err?.message)
-        );
+        const driveAssetIds = validated.foldersData
+          .flatMap((f) => f.photos.map((p) => extractGoogleDriveId(p.byosUrl)))
+          .filter((id): id is string => Boolean(id));
+
+        if (driveAssetIds.length > 0) {
+          batchMakeDriveAssetsPublic(driveAssetIds, integration.credentials).catch((err) =>
+            console.warn('[BYOS_SYNC_BATCH_DRIVE_PUBLIC_WARN]', err?.message)
+          );
+        }
+      } else {
+        const legacyOnlyDriveIds = validated.foldersData
+          .flatMap((f) =>
+            f.photos
+              .filter((p) => !p.derivativesVersion)
+              .map((p) => extractGoogleDriveId(p.byosUrl))
+          )
+          .filter((id): id is string => Boolean(id));
+
+        if (legacyOnlyDriveIds.length > 0) {
+          batchMakeDriveAssetsPublic(legacyOnlyDriveIds, integration.credentials).catch((err) =>
+            console.warn('[BYOS_SYNC_LEGACY_DRIVE_PUBLIC_WARN]', err?.message)
+          );
+        }
       }
     }
 
@@ -346,6 +535,9 @@ export async function syncByosGalleryMetadataAction(
           folderId: string;
           filename: string;
           url: string;
+          previewStorageKey: string | null;
+          watermarkedStorageKey: string | null;
+          derivativesVersion: number | null;
           isSelected: boolean;
           aspectRatio: number;
           width: number | null;
@@ -363,6 +555,9 @@ export async function syncByosGalleryMetadataAction(
           sizeBytes: bigint;
           url: string;
           folderPath: string;
+          previewStorageKey: string | null;
+          watermarkedStorageKey: string | null;
+          derivativesVersion: number | null;
         }> = [];
 
         for (let folderIdx = 0; folderIdx < validated.foldersData.length; folderIdx++) {
@@ -416,6 +611,9 @@ export async function syncByosGalleryMetadataAction(
                 folderId: folder.id,
                 filename: photo.filename,
                 url: directUrl,
+                previewStorageKey: photo.previewStorageKey || null,
+                watermarkedStorageKey: photo.watermarkedStorageKey || null,
+                derivativesVersion: photo.derivativesVersion ?? null,
                 isSelected: false,
                 aspectRatio: photo.aspectRatio || 1.0,
                 width: photo.width ? Math.round(photo.width) : null,
@@ -440,6 +638,9 @@ export async function syncByosGalleryMetadataAction(
                   sizeBytes: BigInt(Math.max(0, Math.round(photo.sizeBytes || 0))),
                   url: directUrl,
                   folderPath: cleanFolderName,
+                  previewStorageKey: photo.previewStorageKey || null,
+                  watermarkedStorageKey: photo.watermarkedStorageKey || null,
+                  derivativesVersion: photo.derivativesVersion ?? null,
                 });
               }
             }
@@ -499,7 +700,7 @@ export async function syncByosGalleryMetadataAction(
           }
         }
 
-        // 4. Transition board status if in DRAFT
+        // 4. Transition board status if in DRAFT (covers both SELECTION and DELIVERY)
         if (board.status === 'DRAFT') {
           await tx.clientSelection.update({
             where: { id: board.id },

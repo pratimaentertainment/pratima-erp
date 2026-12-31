@@ -103,6 +103,7 @@ import {
 import { recordBookingRawBackupAndUnlockPayoutsAction } from '@/actions/data-ingestion.actions';
 import { createSelectionBoardAction } from '@/actions/selection.actions';
 import { ByosFolderUploader } from '@/components/gallery/byos-folder-uploader';
+import { DriveFolderAccessControls } from '@/components/gallery/drive-folder-access-controls';
 import {
   hasPaymentDetails,
   buildPaymentShareWhatsAppText,
@@ -3438,6 +3439,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                             <span>{t('bookings.markSelectionCompleted')}</span>
                           </Button>
                         </div>
+
+                        <DriveFolderAccessControls
+                          selectionId={sel.id}
+                          allowDownloads={Boolean(sel.allowDownloads)}
+                          driveOriginalsFolderId={sel.driveOriginalsFolderId}
+                          drivePreviewFolderId={sel.drivePreviewFolderId}
+                          driveOriginalsShared={Boolean(sel.driveOriginalsShared)}
+                          drivePreviewShared={Boolean(sel.drivePreviewShared)}
+                          isStoragePurged={Boolean(sel.isStoragePurged)}
+                        />
                       </div>
                     );
                   })

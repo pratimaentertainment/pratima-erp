@@ -98,17 +98,20 @@ export function BillingPlansTable({
   const selectedCycle: 'MONTHLY' | 'ANNUAL' = isAnnual ? 'ANNUAL' : 'MONTHLY';
 
   useEffect(() => {
-    try {
-      if (initialDealerCode) {
-        setDealerCode(initialDealerCode);
-        localStorage.setItem('pratima_ref_code', initialDealerCode);
-      } else if (isFirstPaymentDiscountEligible) {
-        const saved = localStorage.getItem('pratima_ref_code');
-        if (saved && !dealerCode) {
-          setDealerCode(saved);
+    const timer = setTimeout(() => {
+      try {
+        if (initialDealerCode) {
+          setDealerCode(initialDealerCode);
+          localStorage.setItem('pratima_ref_code', initialDealerCode);
+        } else if (isFirstPaymentDiscountEligible) {
+          const saved = localStorage.getItem('pratima_ref_code');
+          if (saved && !dealerCode) {
+            setDealerCode(saved);
+          }
         }
-      }
-    } catch {}
+      } catch {}
+    }, 0);
+    return () => clearTimeout(timer);
   }, [initialDealerCode, isFirstPaymentDiscountEligible]);
 
   const toggleAddon = (featureKey: string) => {
@@ -498,8 +501,8 @@ export function BillingPlansTable({
               <h3 className="text-base sm:text-lg font-bold font-heading text-foreground">
                 AI Face Recognition &amp; Smart Photo Delivery
               </h3>
-              <Badge variant="outline" className="text-[10px] font-mono border-primary/30 bg-primary/10 text-primary">
-                Pay-Per-Event
+              <Badge variant="outline" className="text-[10px] font-mono border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                Coming Soon — AI Face Search launching in next update
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
@@ -521,22 +524,25 @@ export function BillingPlansTable({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border/40">
-          <RazorpayCheckoutButton
-            purchaseType="PER_EVENT_AI"
-            buttonText="Buy Single Event Credit (₹149 + GST)"
+          <Button
+            type="button"
+            disabled
             variant="outline"
             size="sm"
-            className="text-xs border-primary/30 text-foreground hover:bg-primary/5"
-          />
-          <RazorpayCheckoutButton
-            purchaseType="AI_CREDIT_PACK"
-            addonFeatureKey="AI_FACE_RECOGNITION_PACK_10"
-            buttonText="Buy 10-Event Pack (₹1,199 + GST — Save 20%)"
+            className="text-xs border-primary/30 text-muted-foreground opacity-70 cursor-not-allowed"
+          >
+            Buy Single Event Credit (₹149 + GST) — Coming Soon
+          </Button>
+          <Button
+            type="button"
+            disabled
             size="sm"
-            className="text-xs font-bold"
-          />
-          <span className="text-[11px] text-muted-foreground">
-            • Credits never expire • Instant wallet activation via Razorpay
+            className="text-xs font-bold opacity-70 cursor-not-allowed"
+          >
+            Buy 10-Event Pack (₹1,199 + GST) — Coming Soon
+          </Button>
+          <span className="text-[11px] text-amber-700 dark:text-amber-300 font-medium">
+            • AI Face Search checkout is temporarily paused until the matching engine launches in the next update.
           </span>
         </div>
       </div>
