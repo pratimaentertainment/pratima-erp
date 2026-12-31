@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { Inter, Geist, Noto_Sans_Devanagari } from 'next/font/google';
+import { Inter, Geist } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { ThemeProvider } from '@/components/theme-provider';
 import { cn } from "@/lib/utils";
@@ -8,9 +9,29 @@ import { AutoLogout } from '@/components/auth/auto-logout';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
-const notoDevanagari = Noto_Sans_Devanagari({
-  subsets: ['devanagari'],
-  weight: ['400', '500', '600', '700'],
+const notoDevanagari = localFont({
+  src: [
+    {
+      path: './fonts/noto-sans-devanagari/noto-sans-devanagari-devanagari-400-normal.woff2',
+      weight: '400',
+      style: 'normal',
+    },
+    {
+      path: './fonts/noto-sans-devanagari/noto-sans-devanagari-devanagari-500-normal.woff2',
+      weight: '500',
+      style: 'normal',
+    },
+    {
+      path: './fonts/noto-sans-devanagari/noto-sans-devanagari-devanagari-600-normal.woff2',
+      weight: '600',
+      style: 'normal',
+    },
+    {
+      path: './fonts/noto-sans-devanagari/noto-sans-devanagari-devanagari-700-normal.woff2',
+      weight: '700',
+      style: 'normal',
+    },
+  ],
   display: 'swap',
   variable: '--font-devanagari',
 });
