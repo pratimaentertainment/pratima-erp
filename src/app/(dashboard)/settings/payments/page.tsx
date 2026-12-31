@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { getStudioPaymentDetailsAction } from '@/actions/payment-settings.actions';
+import { getTenantGuestPaymentSettingsAction } from '@/actions/guest-payment.actions';
 import { PaymentSettingsClient } from './payment-settings-client';
 import { PaymentSettingsRestrictedView, PaymentSettingsShell } from './payment-settings-shell';
 import type { Metadata } from 'next';
@@ -18,7 +19,10 @@ export default async function PaymentSettingsPage() {
     redirect('/login');
   }
 
-  const res = await getStudioPaymentDetailsAction();
+  const [res, gatewayRes] = await Promise.all([
+    getStudioPaymentDetailsAction(),
+    getTenantGuestPaymentSettingsAction(),
+  ]);
 
   if (!res.success || !res.data) {
     return <PaymentSettingsRestrictedView errorMessage={res.error} />;
@@ -29,6 +33,7 @@ export default async function PaymentSettingsPage() {
       <PaymentSettingsClient
         studioName={res.data.studioName}
         initialDetails={res.data.paymentDetails}
+        initialGatewaySettings={gatewayRes.success && gatewayRes.data ? gatewayRes.data : null}
       />
     </PaymentSettingsShell>
   );

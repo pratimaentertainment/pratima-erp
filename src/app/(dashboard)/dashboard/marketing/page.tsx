@@ -2,11 +2,13 @@ import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { getGuestLeadsAction } from '@/actions/marketing.actions';
+import { listTenantGuestPhotoOrdersAction } from '@/actions/guest-payment.actions';
 import { GuestLeadsClient } from './guest-leads-client';
 import { FeatureLockGate } from '@/components/billing/feature-lock-gate';
 import { getTenantEntitlements } from '@/services/billing/entitlement.service';
 import { RoleService } from '@/services/role.service';
 import { canManageGuestPortal } from '@/lib/portal/guest-portal-rbac';
+import { canManagePaymentSettings } from '@/lib/payments/payment-rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,7 +77,7 @@ export default async function MarketingHubPage() {
     user?.id ? RoleService.getEffectivePermissions(user.id) : Promise.resolve([]),
   ]);
 
-  const canTogglePortal = canManageGuestPortal({
+  const paymentPermCtx = {
     sessionRole: user?.role,
     dbUserRole: dbUser?.role,
     tenantRoleNames: dbRoles.map((ur) => ur.role.name),
@@ -84,14 +86,22 @@ export default async function MarketingHubPage() {
     isActiveUser: Boolean(dbUser && dbUser.isActive),
     sessionTenantId: tenantId || null,
     userTenantId: dbUser?.tenantId || null,
-  });
+  };
+
+  const canTogglePortal = canManageGuestPortal(paymentPermCtx);
+  const canManagePaymentOrders = canManagePaymentSettings(paymentPermCtx);
 
   const studioName =
     tenant?.tradeName || tenant?.companyLegalName || tenant?.name || 'Pratima Photography Studio';
 
-  // Fetch guest leads using the server action
-  const leadsResponse = await getGuestLeadsAction(tenantId);
+  // Fetch guest leads (and guest photo orders only if authorized to manage payments)
+  const [leadsResponse, ordersResponse] = await Promise.all([
+    getGuestLeadsAction(tenantId),
+    canManagePaymentOrders ? listTenantGuestPhotoOrdersAction() : Promise.resolve(null),
+  ]);
   const initialLeads = leadsResponse.success && leadsResponse.data ? leadsResponse.data : [];
+  const initialOrders =
+    ordersResponse && ordersResponse.success && ordersResponse.data ? ordersResponse.data : [];
 
   return (
     <FeatureLockGate featureKey="GOOGLE_BUSINESS" isUnlocked={isUnlocked}>
@@ -103,6 +113,8 @@ export default async function MarketingHubPage() {
           universalQrCode={tenant?.universalStudioQrCode || ''}
           isGuestPortalEnabled={Boolean(tenant?.isAIGuestPortalEnabled)}
           canTogglePortal={canTogglePortal}
+          canManagePaymentOrders={canManagePaymentOrders}
+          initialOrders={initialOrders}
         />
       </div>
     </FeatureLockGate>

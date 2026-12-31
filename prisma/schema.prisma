@@ -526,6 +526,8 @@ model Tenant {
   dealerCommissions          DealerCommissionLedger[]
   freelancers                Freelancer[]
   supportTickets             SupportTicket[]
+  paymentGateway             TenantPaymentGateway?
+  guestPhotoOrders           GuestPhotoOrder[]
 
   @@index([referredByDealerId])
 
@@ -3307,4 +3309,66 @@ model SupportTicket {
 
   @@index([tenantId, createdAt])
   @@index([status, createdAt])
+}
+
+// ==============================================================================
+// STAGE 4B: TENANT-OWNED GUEST PHOTO PAYMENTS & ISOLATED ORDER LEDGER
+// ==============================================================================
+
+model TenantPaymentGateway {
+  id                     String   @id @default(cuid())
+  tenantId               String   @unique @db.Uuid
+  tenant                 Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  guestDeliveryMode      String   @default("PAID_UNLOCK") // PAID_UNLOCK | FREE_WATERMARKED | FREE_ALL
+  manualUpiEnabled       Boolean  @default(false)
+  razorpayEnabled        Boolean  @default(false)
+  razorpayMode           String   @default("TEST") // TEST | LIVE
+  razorpayKeyId          String?
+  encryptedKeySecret     String?  @db.Text
+  encryptedWebhookSecret String?  @db.Text
+  defaultPhotoPricePaise Int      @default(0)
+  maxDownloadsPerOrder   Int      @default(5)
+  accessExpiryDays       Int      @default(30)
+  updatedByUserId        String?  @db.Uuid
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+}
+
+model GuestPhotoOrder {
+  id                String    @id @default(cuid())
+  tenantId          String    @db.Uuid
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderNumber       String    @unique
+  guestLeadId       String    @db.Uuid
+  eventBookingId    String?   @db.Uuid
+  selectionId       String?   @db.Uuid
+  scopeType         String    @default("GUEST_MATCHED_ITEMS") // Strictly GUEST_MATCHED_ITEMS
+  buyerName         String
+  buyerPhone        String
+  buyerEmail        String?
+  amountPaise       Int
+  unitPricePaise    Int
+  currency          String    @default("INR")
+  itemCount         Int
+  itemRefs          Json
+  paymentMethod     String // RAZORPAY_BYOP | MANUAL_UPI
+  status            String    @default("PENDING") // PENDING | AWAITING_VERIFICATION | PAID | FAILED | REJECTED | REFUNDED | EXPIRED
+  razorpayOrderId   String?   @unique
+  razorpayPaymentId String?   @unique
+  razorpaySignature String?
+  upiUtrNumber      String?
+  upiSubmittedAt    DateTime?
+  verifiedByUserId  String?   @db.Uuid
+  verifiedAt        DateTime?
+  rejectionReason   String?
+  accessTokenHash   String
+  accessExpiresAt   DateTime?
+  downloadCount     Int       @default(0)
+  maxDownloads      Int       @default(5)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, guestLeadId, status])
+  @@index([tenantId, upiUtrNumber])
 }

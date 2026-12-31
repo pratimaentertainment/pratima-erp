@@ -16,7 +16,12 @@ export const proxy = auth((req) => {
   const { nextUrl } = req;
   const pathname = nextUrl.pathname;
 
-  if (pathname === '/api/health' || pathname === '/api/internal/stream-manifest') {
+  if (
+    pathname === '/api/health' ||
+    pathname === '/api/internal/stream-manifest' ||
+    pathname.startsWith('/api/guest/payments/') ||
+    pathname.startsWith('/api/webhooks/razorpay-tenant/')
+  ) {
     return NextResponse.next();
   }
 

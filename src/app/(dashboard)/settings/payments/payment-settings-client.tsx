@@ -14,6 +14,11 @@ import {
   Info,
   CheckCircle2,
   AlertCircle,
+  KeyRound,
+  Copy,
+  Check,
+  Sparkles,
+  Lock,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -21,6 +26,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { updateStudioPaymentDetailsAction } from '@/actions/payment-settings.actions';
+import {
+  saveTenantGuestPaymentSettingsAction,
+  type TenantGuestPaymentSettingsDTO,
+} from '@/actions/guest-payment.actions';
+import { type GuestDeliveryMode } from '@/lib/payments/guest-payment-utils';
 import {
   paymentDetailsFormSchema,
   buildUpiPayUri,
@@ -32,15 +42,58 @@ import { useTranslation } from '@/providers/i18n-context';
 interface PaymentSettingsClientProps {
   studioName: string;
   initialDetails: StudioPaymentDetails;
+  initialGatewaySettings?: TenantGuestPaymentSettingsDTO | null;
 }
 
 export function PaymentSettingsClient({
   studioName,
   initialDetails,
+  initialGatewaySettings = null,
 }: PaymentSettingsClientProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const [isSaving, setIsSaving] = React.useState(false);
+
+  // Guest Photo Checkout & Paid Delivery (BYOP Razorpay + Manual UPI) state
+  const [isSavingGateway, setIsSavingGateway] = React.useState(false);
+  const [copiedWebhook, setCopiedWebhook] = React.useState(false);
+  const [guestDeliveryMode, setGuestDeliveryMode] = React.useState<GuestDeliveryMode>(
+    initialGatewaySettings?.guestDeliveryMode || 'PAID_UNLOCK'
+  );
+  const [manualUpiEnabled, setManualUpiEnabled] = React.useState<boolean>(
+    Boolean(initialGatewaySettings?.manualUpiEnabled)
+  );
+  const [razorpayEnabled, setRazorpayEnabled] = React.useState<boolean>(
+    Boolean(initialGatewaySettings?.razorpayEnabled)
+  );
+  const [razorpayMode, setRazorpayMode] = React.useState<'TEST' | 'LIVE'>(
+    initialGatewaySettings?.razorpayMode || 'TEST'
+  );
+  const [razorpayKeyId, setRazorpayKeyId] = React.useState<string>(
+    initialGatewaySettings?.razorpayKeyId || ''
+  );
+  const [razorpayKeySecret, setRazorpayKeySecret] = React.useState<string>('');
+  const [razorpayWebhookSecret, setRazorpayWebhookSecret] = React.useState<string>('');
+  const [hasKeySecret, setHasKeySecret] = React.useState<boolean>(
+    Boolean(initialGatewaySettings?.hasKeySecret)
+  );
+  const [hasWebhookSecret, setHasWebhookSecret] = React.useState<boolean>(
+    Boolean(initialGatewaySettings?.hasWebhookSecret)
+  );
+  const [defaultPhotoPriceRupees, setDefaultPhotoPriceRupees] = React.useState<string>(
+    initialGatewaySettings?.defaultPhotoPricePaise
+      ? String(Math.round(initialGatewaySettings.defaultPhotoPricePaise / 100))
+      : '99'
+  );
+  const [maxDownloadsPerOrder, setMaxDownloadsPerOrder] = React.useState<string>(
+    String(initialGatewaySettings?.maxDownloadsPerOrder ?? 5)
+  );
+  const [accessExpiryDays, setAccessExpiryDays] = React.useState<string>(
+    String(initialGatewaySettings?.accessExpiryDays ?? 30)
+  );
+  const [hasSavedTenantUpi, setHasSavedTenantUpi] = React.useState<boolean>(
+    Boolean(initialGatewaySettings?.hasTenantUpiConfigured || initialDetails.upiId)
+  );
 
   const [accountHolderName, setAccountHolderName] = React.useState(
     initialDetails.accountHolderName || ''
@@ -117,6 +170,7 @@ export function PaymentSettingsClient({
         toast.error(res.error || t('settings.payments.toastSaveFailed'));
         return;
       }
+      setHasSavedTenantUpi(Boolean(liveDraft.upiId && liveDraft.upiId.trim()));
       toast.success(t('settings.payments.toastSaved'));
       router.refresh();
     } catch (err: any) {
@@ -127,7 +181,8 @@ export function PaymentSettingsClient({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div className="space-y-8">
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left Column: Inputs */}
       <div className="lg:col-span-7 space-y-6">
         <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 px-4 py-3 flex items-start gap-2.5 text-xs text-muted-foreground">
@@ -452,5 +507,329 @@ export function PaymentSettingsClient({
         </Card>
       </div>
     </form>
+
+      {/* Guest Photo Checkout & Paid Delivery (100% Direct to Studio) */}
+      <Card className="shadow-2xs border-primary/20">
+        <CardHeader className="pb-4 border-b bg-muted/20">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-primary" />
+                <span>{t('settings.payments.guestGatewayTitle')}</span>
+              </CardTitle>
+              <CardDescription className="text-xs mt-1">
+                {t('settings.payments.guestGatewayDesc')}
+              </CardDescription>
+            </div>
+            <Badge variant="outline" className="w-fit text-[11px] border-emerald-500/40 text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 gap-1">
+              <Lock className="w-3 h-3" />
+              <span>{t('settings.payments.directToStudioBadge')}</span>
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-5">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const parsedRupees = Number(defaultPhotoPriceRupees);
+              const pricePaise = Number.isFinite(parsedRupees)
+                ? Math.round(parsedRupees * 100)
+                : 0;
+
+              setIsSavingGateway(true);
+              try {
+                const res = await saveTenantGuestPaymentSettingsAction({
+                  guestDeliveryMode,
+                  manualUpiEnabled,
+                  razorpayEnabled,
+                  razorpayMode,
+                  razorpayKeyId: razorpayKeyId.trim() || null,
+                  razorpayKeySecret: razorpayKeySecret.trim() || null,
+                  razorpayWebhookSecret: razorpayWebhookSecret.trim() || null,
+                  defaultPhotoPricePaise: pricePaise,
+                  maxDownloadsPerOrder: Number(maxDownloadsPerOrder) || 5,
+                  accessExpiryDays: Number(accessExpiryDays) || 30,
+                });
+                if (!res.success || !res.data) {
+                  toast.error(res.error || t('settings.payments.guestGatewaySaveFailed'));
+                  return;
+                }
+                setHasKeySecret(res.data.hasKeySecret);
+                setHasWebhookSecret(res.data.hasWebhookSecret);
+                setHasSavedTenantUpi(res.data.hasTenantUpiConfigured);
+                setRazorpayKeySecret('');
+                setRazorpayWebhookSecret('');
+                toast.success(t('settings.payments.guestGatewaySaved'));
+                router.refresh();
+              } finally {
+                setIsSavingGateway(false);
+              }
+            }}
+            className="space-y-6"
+          >
+            {/* Delivery Mode & Pricing */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="space-y-1.5 md:col-span-2">
+                <Label htmlFor="guest-delivery-mode" className="text-xs font-semibold">
+                  {t('settings.payments.guestDeliveryModeLabel')}
+                </Label>
+                <select
+                  id="guest-delivery-mode"
+                  value={guestDeliveryMode}
+                  onChange={(e) => setGuestDeliveryMode(e.target.value as GuestDeliveryMode)}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-2xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  <option value="PAID_UNLOCK">{t('settings.payments.modePaidUnlock')}</option>
+                  <option value="FREE_WATERMARKED">{t('settings.payments.modeFreeWatermarked')}</option>
+                  <option value="FREE_ALL">{t('settings.payments.modeFreeAll')}</option>
+                </select>
+                <p className="text-[11px] text-muted-foreground">
+                  {t('settings.payments.guestDeliveryModeHint')}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="default-photo-price" className="text-xs font-semibold">
+                  {t('settings.payments.defaultPhotoPriceLabel')}
+                </Label>
+                <Input
+                  id="default-photo-price"
+                  type="number"
+                  min={0}
+                  max={100000}
+                  step={1}
+                  value={defaultPhotoPriceRupees}
+                  onChange={(e) => setDefaultPhotoPriceRupees(e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="max-downloads" className="text-xs font-semibold">
+                    {t('settings.payments.maxDownloadsLabel')}
+                  </Label>
+                  <Input
+                    id="max-downloads"
+                    type="number"
+                    min={1}
+                    max={25}
+                    value={maxDownloadsPerOrder}
+                    onChange={(e) => setMaxDownloadsPerOrder(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="access-expiry" className="text-xs font-semibold">
+                    {t('settings.payments.accessExpiryLabel')}
+                  </Label>
+                  <Input
+                    id="access-expiry"
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={accessExpiryDays}
+                    onChange={(e) => setAccessExpiryDays(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Payment Channels */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Manual UPI */}
+              <div className="p-4 rounded-xl border bg-muted/15 space-y-3">
+                <label className="flex items-start justify-between gap-3 cursor-pointer">
+                  <div>
+                    <p className="text-sm font-semibold">{t('settings.payments.manualUpiTitle')}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {t('settings.payments.manualUpiDesc')}
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={manualUpiEnabled}
+                    onChange={(e) => setManualUpiEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-primary mt-1 shrink-0"
+                  />
+                </label>
+
+                {!hasSavedTenantUpi && (
+                  <div className="p-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{t('settings.payments.saveUpiFirstWarning')}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* BYOP Razorpay */}
+              <div className="p-4 rounded-xl border bg-muted/15 space-y-3">
+                <label className="flex items-start justify-between gap-3 cursor-pointer">
+                  <div>
+                    <p className="text-sm font-semibold">{t('settings.payments.byopRazorpayTitle')}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {t('settings.payments.byopRazorpayDesc')}
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={razorpayEnabled}
+                    onChange={(e) => setRazorpayEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-primary mt-1 shrink-0"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Razorpay Credentials (AES-256-GCM Encrypted) */}
+            <div className="p-4 rounded-xl border space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-primary" />
+                  <span className="text-xs font-semibold uppercase tracking-wide">
+                    {t('settings.payments.razorpayCredentialsHeading')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={razorpayMode === 'TEST' ? 'default' : 'outline'}
+                    onClick={() => setRazorpayMode('TEST')}
+                    className="h-7 px-2.5 text-[11px]"
+                  >
+                    TEST
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={razorpayMode === 'LIVE' ? 'default' : 'outline'}
+                    onClick={() => setRazorpayMode('LIVE')}
+                    className="h-7 px-2.5 text-[11px]"
+                  >
+                    LIVE
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="rzp-key-id" className="text-xs font-semibold">
+                    {t('settings.payments.razorpayKeyIdLabel')}
+                  </Label>
+                  <Input
+                    id="rzp-key-id"
+                    value={razorpayKeyId}
+                    onChange={(e) => setRazorpayKeyId(e.target.value)}
+                    placeholder={razorpayMode === 'LIVE' ? 'rzp_live_xxxxxxxxxxxx' : 'rzp_test_xxxxxxxxxxxx'}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="rzp-key-secret" className="text-xs font-semibold">
+                      {t('settings.payments.razorpayKeySecretLabel')}
+                    </Label>
+                    {hasKeySecret && (
+                      <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
+                        {t('settings.payments.secretSavedBadge')}
+                      </Badge>
+                    )}
+                  </div>
+                  <Input
+                    id="rzp-key-secret"
+                    type="password"
+                    autoComplete="new-password"
+                    value={razorpayKeySecret}
+                    onChange={(e) => setRazorpayKeySecret(e.target.value)}
+                    placeholder={
+                      hasKeySecret
+                        ? t('settings.payments.secretLeaveBlankPlaceholder')
+                        : t('settings.payments.secretEnterPlaceholder')
+                    }
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="rzp-webhook-secret" className="text-xs font-semibold">
+                      {t('settings.payments.razorpayWebhookSecretLabel')}
+                    </Label>
+                    {hasWebhookSecret && (
+                      <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
+                        {t('settings.payments.secretSavedBadge')}
+                      </Badge>
+                    )}
+                  </div>
+                  <Input
+                    id="rzp-webhook-secret"
+                    type="password"
+                    autoComplete="new-password"
+                    value={razorpayWebhookSecret}
+                    onChange={(e) => setRazorpayWebhookSecret(e.target.value)}
+                    placeholder={
+                      hasWebhookSecret
+                        ? t('settings.payments.secretLeaveBlankPlaceholder')
+                        : t('settings.payments.webhookSecretEnterPlaceholder')
+                    }
+                  />
+                </div>
+              </div>
+
+              {initialGatewaySettings?.webhookUrl && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">
+                    {t('settings.payments.webhookUrlLabel')}
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      readOnly
+                      value={initialGatewaySettings.webhookUrl}
+                      className="font-mono text-xs bg-muted/40"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        navigator.clipboard.writeText(initialGatewaySettings.webhookUrl);
+                        setCopiedWebhook(true);
+                        toast.success(t('settings.payments.webhookCopiedToast'));
+                        setTimeout(() => setCopiedWebhook(false), 2000);
+                      }}
+                      className="shrink-0 gap-1.5"
+                    >
+                      {copiedWebhook ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{t('settings.payments.copyBtn')}</span>
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {t('settings.payments.webhookUrlHint')}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 rounded-lg border border-sky-500/20 bg-sky-500/5 text-[11px] text-sky-900 dark:text-sky-200 flex items-start gap-2">
+              <Info className="w-4 h-4 shrink-0 mt-0.5 text-sky-600 dark:text-sky-400" />
+              <span>{t('settings.payments.storageProviderPaidHint')}</span>
+            </div>
+
+            <div className="flex items-center justify-end">
+              <Button type="submit" disabled={isSavingGateway} className="px-6 font-semibold gap-2">
+                {isSavingGateway ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>
+                  {isSavingGateway
+                    ? t('settings.payments.savingGatewayBtn')
+                    : t('settings.payments.saveGatewayBtn')}
+                </span>
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
