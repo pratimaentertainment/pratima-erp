@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import { listAllSelectionBoardsAction } from '@/actions/selection.actions';
+import { prisma } from '@/lib/prisma';
 import { SelectionBoardsClient } from './selection-boards-client';
 import { FeatureLockGate } from '@/components/billing/feature-lock-gate';
 import { getTenantEntitlements } from '@/services/billing/entitlement.service';
@@ -41,11 +42,22 @@ function SelectionBoardsSkeleton() {
   );
 }
 
-async function SelectionBoardsDataLoader() {
-  const result = await listAllSelectionBoardsAction();
+async function SelectionBoardsDataLoader({ tenantId }: { tenantId: string }) {
+  const [result, tenant] = await Promise.all([
+    listAllSelectionBoardsAction(),
+    prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { id: true, slug: true },
+    }),
+  ]);
   const initialBoards = result.success && result.data ? (result.data as any[]) : [];
 
-  return <SelectionBoardsClient initialBoards={initialBoards} />;
+  return (
+    <SelectionBoardsClient
+      initialBoards={initialBoards}
+      tenantSlug={tenant?.slug || tenant?.id || tenantId}
+    />
+  );
 }
 
 export default async function SelectionBoardsPage() {
@@ -67,7 +79,7 @@ export default async function SelectionBoardsPage() {
     <FeatureLockGate featureKey="CLIENT_PROOFING" isUnlocked={isUnlocked}>
       <div className="p-6 max-w-7xl mx-auto space-y-6">
         <Suspense fallback={<SelectionBoardsSkeleton />}>
-          <SelectionBoardsDataLoader />
+          <SelectionBoardsDataLoader tenantId={user.tenantId} />
         </Suspense>
       </div>
     </FeatureLockGate>

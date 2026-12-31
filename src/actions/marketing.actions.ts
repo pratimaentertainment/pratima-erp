@@ -13,11 +13,13 @@ export interface MarketingGuestLeadItem {
   id: string;
   tenantId: string;
   bookingId: string | null;
+  selectionId: string | null;
   guestName: string;
   whatsappNumber: string;
   selfieImageUrl: string | null;
   isMatched: boolean;
   matchedPhotosCount: number;
+  paidOrdersCount: number;
   createdAt: string;
   updatedAt: string;
   booking: {
@@ -64,47 +66,64 @@ export async function getGuestLeadsAction(
       return { success: false, error: 'Access denied: Cross-tenant query forbidden' };
     }
 
-    const leads = await prisma.guestLead.findMany({
-      where: {
-        tenantId: resolvedTenantId,
-        deletedAt: null,
-      },
-      select: {
-        id: true,
-        tenantId: true,
-        bookingId: true,
-        guestName: true,
-        whatsappNumber: true,
-        selfieImageUrl: true,
-        isMatched: true,
-        matchedPhotosCount: true,
-        createdAt: true,
-        updatedAt: true,
-        booking: {
-          select: {
-            id: true,
-            title: true,
-            bookingNumber: true,
-            startDate: true,
-            endDate: true,
-            status: true,
+    const [leads, paidOrderCounts] = await Promise.all([
+      prisma.guestLead.findMany({
+        where: {
+          tenantId: resolvedTenantId,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          tenantId: true,
+          bookingId: true,
+          selectionId: true,
+          guestName: true,
+          whatsappNumber: true,
+          selfieImageUrl: true,
+          isMatched: true,
+          matchedPhotosCount: true,
+          createdAt: true,
+          updatedAt: true,
+          booking: {
+            select: {
+              id: true,
+              title: true,
+              bookingNumber: true,
+              startDate: true,
+              endDate: true,
+              status: true,
+            },
           },
         },
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
+        orderBy: {
+          createdAt: 'desc',
+        },
+      }),
+      prisma.guestPhotoOrder.groupBy({
+        by: ['guestLeadId'],
+        where: {
+          tenantId: resolvedTenantId,
+          status: 'PAID',
+        },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const paidCountByLead = new Map<string, number>(
+      paidOrderCounts.map((row) => [row.guestLeadId, row._count._all])
+    );
 
     const formattedLeads: MarketingGuestLeadItem[] = leads.map((lead) => ({
       id: lead.id,
       tenantId: lead.tenantId,
       bookingId: lead.bookingId,
+      selectionId: lead.selectionId,
       guestName: lead.guestName,
       whatsappNumber: lead.whatsappNumber,
       selfieImageUrl: lead.selfieImageUrl,
       isMatched: lead.isMatched,
       matchedPhotosCount: lead.matchedPhotosCount,
+      paidOrdersCount: paidCountByLead.get(lead.id) ?? 0,
       createdAt: lead.createdAt.toISOString(),
       updatedAt: lead.updatedAt.toISOString(),
       booking: lead.booking

@@ -104,6 +104,7 @@ import { recordBookingRawBackupAndUnlockPayoutsAction } from '@/actions/data-ing
 import { createSelectionBoardAction } from '@/actions/selection.actions';
 import { ByosFolderUploader } from '@/components/gallery/byos-folder-uploader';
 import { DriveFolderAccessControls } from '@/components/gallery/drive-folder-access-controls';
+import { FaceSearchControls } from '@/components/gallery/face-search-controls';
 import {
   hasPaymentDetails,
   buildPaymentShareWhatsAppText,
@@ -3448,6 +3449,12 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                           driveOriginalsShared={Boolean(sel.driveOriginalsShared)}
                           drivePreviewShared={Boolean(sel.drivePreviewShared)}
                           isStoragePurged={Boolean(sel.isStoragePurged)}
+                        />
+
+                        <FaceSearchControls
+                          selectionId={sel.id}
+                          selectionTitle={sel.title}
+                          guestPortalKey={tenantSlug || ''}
                         />
                       </div>
                     );

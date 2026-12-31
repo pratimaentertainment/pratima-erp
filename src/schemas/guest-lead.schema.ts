@@ -31,6 +31,11 @@ export const guestLeadSchema = z.object({
     .string()
     .optional()
     .or(z.literal('')),
+  selectionId: z
+    .string()
+    .uuid('Invalid gallery identifier')
+    .optional()
+    .or(z.literal('')),
   guestName: z
     .string()
     .trim()

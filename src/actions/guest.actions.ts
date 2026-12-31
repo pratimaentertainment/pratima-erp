@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { guestLeadSchema, type GuestLeadFormValues } from '@/schemas/guest-lead.schema';
 import { formatWhatsAppPhone } from '@/utils/whatsapp.utils';
 import { EventBookingStatus } from '@prisma/client';
+import { generateGuestMatchToken, hashMatchToken } from '@/lib/ai/face-search-utils';
 
 export interface SubmitGuestLeadResult {
   success: boolean;
@@ -13,6 +14,8 @@ export interface SubmitGuestLeadResult {
     guestName: string;
     whatsappNumber: string;
     eventTitle?: string;
+    matchToken: string;
+    matchReady: boolean;
   };
 }
 
@@ -58,7 +61,8 @@ export async function submitGuestLeadAction(
       return { success: false, error: firstError };
     }
 
-    const { bookingId, guestName, whatsappNumber, selfieImage, consentAccepted } = validationResult.data;
+    const { bookingId, selectionId, guestName, whatsappNumber, selfieImage, consentAccepted } =
+      validationResult.data;
     if (consentAccepted !== true) {
       return {
         success: false,
@@ -72,14 +76,42 @@ export async function submitGuestLeadAction(
       return { success: false, error: 'Invalid WhatsApp phone number' };
     }
 
-    // 4. Validate Event Booking correlation (if provided)
+    // 4. Validate optional ClientSelection correlation & Event Booking correlation
+    let validatedSelectionId: string | null = null;
+    let selectionEventBookingId: string | null = null;
+    let matchReady = false;
+
+    if (selectionId && selectionId.trim().length > 0) {
+      const selection = await prisma.clientSelection.findFirst({
+        where: {
+          id: selectionId.trim(),
+          tenantId,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          eventBookingId: true,
+          faceSearchCollection: {
+            select: { status: true },
+          },
+        },
+      });
+      if (selection) {
+        validatedSelectionId = selection.id;
+        selectionEventBookingId = selection.eventBookingId;
+        matchReady = selection.faceSearchCollection?.status === 'READY';
+      }
+    }
+
     let validatedBookingId: string | null = null;
     let eventTitle: string | undefined = undefined;
+    const candidateBookingId =
+      bookingId && bookingId.trim().length > 0 ? bookingId.trim() : selectionEventBookingId;
 
-    if (bookingId && bookingId.trim().length > 0) {
+    if (candidateBookingId) {
       const booking = await prisma.eventBooking.findFirst({
         where: {
-          id: bookingId,
+          id: candidateBookingId,
           tenantId,
           deletedAt: null,
           status: { not: EventBookingStatus.CANCELLED },
@@ -88,26 +120,51 @@ export async function submitGuestLeadAction(
           id: true,
           title: true,
           bookingNumber: true,
+          clientSelections: {
+            where: { tenantId, deletedAt: null },
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+            select: {
+              id: true,
+              faceSearchCollection: { select: { status: true } },
+            },
+          },
         },
       });
 
       if (booking) {
         validatedBookingId = booking.id;
         eventTitle = booking.title;
+        if (!validatedSelectionId) {
+          const readySelection = booking.clientSelections.find(
+            (s) => s.faceSearchCollection?.status === 'READY'
+          );
+          if (readySelection) {
+            validatedSelectionId = readySelection.id;
+            matchReady = true;
+          }
+        }
       }
     }
 
-    // 5. Securely persist Guest Lead into PostgreSQL with DPDP consent timestamp
+    // 5. Issue CSPRNG match token (hash-only persistence) and persist GuestLead with DPDP consent
+    const rawMatchToken = generateGuestMatchToken();
+    const matchTokenHash = hashMatchToken(rawMatchToken);
+    const matchTokenExpiresAt = new Date(Date.now() + 30 * 86_400_000);
+
     const guestLead = await prisma.guestLead.create({
       data: {
         tenantId,
         bookingId: validatedBookingId,
+        selectionId: validatedSelectionId,
         guestName: guestName.trim(),
         whatsappNumber: cleanPhone,
         selfieImageUrl: selfieImage,
         consentAcceptedAt: new Date(),
         isMatched: false,
         matchedPhotosCount: 0,
+        matchTokenHash,
+        matchTokenExpiresAt,
       },
     });
 
@@ -118,6 +175,8 @@ export async function submitGuestLeadAction(
         guestName: guestLead.guestName,
         whatsappNumber: guestLead.whatsappNumber,
         eventTitle,
+        matchToken: rawMatchToken,
+        matchReady,
       },
     };
   } catch (error: any) {

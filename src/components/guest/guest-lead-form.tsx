@@ -1,6 +1,8 @@
 'use client';
 
 import * as React from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { guestLeadSchema, type GuestLeadFormValues } from '@/schemas/guest-lead.schema';
@@ -35,6 +37,9 @@ export interface GuestLeadFormProps {
   studioName: string;
   studioLogoUrl?: string | null;
   activeEvents: ActiveEventOption[];
+  initialSelectionId?: string | null;
+  initialSelectionTitle?: string | null;
+  initialBookingId?: string | null;
 }
 
 /**
@@ -91,7 +96,11 @@ export function GuestLeadForm({
   studioName,
   studioLogoUrl,
   activeEvents,
+  initialSelectionId = null,
+  initialSelectionTitle = null,
+  initialBookingId = null,
 }: GuestLeadFormProps) {
+  const router = useRouter();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submissionError, setSubmissionError] = React.useState<string | null>(null);
   const [isSuccess, setIsSuccess] = React.useState(false);
@@ -99,14 +108,17 @@ export function GuestLeadForm({
     guestName: string;
     whatsappNumber: string;
     eventTitle?: string;
+    matchToken?: string;
+    matchReady?: boolean;
   } | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [isCompressing, setIsCompressing] = React.useState(false);
 
-  // Default to the first event if only 1 event is active
-  const defaultBookingId = activeEvents.length === 1 ? activeEvents[0].id : '';
+  // Default to explicit gallery's booking or single active event
+  const defaultBookingId =
+    initialBookingId || (activeEvents.length === 1 ? activeEvents[0].id : '');
 
   const {
     register,
@@ -119,6 +131,7 @@ export function GuestLeadForm({
     resolver: zodResolver(guestLeadSchema),
     defaultValues: {
       bookingId: defaultBookingId,
+      selectionId: initialSelectionId || '',
       guestName: '',
       whatsappNumber: '',
       selfieImage: '',
@@ -173,8 +186,14 @@ export function GuestLeadForm({
         guestName: values.guestName,
         whatsappNumber: res.data?.whatsappNumber || values.whatsappNumber,
         eventTitle: res.data?.eventTitle,
+        matchToken: res.data?.matchToken,
+        matchReady: res.data?.matchReady,
       });
       setIsSuccess(true);
+
+      if (res.data?.matchToken) {
+        router.push(`/guest/match/${encodeURIComponent(res.data.matchToken)}`);
+      }
     } catch (err: any) {
       setSubmissionError(err.message || 'An unexpected error occurred. Please try again.');
     } finally {
@@ -185,6 +204,7 @@ export function GuestLeadForm({
   const handleResetForAnotherGuest = () => {
     reset({
       bookingId: defaultBookingId,
+      selectionId: initialSelectionId || '',
       guestName: '',
       whatsappNumber: '',
       selfieImage: '',
@@ -252,9 +272,22 @@ export function GuestLeadForm({
         <div className="p-3 bg-primary/5 rounded-xl border border-primary/20 text-xs text-muted-foreground text-left flex items-start gap-2.5">
           <ShieldCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
           <span>
-            Once the photography team finishes uploading and reviewing the gallery, your event photo link will be shared on WhatsApp.
+            {submittedData.matchReady
+              ? 'This event gallery is indexed! Open your personal photo match page now to locate your photos.'
+              : 'Your personal match link is ready. Once the studio finishes indexing the gallery, open your link below or check WhatsApp.'}
           </span>
         </div>
+
+        {submittedData.matchToken && (
+          <Link
+            href={`/guest/match/${encodeURIComponent(submittedData.matchToken)}`}
+            className="w-full h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Open My Match Gallery</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        )}
 
         <button
           type="button"
@@ -291,6 +324,13 @@ export function GuestLeadForm({
         <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{submissionError}</span>
+        </div>
+      )}
+
+      {initialSelectionTitle && (
+        <div className="p-2.5 bg-primary/5 border border-primary/20 rounded-xl text-xs flex items-center justify-between gap-2">
+          <span className="text-muted-foreground">Event Gallery:</span>
+          <span className="font-semibold text-foreground truncate">{initialSelectionTitle}</span>
         </div>
       )}
 

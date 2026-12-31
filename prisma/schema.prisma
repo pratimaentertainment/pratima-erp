@@ -528,6 +528,8 @@ model Tenant {
   supportTickets             SupportTicket[]
   paymentGateway             TenantPaymentGateway?
   guestPhotoOrders           GuestPhotoOrder[]
+  faceSearchCollections      FaceSearchCollection[]
+  guestPhotoMatches          GuestPhotoMatch[]
 
   @@index([referredByDealerId])
 
@@ -2418,9 +2420,12 @@ model ClientSelection {
   driveOriginalsSharedAt   DateTime?
   driveFolderUrl           String?
 
-  items          SelectionItem[]
-  galleryFolders GalleryFolder[]
-  albumProjects  AlbumProject[]
+  items             SelectionItem[]
+  galleryFolders    GalleryFolder[]
+  albumProjects     AlbumProject[]
+  guestLeads        GuestLead[]
+  faceSearchCollection FaceSearchCollection?
+  guestPhotoMatches GuestPhotoMatch[]
 
   jobId              String?            @unique @db.Uuid
   postProductionJob  PostProductionJob? @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -2567,18 +2572,27 @@ model PhotoSelection {
 }
 
 model GuestLead {
-  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId  String        @db.Uuid
-  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  bookingId String?       @db.Uuid
-  booking   EventBooking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String           @db.Uuid
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bookingId   String?          @db.Uuid
+  booking     EventBooking?    @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  selectionId String?          @db.Uuid
+  selection   ClientSelection? @relation(fields: [selectionId], references: [id], onDelete: SetNull)
 
-  guestName          String
-  whatsappNumber     String
-  selfieImageUrl     String?   @db.Text
-  consentAcceptedAt  DateTime?
-  isMatched          Boolean   @default(false)
-  matchedPhotosCount Int       @default(0)
+  guestName               String
+  whatsappNumber          String
+  selfieImageUrl          String?   @db.Text
+  consentAcceptedAt       DateTime?
+  isMatched               Boolean   @default(false)
+  matchedPhotosCount      Int       @default(0)
+  matchTokenHash          String?
+  matchTokenExpiresAt     DateTime?
+  lastMatchAttemptAt      DateTime?
+  matchAttemptCount       Int       @default(0)
+  matchAttemptWindowStart DateTime?
+
+  photoMatches GuestPhotoMatch[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -2587,7 +2601,9 @@ model GuestLead {
   @@index([tenantId])
   @@index([tenantId, createdAt])
   @@index([bookingId])
+  @@index([selectionId])
   @@index([whatsappNumber])
+  @@index([matchTokenHash])
 }
 
 // ------------------------------------------------------
@@ -3371,4 +3387,65 @@ model GuestPhotoOrder {
   @@index([tenantId, status, createdAt])
   @@index([tenantId, guestLeadId, status])
   @@index([tenantId, upiUtrNumber])
+}
+
+model FaceSearchCollection {
+  id                String          @id @default(cuid())
+  tenantId          String          @db.Uuid
+  tenant            Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  selectionId       String          @unique @db.Uuid
+  selection         ClientSelection @relation(fields: [selectionId], references: [id], onDelete: Cascade)
+  eventBookingId    String?         @db.Uuid
+  provider          String          @default("AWS_REKOGNITION")
+  region            String          @default("ap-south-1")
+  collectionId      String          @unique
+  status            String          @default("NOT_STARTED") // NOT_STARTED | INDEXING | READY | ERROR | DELETED
+  indexedPhotoCount Int             @default(0)
+  indexedFaceCount  Int             @default(0)
+  lastError         String?         @db.Text
+  lastIndexedAt     DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  indexedFaces IndexedFace[]
+
+  @@index([tenantId, status])
+}
+
+model IndexedFace {
+  id              String               @id @default(cuid())
+  tenantId        String               @db.Uuid
+  collectionRowId String
+  collection      FaceSearchCollection @relation(fields: [collectionRowId], references: [id], onDelete: Cascade)
+  selectionId     String               @db.Uuid
+  photoId         String
+  photoSource     String // STORAGE_RECORD | GALLERY_PHOTO
+  providerFaceId  String
+  confidence      Float?
+  createdAt       DateTime             @default(now())
+
+  @@unique([collectionRowId, photoId, providerFaceId])
+  @@index([tenantId, selectionId, photoId])
+  @@index([collectionRowId, providerFaceId])
+}
+
+model GuestPhotoMatch {
+  id             String          @id @default(cuid())
+  tenantId       String          @db.Uuid
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  guestLeadId    String          @db.Uuid
+  guestLead      GuestLead       @relation(fields: [guestLeadId], references: [id], onDelete: Cascade)
+  selectionId    String          @db.Uuid
+  selection      ClientSelection @relation(fields: [selectionId], references: [id], onDelete: Cascade)
+  eventBookingId String?         @db.Uuid
+  photoId        String
+  photoSource    String // STORAGE_RECORD | GALLERY_PHOTO
+  similarity     Float
+  providerFaceId String?
+  matchedAt      DateTime        @default(now())
+
+  @@unique([guestLeadId, selectionId, photoId])
+  @@index([tenantId, guestLeadId, selectionId])
+  @@index([tenantId, selectionId, photoId])
 }

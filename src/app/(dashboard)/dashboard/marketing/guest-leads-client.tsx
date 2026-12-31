@@ -73,6 +73,7 @@ import {
   reviewManualUpiOrderAction,
   type TenantGuestPhotoOrderRow,
 } from '@/actions/guest-payment.actions';
+import { rotateGuestMatchLinkAction } from '@/actions/face-search.actions';
 import { useTranslation } from '@/providers/i18n-context';
 
 interface GuestLeadsClientProps {
@@ -112,6 +113,7 @@ export function GuestLeadsClient({
     accessExpiresAt?: string;
   } | null>(null);
   const [copiedToken, setCopiedToken] = React.useState<boolean>(false);
+  const [rotatingLeadId, setRotatingLeadId] = React.useState<string | null>(null);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<'ALL' | 'MATCHED' | 'PENDING'>('ALL');
   const [eventFilter, setEventFilter] = React.useState<string>('ALL');
@@ -789,27 +791,72 @@ export function GuestLeadsClient({
 
                       {/* AI Face Match Status */}
                       <TableCell>
-                        {lead.isMatched ? (
-                          <div className="space-y-1">
+                        <div className="space-y-1">
+                          {lead.isMatched ? (
                             <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 gap-1 text-[11px] font-medium">
                               <Sparkles className="h-3 w-3" />
                               <span>{t('marketing.matchedPhotosBadge', { count: lead.matchedPhotosCount })}</span>
                             </Badge>
-                          </div>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className="text-amber-600 dark:text-amber-400 border-amber-500/30 gap-1 text-[11px] font-normal"
-                          >
-                            <Clock className="h-3 w-3" />
-                            <span>{t('marketing.pendingMatchingBadge')}</span>
-                          </Badge>
-                        )}
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="text-amber-600 dark:text-amber-400 border-amber-500/30 gap-1 text-[11px] font-normal"
+                            >
+                              <Clock className="h-3 w-3" />
+                              <span>{t('marketing.pendingMatchingBadge')}</span>
+                            </Badge>
+                          )}
+                          {(lead.paidOrdersCount ?? 0) > 0 && (
+                            <div>
+                              <Badge variant="secondary" className="text-[10px] gap-1">
+                                <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
+                                <span>{t('marketing.paidOrdersCountBadge', { count: lead.paidOrdersCount })}</span>
+                              </Badge>
+                            </div>
+                          )}
+                        </div>
                       </TableCell>
 
                       {/* Actions Column with Click-to-WhatsApp Integration */}
                       <TableCell className="text-right pr-6">
                         <div className="flex items-center justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={rotatingLeadId === lead.id}
+                            onClick={async () => {
+                              setRotatingLeadId(lead.id);
+                              try {
+                                const res = await rotateGuestMatchLinkAction(lead.id);
+                                if (!res.success || !res.data) {
+                                  toast.error(res.error || t('marketing.rotateMatchFailed'));
+                                  return;
+                                }
+                                const cleanDigits = res.data.whatsappNumber.replace(/\D/g, '');
+                                const msg = `Hi ${res.data.guestName}, here is your private event photo gallery link from ${studioName}: ${res.data.matchUrl}`;
+                                navigator.clipboard?.writeText(res.data.matchUrl).catch(() => {});
+                                window.open(
+                                  `https://wa.me/${cleanDigits}?text=${encodeURIComponent(msg)}`,
+                                  '_blank',
+                                  'noopener,noreferrer'
+                                );
+                                toast.success(t('marketing.rotateMatchSuccessToast'));
+                              } finally {
+                                setRotatingLeadId(null);
+                              }
+                            }}
+                            className="h-8 px-2.5 text-xs gap-1.5"
+                            title={t('marketing.sendMatchGalleryBtn')}
+                          >
+                            {rotatingLeadId === lead.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Send className="h-3.5 w-3.5 text-primary" />
+                            )}
+                            <span>{t('marketing.sendMatchGalleryBtn')}</span>
+                          </Button>
+
                           <WhatsAppButton
                             phone={lead.whatsappNumber}
                             messageText={defaultPromoText}

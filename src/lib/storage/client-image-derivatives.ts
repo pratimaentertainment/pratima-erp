@@ -29,33 +29,42 @@ export type ClientDerivativeGenerationResult =
       watermarked: GeneratedDerivativeBlob;
     };
 
-function canvasToBlobWithFallback(
+function encodeCanvasBlob(
   canvas: HTMLCanvasElement,
+  mimeType: 'image/jpeg' | 'image/webp',
   quality: number
-): Promise<{ blob: Blob; ext: 'webp' | 'jpg'; mimeType: string }> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (webpBlob) => {
-        if (webpBlob && webpBlob.size > 0 && webpBlob.type === 'image/webp') {
-          resolve({ blob: webpBlob, ext: 'webp', mimeType: 'image/webp' });
-          return;
-        }
-        canvas.toBlob(
-          (jpegBlob) => {
-            if (jpegBlob && jpegBlob.size > 0) {
-              resolve({ blob: jpegBlob, ext: 'jpg', mimeType: 'image/jpeg' });
-              return;
-            }
-            reject(new Error('Canvas failed to encode derivative image blob.'));
-          },
-          'image/jpeg',
-          quality
-        );
-      },
-      'image/webp',
-      quality
-    );
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), mimeType, quality);
   });
+}
+
+async function canvasToBlobWithFallback(
+  canvas: HTMLCanvasElement,
+  quality: number,
+  preferredFormat: 'jpeg' | 'webp' = 'webp'
+): Promise<{ blob: Blob; ext: 'webp' | 'jpg'; mimeType: string }> {
+  if (preferredFormat === 'jpeg') {
+    const jpegBlob = await encodeCanvasBlob(canvas, 'image/jpeg', quality);
+    if (jpegBlob && jpegBlob.size > 0) {
+      return { blob: jpegBlob, ext: 'jpg', mimeType: 'image/jpeg' };
+    }
+    const webpFallback = await encodeCanvasBlob(canvas, 'image/webp', quality);
+    if (webpFallback && webpFallback.size > 0) {
+      return { blob: webpFallback, ext: 'webp', mimeType: 'image/webp' };
+    }
+    throw new Error('Canvas failed to encode derivative image blob.');
+  }
+
+  const webpBlob = await encodeCanvasBlob(canvas, 'image/webp', quality);
+  if (webpBlob && webpBlob.size > 0 && webpBlob.type === 'image/webp') {
+    return { blob: webpBlob, ext: 'webp', mimeType: 'image/webp' };
+  }
+  const jpegFallback = await encodeCanvasBlob(canvas, 'image/jpeg', quality);
+  if (jpegFallback && jpegFallback.size > 0) {
+    return { blob: jpegFallback, ext: 'jpg', mimeType: 'image/jpeg' };
+  }
+  throw new Error('Canvas failed to encode derivative image blob.');
 }
 
 function drawRepeatingStudioWatermark(
@@ -175,13 +184,14 @@ export async function generateClientImageDerivatives(
       return { skipped: true, reason: '2D canvas context unavailable.' };
     }
 
-    // Pass 1: Clean preview
+    // Pass 1: Clean preview in JPEG (0.84) for direct AWS Rekognition compatibility
     ctx.drawImage(decoded.source, 0, 0, scaled.width, scaled.height);
-    const previewEncoded = await canvasToBlobWithFallback(canvas, quality);
+    const previewQuality = Math.min(0.95, Math.max(0.5, options.quality ?? 0.84));
+    const previewEncoded = await canvasToBlobWithFallback(canvas, previewQuality, 'jpeg');
 
-    // Pass 2: Burned-in watermark copy over the already rendered clean image
+    // Pass 2: Compact burned-in watermark copy in WebP (with JPEG fallback)
     drawRepeatingStudioWatermark(ctx, scaled.width, scaled.height, options.watermarkText);
-    const watermarkedEncoded = await canvasToBlobWithFallback(canvas, quality);
+    const watermarkedEncoded = await canvasToBlobWithFallback(canvas, quality, 'webp');
 
     return {
       skipped: false,

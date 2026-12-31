@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { GuestLeadForm } from '@/components/guest/guest-lead-form';
 import { EventBookingStatus } from '@prisma/client';
 import { Sparkles, Camera, ShieldCheck, HeartHandshake } from 'lucide-react';
+import { extractSafeEventQuerySelectionId } from '@/lib/ai/face-search-utils';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 
@@ -15,6 +16,7 @@ function isValidUuid(val: string): boolean {
 
 interface PageProps {
   params: Promise<{ tenantId: string }>;
+  searchParams?: Promise<{ selection?: string }>;
 }
 
 async function resolveTenant(param: string) {
@@ -64,6 +66,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
 
 export default async function GuestPortalPage(props: PageProps) {
   const params = await props.params;
+  const resolvedSearchParams = props.searchParams ? await props.searchParams : {};
   const tenant = await resolveTenant(params.tenantId);
 
   if (!tenant) {
@@ -102,25 +105,42 @@ export default async function GuestPortalPage(props: PageProps) {
     );
   }
 
-  // Fetch active/recent event bookings for this studio to populate the event selector
-  const activeBookings = await prisma.eventBooking.findMany({
-    where: {
-      tenantId: tenant.id,
-      deletedAt: null,
-      status: { not: EventBookingStatus.CANCELLED },
-    },
-    select: {
-      id: true,
-      title: true,
-      bookingNumber: true,
-      startDate: true,
-      location: true,
-    },
-    orderBy: {
-      startDate: 'desc',
-    },
-    take: 25,
-  });
+  // Fetch active/recent event bookings & optional ?selection=<uuid> context
+  const candidateSelectionId = extractSafeEventQuerySelectionId(resolvedSearchParams?.selection);
+  const [activeBookings, requestedSelection] = await Promise.all([
+    prisma.eventBooking.findMany({
+      where: {
+        tenantId: tenant.id,
+        deletedAt: null,
+        status: { not: EventBookingStatus.CANCELLED },
+      },
+      select: {
+        id: true,
+        title: true,
+        bookingNumber: true,
+        startDate: true,
+        location: true,
+      },
+      orderBy: {
+        startDate: 'desc',
+      },
+      take: 25,
+    }),
+    candidateSelectionId
+      ? prisma.clientSelection.findFirst({
+          where: {
+            id: candidateSelectionId,
+            tenantId: tenant.id,
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            title: true,
+            eventBookingId: true,
+          },
+        })
+      : Promise.resolve(null),
+  ]);
 
   const activeEvents = activeBookings.map((b) => ({
     id: b.id,
@@ -177,6 +197,9 @@ export default async function GuestPortalPage(props: PageProps) {
           studioName={studioName}
           studioLogoUrl={tenant.logoUrl}
           activeEvents={activeEvents}
+          initialSelectionId={requestedSelection?.id || null}
+          initialSelectionTitle={requestedSelection?.title || null}
+          initialBookingId={requestedSelection?.eventBookingId || null}
         />
 
         {/* Trust & Privacy Assurance */}

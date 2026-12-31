@@ -187,7 +187,16 @@ export async function validateGuestOrderItemRefs(params: {
     }
   }
 
-  const [storageMatches, photoMatches, selectionItemMatches] = await Promise.all([
+  const [guestPhotoMatches, storageMatches, photoMatches, selectionItemMatches] = await Promise.all([
+    prisma.guestPhotoMatch.findMany({
+      where: {
+        tenantId: params.tenantId,
+        guestLeadId: guestLead.id,
+        ...(params.selectionId ? { selectionId: params.selectionId } : {}),
+        photoId: { in: candidateRefs },
+      },
+      select: { photoId: true },
+    }),
     prisma.storageRecord.findMany({
       where: {
         id: { in: candidateRefs },
@@ -240,6 +249,20 @@ export async function validateGuestOrderItemRefs(params: {
     }),
   ]);
 
+  // Strict per-guest face-match entitlement check: fail closed unless EVERY requested photo
+  // belongs to this exact guest's verified GuestPhotoMatch set.
+  const guestMatchedSet = new Set(guestPhotoMatches.map((m) => m.photoId));
+  for (const ref of candidateRefs) {
+    if (!guestMatchedSet.has(ref)) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          'Strict isolation check failed: you may only order photos that matched your own face search.',
+      };
+    }
+  }
+
   const verifiedSet = new Set<string>([
     ...storageMatches.map((r) => r.id),
     ...photoMatches.map((r) => r.id),
@@ -255,10 +278,6 @@ export async function validateGuestOrderItemRefs(params: {
       };
     }
   }
-
-  // STAGE 4C EXTENSION POINT: once GuestPhotoMatch is introduced, intersect `verifiedSet`
-  // against verified GuestPhotoMatch rows for `(tenantId, guestLeadId)` so only face-matched
-  // photos for this exact guest can ever be purchased or unlocked.
 
   return {
     ok: true,

@@ -45,6 +45,7 @@ import { forcePublicizeGalleryAction } from '@/actions/byos-sync.actions';
 import { UniversalUploaderModal } from '@/components/media/universal-uploader-modal';
 import { DriveFolderAccessControls } from '@/components/gallery/drive-folder-access-controls';
 import { ByosFolderUploader } from '@/components/gallery/byos-folder-uploader';
+import { FaceSearchControls } from '@/components/gallery/face-search-controls';
 import { toast } from 'sonner';
 import { useTranslation } from '@/providers/i18n-context';
 
@@ -122,6 +123,7 @@ export interface SelectionBoardItem {
 
 interface SelectionBoardsClientProps {
   initialBoards: SelectionBoardItem[];
+  tenantSlug?: string;
 }
 
 export interface SelectionExportItem {
@@ -150,7 +152,7 @@ export interface SelectionExportData {
   [key: string]: unknown;
 }
 
-export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientProps) {
+export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBoardsClientProps) {
   const { t, locale } = useTranslation();
   const [boards, setBoards] = useState<SelectionBoardItem[]>(initialBoards);
   const [isPending, startTransition] = useTransition();
@@ -1026,6 +1028,13 @@ export function SelectionBoardsClient({ initialBoards }: SelectionBoardsClientPr
                           <Eye className="w-3.5 h-3.5" />
                           <span>{t('selections.reviewBtn')}</span>
                         </Button>
+
+                        <FaceSearchControls
+                          selectionId={board.id}
+                          selectionTitle={board.title}
+                          guestPortalKey={tenantSlug || ''}
+                          compact
+                        />
 
                         {/* Export for Lightroom */}
                         <Button
