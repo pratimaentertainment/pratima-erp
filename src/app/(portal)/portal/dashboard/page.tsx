@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { getClientPortalSession } from '@/actions/portal-auth.actions';
 import { filterClientVisibleBoards, resolveActionCenterCta } from '@/lib/portal/client-portal-utils';
+import { serializePrisma } from '@/lib/serialize';
 
 export const metadata: Metadata = {
   title: 'Client Portal Dashboard | FRAMIQ',
@@ -159,6 +160,7 @@ export default async function ClientPortalDashboardPage() {
   let totalAmount = 0;
   let paidAmount = 0;
   let pendingDue = 0;
+  let invoiceId: string | null = null;
   let invoiceNumber: string | null = null;
   let invoiceStatus: string | null = null;
   const recentPayments: Array<{
@@ -174,6 +176,7 @@ export default async function ClientPortalDashboardPage() {
     totalAmount = Number(inv.grandTotal);
     paidAmount = Number(inv.paidAmount);
     pendingDue = Number(inv.balanceDue);
+    invoiceId = inv.id;
     invoiceNumber = inv.invoiceNumber;
     invoiceStatus = inv.status;
 
@@ -193,6 +196,7 @@ export default async function ClientPortalDashboardPage() {
       totalAmount += Number(inv.grandTotal);
       paidAmount += Number(inv.paidAmount);
       pendingDue += Number(inv.balanceDue);
+      if (!invoiceId) invoiceId = inv.id;
       if (!invoiceNumber) invoiceNumber = inv.invoiceNumber;
       if (!invoiceStatus) invoiceStatus = inv.status;
 
@@ -270,6 +274,30 @@ export default async function ClientPortalDashboardPage() {
   const activeAlbum =
     activeBookingRaw?.albumProjects?.[0] || customer.albumProjects?.[0] || null;
 
+  // 4b. Fetch recent ManualPaymentClaim statuses for this booking/invoice (non-PII summary)
+  const claimScopeOr: Array<Record<string, string>> = [];
+  if (activeBookingRaw?.id) claimScopeOr.push({ bookingId: activeBookingRaw.id });
+  if (invoiceId) claimScopeOr.push({ invoiceId });
+  const portalPaymentClaims =
+    claimScopeOr.length > 0
+      ? await prisma.manualPaymentClaim.findMany({
+          where: {
+            tenantId: customer.tenant.id,
+            OR: claimScopeOr,
+          },
+          orderBy: { submittedAt: 'desc' },
+          take: 5,
+          select: {
+            claimNumber: true,
+            amountPaise: true,
+            paymentMethod: true,
+            status: true,
+            submittedAt: true,
+            rejectionReason: true,
+          },
+        })
+      : [];
+
   // 5. Serialize data cleanly for Client Component consumption
   const dashboardData: ClientDashboardData = {
     customer: {
@@ -327,9 +355,20 @@ export default async function ClientPortalDashboardPage() {
       paidAmount,
       pendingDue,
       currency: customer.tenant.currency || 'INR',
+      invoiceId,
       invoiceNumber,
       invoiceStatus,
       payments: recentPayments,
+      paymentClaims: serializePrisma(
+        portalPaymentClaims.map((c) => ({
+          claimNumber: c.claimNumber,
+          amountPaise: c.amountPaise,
+          paymentMethod: c.paymentMethod,
+          status: c.status,
+          submittedAt: c.submittedAt.toISOString(),
+          rejectionReason: c.status === 'REJECTED' ? c.rejectionReason : null,
+        }))
+      ),
     },
     allBookings: customer.eventBookings.map((b) => ({
       id: b.id,

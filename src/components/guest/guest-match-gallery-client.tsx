@@ -35,6 +35,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { GuestMatchGalleryPayload } from '@/services/ai/face-search-media.service';
+import { buildUpiPayUri } from '@/lib/validations/payment-details.schema';
 
 interface GuestMatchGalleryClientProps {
   matchToken: string;
@@ -446,11 +447,12 @@ export function GuestMatchGalleryClient({
 
   const dynamicUpiUri =
     checkout.studioUpiId && selectedTotalPaise > 0
-      ? `upi://pay?pa=${encodeURIComponent(checkout.studioUpiId)}&pn=${encodeURIComponent(
-          studio.name
-        )}&am=${(selectedTotalPaise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(
-          `${selectedLockedIds.length} Event Photos`
-        )}`
+      ? buildUpiPayUri({
+          upiId: checkout.studioUpiId,
+          payeeName: studio.name,
+          amount: selectedTotalPaise / 100,
+          note: `${selectedLockedIds.length} Event Photos`,
+        })
       : null;
 
   return (

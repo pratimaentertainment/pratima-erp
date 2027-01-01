@@ -8,6 +8,11 @@ import { formatMoney } from '@/lib/currency';
 import { toast } from 'sonner';
 import { PaymentMethod, InvoiceStatus, AccountType } from '@prisma/client';
 import { recordPaymentAction } from '@/actions/finance.actions';
+import {
+  listManualPaymentClaimsAction,
+  reviewManualPaymentClaimAction,
+  type ManualPaymentClaimRowDTO,
+} from '@/actions/manual-payment-claim.actions';
 import { CreditNoteModal } from '@/features/finance/components/CreditNoteModal';
 
 import {
@@ -38,6 +43,8 @@ import {
   Landmark,
   ArrowRight,
   AlertTriangle,
+  ShieldCheck,
+  XCircle,
 } from 'lucide-react';
 import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
 import { hasPaymentDetails } from '@/lib/validations/payment-details.schema';
@@ -77,12 +84,16 @@ interface InvoicesClientProps {
   initialInvoices: any[];
   tenantInfo: any;
   sourceAccounts: Array<{ id: string; name: string; code: string | null; type: AccountType }>;
+  canManagePaymentClaims?: boolean;
+  initialPaymentClaims?: ManualPaymentClaimRowDTO[];
 }
 
 export function InvoicesClient({
   initialInvoices,
   tenantInfo,
   sourceAccounts,
+  canManagePaymentClaims = false,
+  initialPaymentClaims = [],
 }: InvoicesClientProps) {
   const router = useRouter();
   const { t } = useTranslation();
@@ -105,6 +116,84 @@ export function InvoicesClient({
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [isSubmittingPayment, startPaymentTransition] = useTransition();
   const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<any | null>(null);
+
+  // Manual Payment Claims verification queue state (RBAC-gated)
+  const [claims, setClaims] = useState<ManualPaymentClaimRowDTO[]>(initialPaymentClaims);
+  const [claimFilter, setClaimFilter] = useState<'AWAITING_VERIFICATION' | 'APPROVED' | 'REJECTED' | 'ALL'>('AWAITING_VERIFICATION');
+  const [claimsExpanded, setClaimsExpanded] = useState<boolean>(
+    () => initialPaymentClaims.some((c) => c.status === 'AWAITING_VERIFICATION')
+  );
+  const [claimToApprove, setClaimToApprove] = useState<ManualPaymentClaimRowDTO | null>(null);
+  const [approveAmountInr, setApproveAmountInr] = useState<string>('');
+  const [claimToReject, setClaimToReject] = useState<ManualPaymentClaimRowDTO | null>(null);
+  const [rejectReason, setRejectReason] = useState<string>('');
+  const [isReviewingClaim, startReviewClaimTransition] = useTransition();
+
+  const awaitingClaimsCount = useMemo(
+    () => claims.filter((c) => c.status === 'AWAITING_VERIFICATION').length,
+    [claims]
+  );
+
+  const filteredClaims = useMemo(() => {
+    if (claimFilter === 'ALL') return claims;
+    return claims.filter((c) => c.status === claimFilter);
+  }, [claims, claimFilter]);
+
+  const handleConfirmApproveClaim = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!claimToApprove) return;
+    const amt = Number(approveAmountInr);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.error(t('bookings.toastInvalidAmount'));
+      return;
+    }
+
+    startReviewClaimTransition(async () => {
+      const res = await reviewManualPaymentClaimAction({
+        claimId: claimToApprove.id,
+        decision: 'APPROVE',
+        approvedAmountInr: amt,
+      });
+
+      if (res.success) {
+        toast.success(t('invoices.claims.toastApproved'));
+        setClaimToApprove(null);
+        const refreshed = await listManualPaymentClaimsAction('ALL');
+        if (refreshed.success && refreshed.data) {
+          setClaims(refreshed.data);
+        }
+        router.refresh();
+      } else {
+        toast.error(res.error || t('invoices.claims.toastFailed'));
+      }
+    });
+  };
+
+  const handleConfirmRejectClaim = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!claimToReject) return;
+
+    startReviewClaimTransition(async () => {
+      const res = await reviewManualPaymentClaimAction({
+        claimId: claimToReject.id,
+        decision: 'REJECT',
+        rejectionReason: rejectReason.trim() || undefined,
+      });
+
+      if (res.success) {
+        toast.success(t('invoices.claims.toastRejected'));
+        setClaimToReject(null);
+        setRejectReason('');
+        const refreshed = await listManualPaymentClaimsAction('ALL');
+        if (refreshed.success && refreshed.data) {
+          setClaims(refreshed.data);
+        }
+        router.refresh();
+      } else {
+        toast.error(res.error || t('invoices.claims.toastFailed'));
+      }
+    });
+  };
 
   const studioDisplayName = tenantInfo?.tradeName || tenantInfo?.companyLegalName || tenantInfo?.name || 'Studio';
   const studioHasBankDetails = hasPaymentDetails(tenantInfo?.bankDetails);
@@ -382,7 +471,13 @@ export function InvoicesClient({
             variant="outline"
             size="sm"
             onClick={() => {
-              startRefreshTransition(() => {
+              startRefreshTransition(async () => {
+                if (canManagePaymentClaims) {
+                  const refreshed = await listManualPaymentClaimsAction('ALL');
+                  if (refreshed.success && refreshed.data) {
+                    setClaims(refreshed.data);
+                  }
+                }
                 router.refresh();
                 toast.success(t('invoices.toastRefreshed'));
               });
@@ -492,6 +587,185 @@ export function InvoicesClient({
           </CardContent>
         </Card>
       </div>
+
+      {/* Pending Payment Verifications (UTR Claims) — Owner / Admin / Finance RBAC only */}
+      {canManagePaymentClaims && (
+        <Card className="border-border bg-card shadow-xs">
+          <CardHeader className="py-3.5 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
+                <CardTitle className="text-sm font-bold">{t('invoices.claims.sectionTitle')}</CardTitle>
+                {awaitingClaimsCount > 0 && (
+                  <Badge className="bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-bold">
+                    {t('invoices.claims.awaitingBadge', { count: awaitingClaimsCount })}
+                  </Badge>
+                )}
+              </div>
+              <CardDescription className="text-xs">
+                {t('invoices.claims.sectionSubtitle')}
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setClaimsExpanded((prev) => !prev)}
+                className="h-7 text-xs"
+              >
+                {claimsExpanded ? 'Hide' : 'View'} ({claims.length})
+              </Button>
+            </div>
+          </CardHeader>
+
+          {claimsExpanded && (
+            <CardContent className="p-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['AWAITING_VERIFICATION', 'APPROVED', 'REJECTED', 'ALL'] as const).map((statusKey) => {
+                  const label =
+                    statusKey === 'AWAITING_VERIFICATION'
+                      ? t('invoices.claims.filterAwaiting')
+                      : statusKey === 'APPROVED'
+                      ? t('invoices.claims.filterApproved')
+                      : statusKey === 'REJECTED'
+                      ? t('invoices.claims.filterRejected')
+                      : t('invoices.claims.filterAll');
+                  return (
+                    <Button
+                      key={statusKey}
+                      type="button"
+                      size="sm"
+                      variant={claimFilter === statusKey ? 'default' : 'outline'}
+                      onClick={() => setClaimFilter(statusKey)}
+                      className="h-7 text-xs"
+                    >
+                      {label}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              {filteredClaims.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-4 text-center">
+                  {t('invoices.claims.emptyAwaiting')}
+                </p>
+              ) : (
+                <div className="overflow-x-auto border rounded-lg">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-muted/40">
+                        <TableHead className="text-xs font-semibold">{t('invoices.claims.colClaimNum')}</TableHead>
+                        <TableHead className="text-xs font-semibold">{t('invoices.claims.colSource')}</TableHead>
+                        <TableHead className="text-xs font-semibold">{t('invoices.claims.colClientPayer')}</TableHead>
+                        <TableHead className="text-xs font-semibold">{t('invoices.claims.colMethodUtr')}</TableHead>
+                        <TableHead className="text-xs font-semibold text-right">{t('invoices.claims.colAmount')}</TableHead>
+                        <TableHead className="text-xs font-semibold">{t('invoices.claims.colStatus')}</TableHead>
+                        <TableHead className="text-xs font-semibold text-right">{t('invoices.claims.colActions')}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredClaims.map((claim) => (
+                        <TableRow key={claim.id} className="text-xs">
+                          <TableCell className="font-mono font-semibold">
+                            <div>{claim.claimNumber}</div>
+                            <div className="text-[10px] text-muted-foreground font-sans" suppressHydrationWarning>
+                              {format(new Date(claim.submittedAt), 'dd MMM yyyy, HH:mm')}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="text-[10px] font-semibold">
+                              {claim.sourceType}
+                            </Badge>
+                            <div className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                              {claim.invoiceNumber || claim.bookingNumber || claim.quotationCode || '—'}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="font-semibold">{claim.clientDisplayName || claim.payerName}</div>
+                            {claim.payerName !== claim.clientDisplayName && (
+                              <div className="text-[10px] text-muted-foreground">Payer: {claim.payerName}</div>
+                            )}
+                            {claim.payerPhone && (
+                              <div className="text-[10px] text-muted-foreground">{claim.payerPhone}</div>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="font-semibold">{claim.paymentMethod}</div>
+                            <div className="font-mono text-[11px] text-primary select-all">{claim.utrReference}</div>
+                            {claim.payerNote && (
+                              <div className="text-[10px] text-muted-foreground max-w-[200px] truncate" title={claim.payerNote}>
+                                {claim.payerNote}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-mono font-bold">
+                            {formatMoney(claim.amountPaise / 100)}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className={
+                                claim.status === 'APPROVED'
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300 text-[10px]'
+                                  : claim.status === 'REJECTED'
+                                  ? 'bg-rose-100 text-rose-800 border-rose-300 text-[10px]'
+                                  : 'bg-amber-100 text-amber-800 border-amber-300 text-[10px]'
+                              }
+                            >
+                              {claim.status}
+                            </Badge>
+                            {claim.status === 'REJECTED' && claim.rejectionReason && (
+                              <div className="text-[10px] text-rose-600 max-w-[160px] truncate mt-0.5" title={claim.rejectionReason}>
+                                {claim.rejectionReason}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {claim.status === 'AWAITING_VERIFICATION' ? (
+                              <div className="flex items-center justify-end gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() => {
+                                    setClaimToApprove(claim);
+                                    setApproveAmountInr((claim.amountPaise / 100).toFixed(2));
+                                  }}
+                                  className="h-7 px-2 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                                >
+                                  <Check className="w-3 h-3 mr-1" />
+                                  {t('invoices.claims.approveBtn')}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setClaimToReject(claim);
+                                    setRejectReason('');
+                                  }}
+                                  className="h-7 px-2 text-[11px] text-rose-600 border-rose-300 hover:bg-rose-50"
+                                >
+                                  <XCircle className="w-3 h-3 mr-1" />
+                                  {t('invoices.claims.rejectBtn')}
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground font-mono">
+                                {claim.recordedPaymentId ? 'Recorded' : 'Closed'}
+                              </span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          )}
+        </Card>
+      )}
 
       {/* Filter Tabs and Search Bar */}
       <div className="space-y-4">
@@ -1086,6 +1360,131 @@ export function InvoicesClient({
               </div>
             );
           })()}
+        </DialogContent>
+      </Dialog>
+
+      {/* Approve Manual UTR Payment Claim Modal */}
+      <Dialog open={Boolean(claimToApprove)} onOpenChange={(open) => !open && setClaimToApprove(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <span>{t('invoices.claims.approveModalTitle')}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {t('invoices.claims.approveModalDesc', { claimNumber: claimToApprove?.claimNumber || '' })}
+            </DialogDescription>
+          </DialogHeader>
+          {claimToApprove && (
+            <form onSubmit={handleConfirmApproveClaim} className="space-y-3">
+              <div className="rounded-lg border bg-muted/30 p-3 text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Payer</span>
+                  <span className="font-semibold">{claimToApprove.payerName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Method / UTR</span>
+                  <span className="font-mono font-semibold">
+                    {claimToApprove.paymentMethod} • {claimToApprove.utrReference}
+                  </span>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="approveAmountInr" className="text-xs font-semibold">
+                  {t('invoices.claims.verifiedAmountLabel')}
+                </Label>
+                <Input
+                  id="approveAmountInr"
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  value={approveAmountInr}
+                  onChange={(e) => setApproveAmountInr(e.target.value)}
+                  className="h-9 text-xs font-mono"
+                  required
+                />
+              </div>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setClaimToApprove(null)}
+                  disabled={isReviewingClaim}
+                  className="text-xs"
+                >
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isReviewingClaim}
+                  className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                >
+                  {isReviewingClaim ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                  ) : null}
+                  {t('invoices.claims.confirmApproveBtn', {
+                    amount: formatMoney(Number(approveAmountInr || 0)),
+                  })}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Reject Manual UTR Payment Claim Modal */}
+      <Dialog open={Boolean(claimToReject)} onOpenChange={(open) => !open && setClaimToReject(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <XCircle className="w-4 h-4 text-rose-600" />
+              <span>{t('invoices.claims.rejectModalTitle')}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {t('invoices.claims.rejectModalDesc', {
+                claimNumber: claimToReject?.claimNumber || '',
+                utr: claimToReject?.utrReference || '',
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          {claimToReject && (
+            <form onSubmit={handleConfirmRejectClaim} className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="rejectReasonInput" className="text-xs font-semibold">
+                  {t('invoices.claims.rejectReasonLabel')}
+                </Label>
+                <Input
+                  id="rejectReasonInput"
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder={t('invoices.claims.rejectReasonPlaceholder')}
+                  className="h-9 text-xs"
+                />
+              </div>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setClaimToReject(null)}
+                  disabled={isReviewingClaim}
+                  className="text-xs"
+                >
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isReviewingClaim}
+                  className="text-xs bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+                >
+                  {t('invoices.claims.confirmRejectBtn')}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
     </div>

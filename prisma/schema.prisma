@@ -530,6 +530,7 @@ model Tenant {
   guestPhotoOrders           GuestPhotoOrder[]
   faceSearchCollections      FaceSearchCollection[]
   guestPhotoMatches          GuestPhotoMatch[]
+  manualPaymentClaims        ManualPaymentClaim[]
 
   @@index([referredByDealerId])
 
@@ -3458,4 +3459,35 @@ model GuestPhotoMatch {
   @@unique([guestLeadId, selectionId, photoId])
   @@index([tenantId, guestLeadId, selectionId])
   @@index([tenantId, selectionId, photoId])
+}
+
+model ManualPaymentClaim {
+  id                String    @id @default(cuid())
+  tenantId          String    @db.Uuid
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  claimNumber       String    @unique
+  sourceType        String // QUOTATION | INVOICE | PORTAL
+  quotationId       String?   @db.Uuid
+  invoiceId         String?   @db.Uuid
+  bookingId         String?   @db.Uuid
+  payerName         String
+  payerPhone        String?
+  amountPaise       Int
+  currency          String    @default("INR")
+  paymentMethod     String    @default("UPI") // UPI | IMPS | NEFT | RTGS | BANK_TRANSFER
+  utrReference      String
+  payerNote         String?
+  status            String    @default("AWAITING_VERIFICATION") // AWAITING_VERIFICATION | APPROVED | REJECTED
+  submittedAt       DateTime  @default(now())
+  reviewedByUserId  String?   @db.Uuid
+  reviewedAt        DateTime?
+  rejectionReason   String?
+  recordedPaymentId String?   @db.Uuid
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([tenantId, status, submittedAt])
+  @@index([tenantId, utrReference])
+  @@index([quotationId])
+  @@index([invoiceId])
 }

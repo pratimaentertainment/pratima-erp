@@ -8,7 +8,9 @@ import {
   normalizePaymentDetails,
   hasPaymentDetails,
   buildUpiPayUri,
+  isHighValueUpiAdvance,
 } from '@/lib/validations/payment-details.schema';
+import { formatCopyableAmount } from '@/lib/payments/manual-payment-claim-utils';
 
 export interface StudioPaymentDetailsCardProps {
   bankDetails: unknown;
@@ -59,7 +61,18 @@ export function StudioPaymentDetailsCard({
     payeeName: details.accountHolderName || studioName,
     amount,
     note: referenceNote,
+    includeAmount: true,
   });
+  const upiUriWithoutAmount = buildUpiPayUri({
+    upiId: details.upiId,
+    payeeName: details.accountHolderName || studioName,
+    amount,
+    note: referenceNote,
+    includeAmount: false,
+  });
+  const hasPositiveAmount = amount !== undefined && amount !== null && Number(amount) > 0;
+  const isHighValue = isHighValueUpiAdvance(amount);
+  const copyableAmount = hasPositiveAmount ? formatCopyableAmount(amount) : '';
 
   const handleCopy = async (value: string, label: string, key: string) => {
     try {
@@ -101,10 +114,30 @@ export function StudioPaymentDetailsCard({
           <Landmark className="w-4 h-4 text-primary shrink-0" />
           <span>Bank Transfer &amp; UPI Payment Details</span>
         </div>
-        {amount !== undefined && amount !== null && Number(amount) > 0 && (
-          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-            {amountLabel}: ₹{Number(amount).toLocaleString('en-IN')}
-          </span>
+        {hasPositiveAmount && (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+              {amountLabel}: ₹{Number(amount).toLocaleString('en-IN')}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleCopy(copyableAmount, 'Amount', 'amt')}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-current/20 hover:bg-muted text-[11px] font-semibold transition-colors print:hidden"
+              title="Copy exact numeric amount"
+            >
+              {copiedKey === 'amt' ? (
+                <>
+                  <Check className="w-3 h-3 text-emerald-600" />
+                  <span className="text-emerald-700 dark:text-emerald-400">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" />
+                  <span>Copy Amount</span>
+                </>
+              )}
+            </button>
+          </div>
         )}
       </div>
 
@@ -185,17 +218,59 @@ export function StudioPaymentDetailsCard({
                 </div>
               </div>
 
-              {upiUri && (
+              {isHighValue && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-950 dark:text-amber-200 space-y-1 print:hidden">
+                  <p className="font-semibold">
+                    Paying ₹{Number(amount).toLocaleString('en-IN')} via UPI? Read before tapping app links:
+                  </p>
+                  <p className="leading-relaxed opacity-90">
+                    UPI apps (GPay, PhonePe, Paytm) often decline direct browser links above ₹2,000 or gallery-QR screenshots for security. For instant payment: <strong>(1) Copy the UPI ID &amp; exact amount</strong> and pay directly inside your UPI app, <strong>(2) Scan the QR from another phone</strong>, or <strong>(3) Use Bank Transfer (IMPS/NEFT)</strong>.
+                  </p>
+                </div>
+              )}
+
+              {upiUri && !isHighValue && (
                 <a
                   href={upiUri}
                   className="inline-flex sm:hidden items-center justify-center gap-1.5 w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs print:hidden"
                 >
                   <Smartphone className="w-3.5 h-3.5" />
                   <span>
-                    {amount && Number(amount) > 0
+                    {hasPositiveAmount
                       ? `Pay ₹${Number(amount).toLocaleString('en-IN')} via UPI App`
                       : 'Pay via UPI App'}
                   </span>
+                </a>
+              )}
+
+              {upiUri && isHighValue && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5 print:hidden">
+                  <a
+                    href={upiUri}
+                    className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg border border-current/20 hover:bg-muted text-foreground font-medium text-[11px]"
+                  >
+                    <Smartphone className="w-3 h-3" />
+                    <span>Try Direct UPI Link (₹{Number(amount).toLocaleString('en-IN')})</span>
+                  </a>
+                  {upiUriWithoutAmount && (
+                    <a
+                      href={upiUriWithoutAmount}
+                      className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold text-[11px]"
+                    >
+                      <Smartphone className="w-3 h-3" />
+                      <span>Open UPI App (enter amount manually)</span>
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {!isHighValue && hasPositiveAmount && upiUriWithoutAmount && (
+                <a
+                  href={upiUriWithoutAmount}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline print:hidden"
+                >
+                  <Smartphone className="w-3 h-3" />
+                  <span>Open UPI App (enter amount manually)</span>
                 </a>
               )}
             </div>
@@ -228,7 +303,7 @@ export function StudioPaymentDetailsCard({
             <span className="text-[10px] font-medium text-muted-foreground">
               Scan with GPay, PhonePe, Paytm or BHIM
             </span>
-            {upiUri && (
+            {upiUri && !isHighValue && (
               <a
                 href={upiUri}
                 className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline print:hidden"

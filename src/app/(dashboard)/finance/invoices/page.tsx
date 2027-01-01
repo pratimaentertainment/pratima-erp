@@ -7,6 +7,9 @@ import { InvoicesClient } from './invoices-client';
 import { AccountType } from '@prisma/client';
 import { AccountingService } from '@/services/accounting.service';
 import { Skeleton } from '@/components/ui/skeleton';
+import { RoleService } from '@/services/role.service';
+import { canManagePaymentSettings } from '@/lib/payments/payment-rbac';
+import { listManualPaymentClaimsAction, type ManualPaymentClaimRowDTO } from '@/actions/manual-payment-claim.actions';
 
 export const metadata = {
   title: 'Accounts Receivable & Invoicing Workbench | FRAMIQ',
@@ -52,14 +55,19 @@ function InvoicesSkeleton() {
 
 async function InvoicesDataLoader({
   tenantId,
+  userId,
+  userRole,
   pageSize,
   skip,
 }: {
   tenantId: string;
+  userId: string;
+  userRole?: string;
   pageSize: number;
   skip: number;
 }) {
-  const [tenant, invoices, rawSourceAccounts] = await Promise.all([
+  const isSuperAdmin = userRole === 'SUPER_ADMIN';
+  const [tenant, invoices, rawSourceAccounts, dbUser, dbRoles, effectivePermissions] = await Promise.all([
     prisma.tenant.findUnique({
       where: { id: tenantId },
       select: {
@@ -155,7 +163,43 @@ async function InvoicesDataLoader({
       },
       orderBy: [{ code: 'asc' }, { name: 'asc' }],
     }),
+    prisma.user.findFirst({
+      where: isSuperAdmin
+        ? { id: userId, deletedAt: null, isActive: true }
+        : { id: userId, tenantId, deletedAt: null, isActive: true },
+      select: { id: true, tenantId: true, role: true, isActive: true },
+    }),
+    prisma.userRole.findMany({
+      where: {
+        userId,
+        user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
+      },
+      include: { role: { select: { name: true, isSystem: true } } },
+    }),
+    RoleService.getEffectivePermissions(userId),
   ]);
+
+  const canManagePaymentClaims = Boolean(
+    dbUser &&
+      canManagePaymentSettings({
+        sessionRole: userRole,
+        dbUserRole: dbUser.role,
+        tenantRoleNames: dbRoles.map((ur) => ur.role.name),
+        isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
+        permissionModules: effectivePermissions.map((p) => p.module),
+        isActiveUser: dbUser.isActive,
+        sessionTenantId: tenantId,
+        userTenantId: dbUser.tenantId,
+      })
+  );
+
+  let initialPaymentClaims: ManualPaymentClaimRowDTO[] = [];
+  if (canManagePaymentClaims) {
+    const claimsRes = await listManualPaymentClaimsAction('ALL');
+    if (claimsRes.success && claimsRes.data) {
+      initialPaymentClaims = claimsRes.data;
+    }
+  }
 
   let sourceAccounts = rawSourceAccounts;
   if (sourceAccounts.length === 0) {
@@ -181,6 +225,8 @@ async function InvoicesDataLoader({
       initialInvoices={serializePrisma(invoices)}
       tenantInfo={serializePrisma(tenant)}
       sourceAccounts={serializePrisma(sourceAccounts)}
+      canManagePaymentClaims={canManagePaymentClaims}
+      initialPaymentClaims={initialPaymentClaims}
     />
   );
 }
@@ -192,16 +238,22 @@ export default async function InvoicesPage(props: InvoicesPageProps) {
   const skip = (page - 1) * pageSize;
 
   const session = await auth();
-  const user = session?.user as { tenantId?: string; id?: string } | undefined;
+  const user = session?.user as { tenantId?: string; id?: string; role?: string } | undefined;
 
-  if (!user?.tenantId) {
+  if (!user?.tenantId || !user?.id) {
     redirect('/login');
   }
 
   return (
     <div className="flex-1 space-y-6 p-4 md:p-8 pt-6">
       <Suspense fallback={<InvoicesSkeleton />}>
-        <InvoicesDataLoader tenantId={user.tenantId} pageSize={pageSize} skip={skip} />
+        <InvoicesDataLoader
+          tenantId={user.tenantId}
+          userId={user.id}
+          userRole={user.role}
+          pageSize={pageSize}
+          skip={skip}
+        />
       </Suspense>
     </div>
   );

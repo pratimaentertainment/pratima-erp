@@ -1,8 +1,50 @@
 import { z } from 'zod';
 
-export const UPI_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
+export const UPI_REGEX = /^[a-z0-9.\-_]{2,256}@[a-z0-9]{2,64}$/i;
 export const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 export const ACCOUNT_NUMBER_REGEX = /^\d{9,18}$/;
+export const UPI_HIGH_VALUE_INTENT_THRESHOLD_INR = 2000;
+export const UPI_MAX_PREFILL_AMOUNT_INR = 100000;
+
+const ZERO_WIDTH_CHARS_REGEX = /[\u200B-\u200D\uFEFF]/g;
+
+export function normalizeUpiId(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(ZERO_WIDTH_CHARS_REGEX, '').trim().toLowerCase();
+  if (!cleaned || !/^[a-z0-9.\-_]{2,256}@[a-z0-9]{2,64}$/.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
+export function sanitizeUpiText(
+  raw: string | null | undefined,
+  maxLen = 50,
+  fallback = 'Studio Payment'
+): string {
+  const safeMax = Math.max(1, Math.min(80, Math.floor(maxLen)));
+  const cleaned = String(raw || '')
+    .replace(ZERO_WIDTH_CHARS_REGEX, '')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/[&#=?+%'"`\\/]/g, ' ')
+    .replace(/[^a-zA-Z0-9 .\-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, safeMax)
+    .trim();
+
+  if (cleaned) return cleaned;
+  return String(fallback || '')
+    .replace(/[^a-zA-Z0-9 .\-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, safeMax);
+}
+
+export function isHighValueUpiAdvance(amount: number | null | undefined): boolean {
+  const num = Number(amount);
+  return Number.isFinite(num) && num > UPI_HIGH_VALUE_INTENT_THRESHOLD_INR;
+}
 
 function isSafeHttpsUrl(value: string): boolean {
   try {
@@ -49,7 +91,7 @@ export const paymentDetailsSchema = z.object({
     .string()
     .optional()
     .nullable()
-    .transform((v) => (v ? v.trim() : ''))
+    .transform((v) => (v ? v.replace(ZERO_WIDTH_CHARS_REGEX, '').trim().toLowerCase() : ''))
     .refine((v) => v === '' || UPI_REGEX.test(v), {
       message: 'Enter a valid UPI ID (e.g. studio@okaxis or 9822012345@ybl)',
     })
@@ -116,7 +158,7 @@ export const freelancerBankDetailsSchema = z.object({
     .string()
     .optional()
     .nullable()
-    .transform((v) => (v ? v.trim() : ''))
+    .transform((v) => (v ? v.replace(ZERO_WIDTH_CHARS_REGEX, '').trim().toLowerCase() : ''))
     .refine((v) => v === '' || UPI_REGEX.test(v), {
       message: 'Enter a valid UPI ID (e.g. name@okaxis or 9822012345@ybl)',
     })
@@ -181,8 +223,7 @@ export function normalizePaymentDetails(raw: unknown): StudioPaymentDetails {
         ? obj.branchName.trim()
         : null,
     accountType: rawAccType === 'SAVINGS' ? 'SAVINGS' : 'CURRENT',
-    upiId:
-      typeof obj.upiId === 'string' && obj.upiId.trim() ? obj.upiId.trim() : null,
+    upiId: normalizeUpiId(obj.upiId),
     upiQrImageUrl: safeQr,
     paymentInstructions:
       typeof obj.paymentInstructions === 'string' && obj.paymentInstructions.trim()
@@ -204,24 +245,32 @@ export function buildUpiPayUri(params: {
   payeeName?: string | null;
   amount?: number | null;
   note?: string | null;
+  includeAmount?: boolean;
 }): string | null {
-  const cleanUpi = (params.upiId || '').trim();
-  if (!cleanUpi || !UPI_REGEX.test(cleanUpi)) return null;
+  const cleanUpi = normalizeUpiId(params.upiId);
+  if (!cleanUpi) return null;
 
-  const query = new URLSearchParams();
-  query.set('pa', cleanUpi);
-  query.set('pn', (params.payeeName || 'Studio').trim().slice(0, 60));
-  query.set('cu', 'INR');
+  const payeeName = sanitizeUpiText(params.payeeName, 50, 'Studio Payment');
+  const note = sanitizeUpiText(params.note, 50, '');
 
-  if (params.amount !== undefined && params.amount !== null && Number(params.amount) > 0) {
-    query.set('am', Number(params.amount).toFixed(2));
+  const parts: string[] = [
+    `pa=${encodeURIComponent(cleanUpi)}`,
+    `pn=${encodeURIComponent(payeeName)}`,
+    'cu=INR',
+  ];
+
+  if (params.includeAmount !== false && params.amount !== undefined && params.amount !== null) {
+    const amt = Number(params.amount);
+    if (Number.isFinite(amt) && amt > 0 && amt <= UPI_MAX_PREFILL_AMOUNT_INR) {
+      parts.push(`am=${encodeURIComponent(amt.toFixed(2))}`);
+    }
   }
 
-  if (params.note && params.note.trim()) {
-    query.set('tn', params.note.trim().slice(0, 80));
+  if (note) {
+    parts.push(`tn=${encodeURIComponent(note)}`);
   }
 
-  return `upi://pay?${query.toString()}`;
+  return `upi://pay?${parts.join('&')}`;
 }
 
 export function buildPaymentShareWhatsAppText(params: {
@@ -232,12 +281,6 @@ export function buildPaymentShareWhatsAppText(params: {
   bankDetails: unknown;
 }): string {
   const d = normalizePaymentDetails(params.bankDetails);
-  const upiUri = buildUpiPayUri({
-    upiId: d.upiId,
-    payeeName: d.accountHolderName || params.studioName,
-    amount: params.amountDue,
-    note: params.referenceLabel,
-  });
 
   const lines: string[] = [
     `Hello ${params.clientName},`,
@@ -252,9 +295,7 @@ export function buildPaymentShareWhatsAppText(params: {
   if (d.upiId) {
     lines.push(``);
     lines.push(`📲 *UPI ID:* ${d.upiId}`);
-    if (upiUri) {
-      lines.push(`⚡ *Instant UPI Link:* ${upiUri}`);
-    }
+    lines.push(`📌 *Reference Note:* ${params.referenceLabel}`);
   }
 
   if (d.bankName || d.accountNumber || d.ifscCode) {

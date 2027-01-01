@@ -30,6 +30,13 @@ import {
   Sparkles
 } from 'lucide-react';
 import { acceptQuotation, requestQuotationChanges } from '@/actions/quotation-client.actions';
+import {
+  getPublicQuotationClaimsAction,
+  submitPublicQuotationPaymentClaimAction,
+  type PublicClaimStatusSummary,
+} from '@/actions/manual-payment-claim.actions';
+import { CLAIM_PAYMENT_METHODS, type ClaimPaymentMethod } from '@/lib/payments/manual-payment-claim-utils';
+import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
 
@@ -44,6 +51,9 @@ export interface PublicQuoteActionBarProps {
     grandTotal?: number;
     totalAmount?: number;
     advanceRequired?: number | null;
+    clientName?: string | null;
+    customerName?: string | null;
+    customerPhone?: string | null;
     eventDate?: string | Date | null;
     updatedAt?: string | Date;
     clientSignature?: string | null;
@@ -103,6 +113,36 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
   const advanceRequired = quotation.advanceRequired != null
     ? Number(quotation.advanceRequired)
     : Math.round(grandTotal * 0.5);
+
+  // Manual Payment Claim (UTR submission) states
+  const [utrFormOpen, setUtrFormOpen] = React.useState(false);
+  const [claimPayerName, setClaimPayerName] = React.useState(
+    () => quotation.clientName || quotation.customerName || ''
+  );
+  const [claimPayerPhone, setClaimPayerPhone] = React.useState(
+    () => quotation.customerPhone || ''
+  );
+  const [claimAmountInr, setClaimAmountInr] = React.useState(
+    () => (advanceRequired > 0 ? String(advanceRequired) : '')
+  );
+  const [claimMethod, setClaimMethod] = React.useState<ClaimPaymentMethod>('UPI');
+  const [claimUtrRef, setClaimUtrRef] = React.useState('');
+  const [claimNote, setClaimNote] = React.useState('');
+  const [isSubmittingClaim, setIsSubmittingClaim] = React.useState(false);
+  const [submittedClaims, setSubmittedClaims] = React.useState<PublicClaimStatusSummary[]>([]);
+
+  React.useEffect(() => {
+    if (!depositDialogOpen || !quotation?.id) return;
+    let active = true;
+    getPublicQuotationClaimsAction(quotation.id).then((res) => {
+      if (active && res.success && res.data) {
+        setSubmittedClaims(res.data);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [depositDialogOpen, quotation?.id]);
 
   const isAccepted = 
     currentStatus === 'ACCEPTED' || 
@@ -314,6 +354,61 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
       toast.error(err?.message || 'An error occurred while submitting feedback.');
     } finally {
       setIsSubmittingChanges(false);
+    }
+  };
+
+  const handleSubmitUtrClaim = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!claimPayerName.trim() || claimPayerName.trim().length < 2) {
+      toast.error('Please enter the payer full name.');
+      return;
+    }
+    const amtNum = Number(claimAmountInr);
+    if (!Number.isFinite(amtNum) || amtNum <= 0) {
+      toast.error('Please enter the exact INR amount paid.');
+      return;
+    }
+    if (!claimUtrRef.trim() || claimUtrRef.trim().length < 8) {
+      toast.error('Please enter your 8–32 character UPI UTR or bank reference number.');
+      return;
+    }
+
+    try {
+      setIsSubmittingClaim(true);
+      const res = await submitPublicQuotationPaymentClaimAction({
+        quotationId: quotation.id,
+        payerName: claimPayerName.trim(),
+        payerPhone: claimPayerPhone.trim() || null,
+        amountInr: amtNum,
+        paymentMethod: claimMethod,
+        utrReference: claimUtrRef.trim(),
+        payerNote: claimNote.trim() || null,
+      });
+
+      if (res.success && res.data) {
+        const created = res.data;
+        setSubmittedClaims((prev) => [
+          {
+            claimNumber: created.claimNumber,
+            amountPaise: created.amountPaise,
+            paymentMethod: created.paymentMethod,
+            status: created.status,
+            submittedAt: created.submittedAt,
+            rejectionReason: null,
+          },
+          ...prev,
+        ]);
+        setClaimUtrRef('');
+        setClaimNote('');
+        setUtrFormOpen(false);
+        toast.success(`Payment claim ${created.claimNumber} submitted for verification!`);
+      } else {
+        toast.error(res.error || 'Could not submit payment claim.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Unexpected error submitting payment reference.');
+    } finally {
+      setIsSubmittingClaim(false);
     }
   };
 
@@ -576,7 +671,7 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
 
       {/* Deposit Terms & Studio Payment Instructions Modal */}
       <Dialog open={depositDialogOpen} onOpenChange={setDepositDialogOpen}>
-        <DialogContent className="max-w-md bg-white text-slate-900 rounded-2xl p-6">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto bg-white text-slate-900 rounded-2xl p-6">
           <DialogHeader>
             <div className="w-12 h-12 bg-emerald-100 rounded-2xl flex items-center justify-center mb-2">
               <Landmark className="w-6 h-6 text-emerald-700" />
@@ -680,6 +775,173 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
                 )}
               </>
             )}
+
+            {/* I Have Paid — Submit UTR / Reference Section */}
+            <div className="border border-emerald-200 bg-emerald-50/50 rounded-xl p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-bold text-emerald-950 text-xs flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    Already Paid via UPI / Bank Transfer?
+                  </p>
+                  <p className="text-[11px] text-emerald-900/80">
+                    Submit your UTR / reference number so the studio can verify &amp; record your receipt immediately.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={utrFormOpen ? 'outline' : 'default'}
+                  onClick={() => setUtrFormOpen((v) => !v)}
+                  className={
+                    utrFormOpen
+                      ? 'h-7 text-[11px] bg-white border-emerald-300 text-emerald-900'
+                      : 'h-7 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold'
+                  }
+                >
+                  {utrFormOpen ? 'Hide Form' : 'I Have Paid — Submit UTR'}
+                </Button>
+              </div>
+
+              {submittedClaims.length > 0 && (
+                <div className="space-y-1.5">
+                  {submittedClaims.slice(0, 3).map((c) => (
+                    <div
+                      key={c.claimNumber}
+                      className="rounded-lg bg-white border border-emerald-200/80 px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
+                    >
+                      <div>
+                        <span className="font-mono font-bold text-slate-900">{c.claimNumber}</span>
+                        <span className="text-slate-600 ml-2">
+                          ₹{(c.amountPaise / 100).toLocaleString('en-IN')} ({c.paymentMethod})
+                        </span>
+                        {c.status === 'REJECTED' && c.rejectionReason && (
+                          <p className="text-rose-700 text-[10px] mt-0.5">{c.rejectionReason}</p>
+                        )}
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          c.status === 'APPROVED'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : c.status === 'REJECTED'
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {c.status === 'AWAITING_VERIFICATION'
+                          ? 'Awaiting Studio Verification'
+                          : c.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {utrFormOpen && (
+                <form onSubmit={handleSubmitUtrClaim} className="space-y-2.5 pt-1 border-t border-emerald-200/80">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                        Payer Full Name *
+                      </label>
+                      <Input
+                        value={claimPayerName}
+                        onChange={(e) => setClaimPayerName(e.target.value)}
+                        placeholder="Name on bank/UPI account"
+                        className="h-8 text-xs bg-white text-slate-900 border-slate-300"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                        WhatsApp / Phone (Optional)
+                      </label>
+                      <Input
+                        value={claimPayerPhone}
+                        onChange={(e) => setClaimPayerPhone(e.target.value)}
+                        placeholder="10-digit mobile"
+                        className="h-8 text-xs bg-white text-slate-900 border-slate-300"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                        Amount Paid (₹) *
+                      </label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="1"
+                        value={claimAmountInr}
+                        onChange={(e) => setClaimAmountInr(e.target.value)}
+                        placeholder="e.g. 25000"
+                        className="h-8 text-xs font-mono bg-white text-slate-900 border-slate-300"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                        Transfer Method *
+                      </label>
+                      <select
+                        value={claimMethod}
+                        onChange={(e) => setClaimMethod(e.target.value as ClaimPaymentMethod)}
+                        className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white text-slate-900 text-xs"
+                      >
+                        {CLAIM_PAYMENT_METHODS.map((m) => (
+                          <option key={m} value={m}>
+                            {m === 'BANK_TRANSFER' ? 'Bank Transfer' : m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                      UPI UTR / Bank Transaction Reference *
+                    </label>
+                    <Input
+                      value={claimUtrRef}
+                      onChange={(e) => setClaimUtrRef(e.target.value.toUpperCase())}
+                      placeholder="12-digit UTR or IMPS/NEFT reference"
+                      className="h-8 text-xs font-mono uppercase bg-white text-slate-900 border-slate-300"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                      Note (Optional)
+                    </label>
+                    <Input
+                      value={claimNote}
+                      onChange={(e) => setClaimNote(e.target.value)}
+                      placeholder="e.g. Paid via GPay / Advance installment"
+                      className="h-8 text-xs bg-white text-slate-900 border-slate-300"
+                    />
+                  </div>
+
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={isSubmittingClaim}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-8"
+                  >
+                    {isSubmittingClaim ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                        Submitting Verification...
+                      </>
+                    ) : (
+                      'Submit UTR for Studio Verification'
+                    )}
+                  </Button>
+                </form>
+              )}
+            </div>
 
             {/* Post-Payment Instruction */}
             <div className="bg-indigo-50/70 border border-indigo-100 p-3 rounded-xl text-indigo-950 text-[11px] space-y-1">

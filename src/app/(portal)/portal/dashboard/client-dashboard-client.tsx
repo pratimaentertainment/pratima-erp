@@ -1,7 +1,21 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { toast } from 'sonner';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { submitPortalPaymentClaimAction } from '@/actions/manual-payment-claim.actions';
+import { CLAIM_PAYMENT_METHODS, type ClaimPaymentMethod } from '@/lib/payments/manual-payment-claim-utils';
 import {
   Camera,
   Calendar,
@@ -107,6 +121,7 @@ export interface ClientDashboardData {
     paidAmount: number;
     pendingDue: number;
     currency: string;
+    invoiceId?: string | null;
     invoiceNumber?: string | null;
     invoiceStatus?: string | null;
     payments: Array<{
@@ -115,6 +130,14 @@ export interface ClientDashboardData {
       amount: number;
       date: string;
       method: string;
+    }>;
+    paymentClaims?: Array<{
+      claimNumber: string;
+      amountPaise: number;
+      paymentMethod: string;
+      status: string;
+      submittedAt: string;
+      rejectionReason: string | null;
     }>;
   };
   allBookings: Array<{
@@ -150,8 +173,66 @@ interface ClientDashboardClientProps {
 }
 
 export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
+  const router = useRouter();
   const { customer, tenant, activeBooking, financials, allBookings, selections, albums, videoTasks = [] } = data;
   const [selectedBookingId, setSelectedBookingId] = useState(activeBooking?.id || '');
+  const [utrModalOpen, setUtrModalOpen] = useState(false);
+  const [portalClaimAmount, setPortalClaimAmount] = useState(() =>
+    financials.pendingDue > 0 ? String(financials.pendingDue) : ''
+  );
+  const [portalClaimMethod, setPortalClaimMethod] = useState<ClaimPaymentMethod>('UPI');
+  const [portalClaimUtr, setPortalClaimUtr] = useState('');
+  const [portalClaimNote, setPortalClaimNote] = useState('');
+  const [isSubmittingPortalClaim, setIsSubmittingPortalClaim] = useState(false);
+  const [localPortalClaims, setLocalPortalClaims] = useState(financials.paymentClaims || []);
+
+  const handlePortalClaimSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Number(portalClaimAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.error('Please enter a valid payment amount.');
+      return;
+    }
+    if (!portalClaimUtr.trim() || portalClaimUtr.trim().length < 8) {
+      toast.error('Please enter your 8–32 character UPI UTR or bank reference.');
+      return;
+    }
+    try {
+      setIsSubmittingPortalClaim(true);
+      const res = await submitPortalPaymentClaimAction({
+        invoiceId: financials.invoiceId || null,
+        bookingId: activeBooking?.id || null,
+        amountInr: amt,
+        paymentMethod: portalClaimMethod,
+        utrReference: portalClaimUtr.trim(),
+        payerNote: portalClaimNote.trim() || null,
+      });
+      if (res.success && res.data) {
+        setLocalPortalClaims((prev) => [
+          {
+            claimNumber: res.data!.claimNumber,
+            amountPaise: res.data!.amountPaise,
+            paymentMethod: portalClaimMethod,
+            status: res.data!.status,
+            submittedAt: res.data!.submittedAt,
+            rejectionReason: null,
+          },
+          ...prev,
+        ]);
+        setPortalClaimUtr('');
+        setPortalClaimNote('');
+        setUtrModalOpen(false);
+        toast.success(`Payment claim ${res.data.claimNumber} submitted for verification!`);
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Could not submit payment UTR.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Error submitting payment reference.');
+    } finally {
+      setIsSubmittingPortalClaim(false);
+    }
+  };
 
   const visibleSelections = useMemo(
     () => filterClientVisibleBoards(selections),
@@ -452,6 +533,59 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
                   compact
                 />
               )}
+
+            {financials.pendingDue > 0 && (financials.invoiceId || activeBooking?.id) && (
+              <div className="pt-1 flex flex-col gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setPortalClaimAmount(String(financials.pendingDue));
+                    setUtrModalOpen(true);
+                  }}
+                  className="w-full h-8 text-xs font-semibold gap-1.5"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Submit Payment UTR / Reference</span>
+                </Button>
+              </div>
+            )}
+
+            {localPortalClaims.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {localPortalClaims.slice(0, 3).map((c) => (
+                  <div
+                    key={c.claimNumber}
+                    className="rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-semibold">{c.claimNumber}</span>
+                      <span className="text-muted-foreground ml-1.5">
+                        {formatMoney(c.amountPaise / 100, financials.currency)} ({c.paymentMethod})
+                      </span>
+                      {c.status === 'REJECTED' && c.rejectionReason && (
+                        <p className="text-[10px] text-rose-600 dark:text-rose-400 truncate">
+                          {c.rejectionReason}
+                        </p>
+                      )}
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        'text-[10px] shrink-0',
+                        c.status === 'APPROVED'
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                          : c.status === 'REJECTED'
+                          ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                          : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                      )}
+                    >
+                      {c.status === 'AWAITING_VERIFICATION' ? 'Awaiting Verification' : c.status}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
           </CardContent>
 
           <CardFooter className="pt-2">
@@ -887,6 +1021,102 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
           </div>
         </section>
       )}
+
+      {/* Submit Payment UTR Modal */}
+      <Dialog open={utrModalOpen} onOpenChange={setUtrModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-primary" />
+              <span>Submit Payment UTR / Reference</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Enter your UPI UTR or bank transfer reference after completing payment to{' '}
+              <strong>{tenant.name}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handlePortalClaimSubmit} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="portalClaimAmount" className="text-xs font-semibold">
+                  Amount Paid (₹) *
+                </Label>
+                <Input
+                  id="portalClaimAmount"
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  value={portalClaimAmount}
+                  onChange={(e) => setPortalClaimAmount(e.target.value)}
+                  className="h-9 text-xs font-mono"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="portalClaimMethod" className="text-xs font-semibold">
+                  Method *
+                </Label>
+                <select
+                  id="portalClaimMethod"
+                  value={portalClaimMethod}
+                  onChange={(e) => setPortalClaimMethod(e.target.value as ClaimPaymentMethod)}
+                  className="w-full h-9 px-2.5 rounded-md border bg-background text-foreground text-xs"
+                >
+                  {CLAIM_PAYMENT_METHODS.map((m) => (
+                    <option key={m} value={m}>
+                      {m === 'BANK_TRANSFER' ? 'Bank Transfer' : m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="portalClaimUtr" className="text-xs font-semibold">
+                UPI UTR / Bank Transaction Reference *
+              </Label>
+              <Input
+                id="portalClaimUtr"
+                value={portalClaimUtr}
+                onChange={(e) => setPortalClaimUtr(e.target.value.toUpperCase())}
+                placeholder="e.g. 401234567890"
+                className="h-9 text-xs font-mono uppercase"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="portalClaimNote" className="text-xs font-semibold">
+                Notes (Optional)
+              </Label>
+              <Input
+                id="portalClaimNote"
+                value={portalClaimNote}
+                onChange={(e) => setPortalClaimNote(e.target.value)}
+                placeholder="e.g. Installment paid via GPay"
+                className="h-9 text-xs"
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setUtrModalOpen(false)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isSubmittingPortalClaim}
+                className="text-xs font-semibold"
+              >
+                {isSubmittingPortalClaim ? 'Submitting...' : 'Submit for Verification'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

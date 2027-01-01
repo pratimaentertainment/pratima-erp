@@ -372,10 +372,16 @@ export function PaymentSettingsClient({
                   {fieldErrors.upiQrImageUrl ? (
                     <p className="text-[11px] text-rose-600">{fieldErrors.upiQrImageUrl}</p>
                   ) : (
-                    <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                      <Info className="w-3 h-3 shrink-0" />
-                      <span>{t('settings.payments.customQrZeroStorageHint')}</span>
-                    </p>
+                    <div className="space-y-1">
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <Info className="w-3 h-3 shrink-0" />
+                        <span>{t('settings.payments.customQrZeroStorageHint')}</span>
+                      </p>
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                        <Info className="w-3 h-3 shrink-0" />
+                        <span>{t('settings.payments.merchantQrTip')}</span>
+                      </p>
+                    </div>
                   )}
                 </div>
               </div>
