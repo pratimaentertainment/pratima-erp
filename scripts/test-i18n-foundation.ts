@@ -131,7 +131,7 @@ async function runTests() {
   // Suite 3: Full Key Parity, Zero Empty Values, Zero Native Digits Across All 11 Non-English Dictionaries
   const enLeaves = collectLeafEntries(en);
   const enMap = new Map(enLeaves.map((e) => [e.key, e.value]));
-  assert.ok(enMap.size >= 4546, `Expected expanded Stage 4C dictionary (>=4546 keys), got ${enMap.size}`);
+  assert.ok(enMap.size >= 4556, `Expected expanded Stage 4D dictionary (>=4556 keys), got ${enMap.size}`);
   for (const requiredSection of ['common.', 'inquiries.', 'leads.', 'followUps.', 'quotations.', 'bookings.', 'invoices.', 'payouts.', 'reports.', 'ledgers.', 'vouchers.', 'financePanels.', 'support.', 'customers.', 'packages.', 'selections.', 'postProduction.', 'dispatch.', 'inventory.', 'opsHub.', 'marketing.', 'faceSearch.', 'hr.', 'settings.', 'settings.team.', 'settings.roles.', 'settings.storefront.', 'settings.storage.', 'settings.integrations.', 'profile.', 'masters.', 'franchise.', 'shell.', 'analytics.', 'billingGate.'] as const) {
     const sectionCount = Array.from(enMap.keys()).filter((k) => k.startsWith(requiredSection)).length;
     assert.ok(sectionCount > 0, `Expected non-empty "${requiredSection}" keys in English dictionary`);

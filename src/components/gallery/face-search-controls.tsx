@@ -98,11 +98,9 @@ export function FaceSearchControls({
 
   const eventGuestUrl =
     guestPortalKey && typeof window !== 'undefined'
-      ? `${window.location.origin}/guest/${encodeURIComponent(
-          guestPortalKey
-        )}?selection=${encodeURIComponent(selectionId)}`
+      ? `${window.location.origin}/guest/${encodeURIComponent(guestPortalKey)}`
       : guestPortalKey
-      ? `/guest/${encodeURIComponent(guestPortalKey)}?selection=${encodeURIComponent(selectionId)}`
+      ? `/guest/${encodeURIComponent(guestPortalKey)}`
       : '';
 
   const handleStartIndexing = async () => {
@@ -222,7 +220,7 @@ export function FaceSearchControls({
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-2 text-center p-2.5 rounded-lg border bg-muted/25 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center p-2.5 rounded-lg border bg-muted/25 text-xs">
             <div>
               <div className="text-[10px] text-muted-foreground">{t('faceSearch.indexedPhotosLabel')}</div>
               <div className="font-bold">
@@ -232,6 +230,10 @@ export function FaceSearchControls({
             <div>
               <div className="text-[10px] text-muted-foreground">{t('faceSearch.indexedFacesLabel')}</div>
               <div className="font-bold">{statusData.indexedFaceCount}</div>
+            </div>
+            <div>
+              <div className="text-[10px] text-muted-foreground">{t('faceSearch.taggedGuestsLabel')}</div>
+              <div className="font-bold">{statusData.taggedGuestsCount}</div>
             </div>
             <div>
               <div className="text-[10px] text-muted-foreground">{t('faceSearch.regionLabel')}</div>

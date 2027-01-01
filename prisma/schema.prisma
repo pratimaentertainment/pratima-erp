@@ -2587,10 +2587,18 @@ model GuestLead {
   isMatched               Boolean   @default(false)
   matchedPhotosCount      Int       @default(0)
   matchTokenHash          String?
+  encryptedMatchToken     String?   @db.Text
   matchTokenExpiresAt     DateTime?
   lastMatchAttemptAt      DateTime?
   matchAttemptCount       Int       @default(0)
   matchAttemptWindowStart DateTime?
+  eventTagLabel           String?
+  eventDateSnapshot       DateTime?
+  marketingOptIn          Boolean   @default(false)
+  marketingOptInAt        DateTime?
+  marketingOptedOutAt     DateTime?
+  photoReadyNotifiedAt    DateTime?
+  lastPromoSentAt         DateTime?
 
   photoMatches GuestPhotoMatch[]
 
@@ -2600,6 +2608,8 @@ model GuestLead {
 
   @@index([tenantId])
   @@index([tenantId, createdAt])
+  @@index([tenantId, bookingId])
+  @@index([tenantId, marketingOptIn, marketingOptedOutAt])
   @@index([bookingId])
   @@index([selectionId])
   @@index([whatsappNumber])

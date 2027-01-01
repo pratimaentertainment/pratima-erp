@@ -19,6 +19,7 @@ import {
   Unlock,
   AlertCircle,
   Clock,
+  Upload,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -52,13 +53,63 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
       return;
     }
 
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.setAttribute('data-framiq-rzp', '1');
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
+  const script = document.createElement('script');
+  script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+  script.async = true;
+  script.setAttribute('data-framiq-rzp', '1');
+  script.onload = () => resolve(true);
+  script.onerror = () => resolve(false);
+  document.body.appendChild(script);
+});
+}
+
+function compressSelfieToJpegDataUrl(
+  file: File,
+  maxDimension = 1280,
+  quality = 0.85
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => {
+      try {
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+        if (!width || !height) {
+          reject(new Error('Could not read selfie image dimensions.'));
+          return;
+        }
+        if (width >= height && width > maxDimension) {
+          height = Math.round((height * maxDimension) / width);
+          width = maxDimension;
+        } else if (height > width && height > maxDimension) {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable on this browser.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+        if (dataUrl.length > 1_200_000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+        }
+        resolve(dataUrl);
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Unsupported or unreadable selfie image file.'));
+    };
+    img.src = objectUrl;
   });
 }
 
@@ -72,6 +123,10 @@ export function GuestMatchGalleryClient({
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const [statusNotice, setStatusNotice] = React.useState<string | null>(null);
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
+  const [selfieDataUrl, setSelfieDataUrl] = React.useState<string | null>(null);
+  const [isCompressingSelfie, setIsCompressingSelfie] = React.useState(false);
+  const cameraInputRef = React.useRef<HTMLInputElement | null>(null);
+  const galleryFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Payment modals & state
   const [isProcessingRazorpay, setIsProcessingRazorpay] = React.useState(false);
@@ -119,14 +174,37 @@ export function GuestMatchGalleryClient({
     }
   };
 
+  const handleSelfieSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsCompressingSelfie(true);
+    setStatusNotice(null);
+    try {
+      const jpegDataUrl = await compressSelfieToJpegDataUrl(file, 1280, 0.85);
+      setSelfieDataUrl(jpegDataUrl);
+      toast.success('Selfie ready! Tap "Find My Photos" to scan.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to prepare selfie photo.');
+    } finally {
+      setIsCompressingSelfie(false);
+    }
+  };
+
   const handleFindMyPhotos = async () => {
+    if (!selfieDataUrl && !guest.hasSelfie) {
+      toast.error('Please take or upload a clear selfie first.');
+      return;
+    }
     setIsSearching(true);
     setStatusNotice(null);
     try {
       const res = await fetch('/api/guest/matches/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ matchToken }),
+        body: JSON.stringify({
+          matchToken,
+          ...(selfieDataUrl ? { selfieDataUrl } : {}),
+        }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
@@ -141,7 +219,7 @@ export function GuestMatchGalleryClient({
         toast.success(`Found ${data.matchedCount} matched photo(s) for you!`);
       } else {
         setStatusNotice(
-          'No matching faces found in this indexed collection yet. You can check again later if more photos are uploaded.'
+          'No matching faces found in this indexed collection yet. Try another clear front-facing selfie or check again later.'
         );
       }
     } finally {
@@ -422,7 +500,7 @@ export function GuestMatchGalleryClient({
                 type="button"
                 size="sm"
                 onClick={handleFindMyPhotos}
-                disabled={isSearching || !guest.hasSelfie}
+                disabled={isSearching || isCompressingSelfie || (!selfieDataUrl && !guest.hasSelfie)}
                 className="gap-1.5 font-semibold"
               >
                 {isSearching ? (
@@ -431,6 +509,84 @@ export function GuestMatchGalleryClient({
                   <Sparkles className="w-3.5 h-3.5" />
                 )}
                 <span>{photos.length > 0 ? 'Re-Scan My Photos' : 'Find My Photos'}</span>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* On-Demand Selfie Capture / Upload Card (Zero DB Selfie Persistence) */}
+        <Card className="border-primary/20 shadow-2xs">
+          <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="user"
+              onChange={handleSelfieSelected}
+              className="hidden"
+            />
+            <input
+              ref={galleryFileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/*"
+              onChange={handleSelfieSelected}
+              className="hidden"
+            />
+
+            <div className="flex items-center gap-3.5">
+              {selfieDataUrl ? (
+                <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-emerald-500 shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={selfieDataUrl}
+                    alt="Your selfie"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              ) : (
+                <div className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <Camera className="w-6 h-6" />
+                </div>
+              )}
+
+              <div className="space-y-0.5">
+                <p className="text-sm font-bold">
+                  {selfieDataUrl
+                    ? 'Selfie Ready — Tap "Find My Photos"'
+                    : 'Upload or Take a Selfie to Find Your Photos'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Processed temporarily in memory strictly to match your face — never stored permanently.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isCompressingSelfie || isSearching}
+                onClick={() => cameraInputRef.current?.click()}
+                className="gap-1.5"
+              >
+                {isCompressingSelfie ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5" />
+                )}
+                <span>Take Selfie</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isCompressingSelfie || isSearching}
+                onClick={() => galleryFileInputRef.current?.click()}
+                className="gap-1.5"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload Photo</span>
               </Button>
             </div>
           </CardContent>

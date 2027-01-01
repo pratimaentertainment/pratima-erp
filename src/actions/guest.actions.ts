@@ -5,6 +5,8 @@ import { guestLeadSchema, type GuestLeadFormValues } from '@/schemas/guest-lead.
 import { formatWhatsAppPhone } from '@/utils/whatsapp.utils';
 import { EventBookingStatus } from '@prisma/client';
 import { generateGuestMatchToken, hashMatchToken } from '@/lib/ai/face-search-utils';
+import { encryptData } from '@/lib/security/encryption';
+import { buildSafeClientEventLabel } from '@/lib/portal/guest-event-picker-utils';
 
 export interface SubmitGuestLeadResult {
   success: boolean;
@@ -14,7 +16,7 @@ export interface SubmitGuestLeadResult {
     guestName: string;
     whatsappNumber: string;
     eventTitle?: string;
-    matchToken: string;
+    matchToken?: string;
     matchReady: boolean;
   };
 }
@@ -61,12 +63,12 @@ export async function submitGuestLeadAction(
       return { success: false, error: firstError };
     }
 
-    const { bookingId, selectionId, guestName, whatsappNumber, selfieImage, consentAccepted } =
+    const { bookingId, selectionId, guestName, whatsappNumber, consentAccepted, marketingOptIn } =
       validationResult.data;
     if (consentAccepted !== true) {
       return {
         success: false,
-        error: 'Consent is required before storing your contact details and photo.',
+        error: 'Consent is required before storing your contact details.',
       };
     }
 
@@ -76,7 +78,7 @@ export async function submitGuestLeadAction(
       return { success: false, error: 'Invalid WhatsApp phone number' };
     }
 
-    // 4. Validate optional ClientSelection correlation & Event Booking correlation
+    // 4. Validate optional ClientSelection & EventBooking correlation (privacy-safe label snapshot)
     let validatedSelectionId: string | null = null;
     let selectionEventBookingId: string | null = null;
     let matchReady = false;
@@ -104,7 +106,8 @@ export async function submitGuestLeadAction(
     }
 
     let validatedBookingId: string | null = null;
-    let eventTitle: string | undefined = undefined;
+    let eventTagLabel: string | undefined = undefined;
+    let eventDateSnapshot: Date | null = null;
     const candidateBookingId =
       bookingId && bookingId.trim().length > 0 ? bookingId.trim() : selectionEventBookingId;
 
@@ -119,7 +122,14 @@ export async function submitGuestLeadAction(
         select: {
           id: true,
           title: true,
-          bookingNumber: true,
+          startDate: true,
+          customer: {
+            select: {
+              firstName: true,
+              lastName: true,
+              companyName: true,
+            },
+          },
           clientSelections: {
             where: { tenantId, deletedAt: null },
             orderBy: { createdAt: 'desc' },
@@ -134,23 +144,36 @@ export async function submitGuestLeadAction(
 
       if (booking) {
         validatedBookingId = booking.id;
-        eventTitle = booking.title;
+        eventDateSnapshot = booking.startDate;
+        eventTagLabel = buildSafeClientEventLabel({
+          title: booking.title,
+          customerFirstName: booking.customer?.firstName,
+          customerLastName: booking.customer?.lastName,
+          companyName: booking.customer?.companyName,
+          startDate: booking.startDate,
+          includeDate: true,
+        });
         if (!validatedSelectionId) {
           const readySelection = booking.clientSelections.find(
             (s) => s.faceSearchCollection?.status === 'READY'
           );
-          if (readySelection) {
-            validatedSelectionId = readySelection.id;
-            matchReady = true;
+          const fallbackSelection = readySelection || booking.clientSelections[0] || null;
+          if (fallbackSelection) {
+            validatedSelectionId = fallbackSelection.id;
+            matchReady = Boolean(readySelection);
           }
         }
       }
     }
 
-    // 5. Issue CSPRNG match token (hash-only persistence) and persist GuestLead with DPDP consent
+    // 5. Issue CSPRNG match token (SHA-256 hash + AES-256-GCM encrypted token for non-breaking resends)
+    // Persist ZERO upfront selfie; selfie upload happens later on /guest/match/[token] in memory
     const rawMatchToken = generateGuestMatchToken();
     const matchTokenHash = hashMatchToken(rawMatchToken);
-    const matchTokenExpiresAt = new Date(Date.now() + 30 * 86_400_000);
+    const encryptedMatchToken = encryptData(rawMatchToken);
+    const matchTokenExpiresAt = new Date(Date.now() + 180 * 86_400_000);
+    const now = new Date();
+    const optedIntoOffers = Boolean(marketingOptIn);
 
     const guestLead = await prisma.guestLead.create({
       data: {
@@ -159,11 +182,16 @@ export async function submitGuestLeadAction(
         selectionId: validatedSelectionId,
         guestName: guestName.trim(),
         whatsappNumber: cleanPhone,
-        selfieImageUrl: selfieImage,
-        consentAcceptedAt: new Date(),
+        selfieImageUrl: null,
+        consentAcceptedAt: now,
+        marketingOptIn: optedIntoOffers,
+        marketingOptInAt: optedIntoOffers ? now : null,
+        eventTagLabel: eventTagLabel || null,
+        eventDateSnapshot,
         isMatched: false,
         matchedPhotosCount: 0,
         matchTokenHash,
+        encryptedMatchToken,
         matchTokenExpiresAt,
       },
     });
@@ -174,8 +202,8 @@ export async function submitGuestLeadAction(
         id: guestLead.id,
         guestName: guestLead.guestName,
         whatsappNumber: guestLead.whatsappNumber,
-        eventTitle,
-        matchToken: rawMatchToken,
+        eventTitle: eventTagLabel,
+        matchToken: matchReady ? rawMatchToken : undefined,
         matchReady,
       },
     };

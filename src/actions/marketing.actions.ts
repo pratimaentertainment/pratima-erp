@@ -20,6 +20,11 @@ export interface MarketingGuestLeadItem {
   isMatched: boolean;
   matchedPhotosCount: number;
   paidOrdersCount: number;
+  eventTagLabel: string | null;
+  marketingOptIn: boolean;
+  marketingOptedOutAt: string | null;
+  photoReadyNotifiedAt: string | null;
+  lastPromoSentAt: string | null;
   createdAt: string;
   updatedAt: string;
   booking: {
@@ -82,6 +87,11 @@ export async function getGuestLeadsAction(
           selfieImageUrl: true,
           isMatched: true,
           matchedPhotosCount: true,
+          eventTagLabel: true,
+          marketingOptIn: true,
+          marketingOptedOutAt: true,
+          photoReadyNotifiedAt: true,
+          lastPromoSentAt: true,
           createdAt: true,
           updatedAt: true,
           booking: {
@@ -124,6 +134,11 @@ export async function getGuestLeadsAction(
       isMatched: lead.isMatched,
       matchedPhotosCount: lead.matchedPhotosCount,
       paidOrdersCount: paidCountByLead.get(lead.id) ?? 0,
+      eventTagLabel: lead.eventTagLabel || null,
+      marketingOptIn: Boolean(lead.marketingOptIn),
+      marketingOptedOutAt: lead.marketingOptedOutAt ? lead.marketingOptedOutAt.toISOString() : null,
+      photoReadyNotifiedAt: lead.photoReadyNotifiedAt ? lead.photoReadyNotifiedAt.toISOString() : null,
+      lastPromoSentAt: lead.lastPromoSentAt ? lead.lastPromoSentAt.toISOString() : null,
       createdAt: lead.createdAt.toISOString(),
       updatedAt: lead.updatedAt.toISOString(),
       booking: lead.booking

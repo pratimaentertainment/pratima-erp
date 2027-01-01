@@ -56,21 +56,23 @@ export const guestLeadSchema = z.object({
     }, 'Please enter a valid 10-digit Indian WhatsApp mobile number (e.g. 9876543210)'),
   selfieImage: z
     .string()
-    .min(10, 'Reference photo is required')
+    .optional()
+    .or(z.literal(''))
     .refine(
-      (val) => val.trim().length <= MAX_GUEST_SELFIE_LENGTH,
+      (val) => !val || val.trim().length === 0 || val.trim().length <= MAX_GUEST_SELFIE_LENGTH,
       'Photo exceeds 160 KB limit after compression. Please capture or choose a smaller JPEG/WebP photo.'
     )
     .refine(
-      (val) => isValidGuestSelfieDataUrl(val),
+      (val) => !val || val.trim().length === 0 || isValidGuestSelfieDataUrl(val),
       'Invalid photo format. Only compressed JPEG or WebP photos are accepted.'
     ),
   consentAccepted: z
     .boolean()
     .refine(
       (val) => val === true,
-      'Please check the consent box to allow the studio to store your contact and photo.'
+      'Please check the consent box to allow the studio to send your event photo link on WhatsApp.'
     ),
+  marketingOptIn: z.boolean().optional().default(false),
 });
 
 export type GuestLeadFormValues = z.infer<typeof guestLeadSchema>;

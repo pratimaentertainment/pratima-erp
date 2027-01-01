@@ -5,6 +5,11 @@ import { GuestLeadForm } from '@/components/guest/guest-lead-form';
 import { EventBookingStatus } from '@prisma/client';
 import { Sparkles, Camera, ShieldCheck, HeartHandshake } from 'lucide-react';
 import { extractSafeEventQuerySelectionId } from '@/lib/ai/face-search-utils';
+import {
+  buildSafeClientEventLabel,
+  filterEventsForIstDay,
+  getIstDayBoundsUtc,
+} from '@/lib/portal/guest-event-picker-utils';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 
@@ -105,24 +110,51 @@ export default async function GuestPortalPage(props: PageProps) {
     );
   }
 
-  // Fetch active/recent event bookings & optional ?selection=<uuid> context
+  // Fetch today's active/non-cancelled shoots in Asia/Kolkata (IST) with strictly public-safe fields (no client PII)
+  const { startUtc: istStart, endUtc: istEnd } = getIstDayBoundsUtc();
   const candidateSelectionId = extractSafeEventQuerySelectionId(resolvedSearchParams?.selection);
-  const [activeBookings, requestedSelection] = await Promise.all([
+  const [candidateBookings, requestedSelection] = await Promise.all([
     prisma.eventBooking.findMany({
       where: {
         tenantId: tenant.id,
         deletedAt: null,
         status: { not: EventBookingStatus.CANCELLED },
+        OR: [
+          { startDate: { gte: istStart, lte: istEnd } },
+          {
+            AND: [{ startDate: { lte: istEnd } }, { endDate: { gte: istStart } }],
+          },
+        ],
       },
       select: {
         id: true,
         title: true,
-        bookingNumber: true,
         startDate: true,
+        endDate: true,
+        status: true,
+        deletedAt: true,
         location: true,
+        customer: {
+          select: {
+            firstName: true,
+            lastName: true,
+            companyName: true,
+          },
+        },
+        clientSelections: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            faceSearchCollection: {
+              select: { status: true },
+            },
+          },
+        },
       },
       orderBy: {
-        startDate: 'desc',
+        startDate: 'asc',
       },
       take: 25,
     }),
@@ -142,13 +174,27 @@ export default async function GuestPortalPage(props: PageProps) {
       : Promise.resolve(null),
   ]);
 
-  const activeEvents = activeBookings.map((b) => ({
-    id: b.id,
-    title: b.title || 'Studio Production',
-    bookingNumber: b.bookingNumber,
-    startDate: b.startDate,
-    location: b.location,
-  }));
+  const todayBookings = filterEventsForIstDay(candidateBookings);
+  const activeEvents = todayBookings.map((b) => {
+    const readySelection = b.clientSelections.find(
+      (sel) => sel.faceSearchCollection?.status === 'READY'
+    );
+    const primarySelection = readySelection || b.clientSelections[0] || null;
+    return {
+      id: b.id,
+      label: buildSafeClientEventLabel({
+        title: b.title,
+        customerFirstName: b.customer?.firstName,
+        customerLastName: b.customer?.lastName,
+        companyName: b.customer?.companyName,
+        startDate: b.startDate,
+      }),
+      startDate: b.startDate.toISOString(),
+      location: b.location || null,
+      selectionId: primarySelection?.id || null,
+      isCollectionReady: Boolean(readySelection),
+    };
+  });
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-muted/50 via-background to-background flex flex-col items-center justify-between p-4 sm:p-6 md:p-8">
@@ -186,7 +232,7 @@ export default async function GuestPortalPage(props: PageProps) {
               {studioName}
             </h1>
             <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-              Register with a quick reference photo to receive your event gallery updates on WhatsApp.
+              Select today&apos;s shoot and register your WhatsApp number to receive your personal AI photo gallery once photos are uploaded.
             </p>
           </div>
         </div>

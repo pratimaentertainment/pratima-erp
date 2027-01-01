@@ -1,15 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { guestLeadSchema, type GuestLeadFormValues } from '@/schemas/guest-lead.schema';
 import { submitGuestLeadAction } from '@/actions/guest.actions';
-import { formatDate } from '@/lib/date';
 import {
-  Camera,
   CheckCircle2,
   Sparkles,
   Phone,
@@ -17,19 +14,18 @@ import {
   Calendar,
   AlertCircle,
   Loader2,
-  RefreshCw,
   ShieldCheck,
-  ChevronRight,
   ArrowRight,
-  UserCheck,
+  MapPin,
 } from 'lucide-react';
 
 export interface ActiveEventOption {
   id: string;
-  title: string;
-  bookingNumber: string;
-  startDate: Date | string;
+  label: string;
+  startDate: string;
   location?: string | null;
+  selectionId?: string | null;
+  isCollectionReady?: boolean;
 }
 
 export interface GuestLeadFormProps {
@@ -42,65 +38,14 @@ export interface GuestLeadFormProps {
   initialBookingId?: string | null;
 }
 
-/**
- * Resizes an image file in the browser canvas (max 640px edge, JPEG ~0.68 quality)
- * so the compressed base64 payload stays lean (target <= 60-80 KB, strictly <= 160 KB).
- */
-function compressImage(file: File, maxDimension = 640, quality = 0.68): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > maxDimension) {
-            height = Math.round((height * maxDimension) / width);
-            width = maxDimension;
-          }
-        } else {
-          if (height > maxDimension) {
-            width = Math.round((width * maxDimension) / height);
-            height = maxDimension;
-          }
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas compression unavailable on this browser'));
-          return;
-        }
-
-        ctx.drawImage(img, 0, 0, width, height);
-        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-        if (dataUrl.length > 140 * 1024) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.5);
-        }
-        resolve(dataUrl);
-      };
-      img.onerror = () => reject(new Error('Failed to load image for compression'));
-      img.src = e.target?.result as string;
-    };
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function GuestLeadForm({
   tenantId,
   studioName,
-  studioLogoUrl,
   activeEvents,
   initialSelectionId = null,
   initialSelectionTitle = null,
   initialBookingId = null,
 }: GuestLeadFormProps) {
-  const router = useRouter();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submissionError, setSubmissionError] = React.useState<string | null>(null);
   const [isSuccess, setIsSuccess] = React.useState(false);
@@ -112,65 +57,47 @@ export function GuestLeadForm({
     matchReady?: boolean;
   } | null>(null);
 
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
-  const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
-  const [isCompressing, setIsCompressing] = React.useState(false);
-
-  // Default to explicit gallery's booking or single active event
   const defaultBookingId =
     initialBookingId || (activeEvents.length === 1 ? activeEvents[0].id : '');
+  const defaultSelectionId =
+    initialSelectionId ||
+    (activeEvents.length === 1 ? activeEvents[0].selectionId || '' : '');
 
   const {
     register,
     handleSubmit,
     setValue,
+    setError,
     watch,
     reset,
     formState: { errors },
   } = useForm<GuestLeadFormValues>({
-    resolver: zodResolver(guestLeadSchema),
+    resolver: zodResolver(guestLeadSchema) as any,
     defaultValues: {
       bookingId: defaultBookingId,
-      selectionId: initialSelectionId || '',
+      selectionId: defaultSelectionId,
       guestName: '',
       whatsappNumber: '',
-      selfieImage: '',
       consentAccepted: false,
+      marketingOptIn: false,
     },
   });
 
   const selectedBookingId = watch('bookingId');
-  const selfieValue = watch('selfieImage');
   const consentAccepted = watch('consentAccepted');
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      setIsCompressing(true);
-      setSubmissionError(null);
-      const compressedDataUrl = await compressImage(file, 640, 0.68);
-      setPreviewUrl(compressedDataUrl);
-      setValue('selfieImage', compressedDataUrl, { shouldValidate: true });
-    } catch (err: any) {
-      console.error('Image compression error:', err);
-      setSubmissionError('Failed to process selfie image. Please try again.');
-    } finally {
-      setIsCompressing(false);
-    }
-  };
-
-  const handleRetake = () => {
-    setPreviewUrl(null);
-    setValue('selfieImage', '', { shouldValidate: true });
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-      fileInputRef.current.click();
-    }
+  const handleSelectEvent = (evt: ActiveEventOption) => {
+    setValue('bookingId', evt.id, { shouldValidate: true });
+    setValue('selectionId', evt.selectionId || '', { shouldValidate: true });
+    setSubmissionError(null);
   };
 
   const onSubmit = async (values: GuestLeadFormValues) => {
+    if (activeEvents.length > 1 && !values.bookingId) {
+      setError('bookingId', { message: 'Please select which client event you are attending.' });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       setSubmissionError(null);
@@ -190,10 +117,6 @@ export function GuestLeadForm({
         matchReady: res.data?.matchReady,
       });
       setIsSuccess(true);
-
-      if (res.data?.matchToken) {
-        router.push(`/guest/match/${encodeURIComponent(res.data.matchToken)}`);
-      }
     } catch (err: any) {
       setSubmissionError(err.message || 'An unexpected error occurred. Please try again.');
     } finally {
@@ -204,21 +127,17 @@ export function GuestLeadForm({
   const handleResetForAnotherGuest = () => {
     reset({
       bookingId: defaultBookingId,
-      selectionId: initialSelectionId || '',
+      selectionId: defaultSelectionId,
       guestName: '',
       whatsappNumber: '',
-      selfieImage: '',
       consentAccepted: false,
+      marketingOptIn: false,
     });
-    setPreviewUrl(null);
     setIsSuccess(false);
     setSubmittedData(null);
     setSubmissionError(null);
   };
 
-  // ---------------------------------------------------------------------------
-  // 1. SUCCESS CELEBRATION VIEW
-  // ---------------------------------------------------------------------------
   if (isSuccess && submittedData) {
     return (
       <div className="bg-card border border-border shadow-xl rounded-2xl p-6 sm:p-8 text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
@@ -231,20 +150,29 @@ export function GuestLeadForm({
 
         <div className="space-y-2">
           <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
-            You&apos;re All Set, {submittedData.guestName}!
+            You&apos;re Registered{submittedData.eventTitle ? '!' : `, ${submittedData.guestName}!`}
           </h2>
-          <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-            Your reference photo has been registered. The studio team will share event gallery updates once photos are ready.
+          <p className="text-sm text-muted-foreground max-w-sm mx-auto leading-relaxed">
+            {submittedData.eventTitle ? (
+              <>
+                You are registered for <strong className="text-foreground">{submittedData.eventTitle}</strong>.
+                {submittedData.matchReady
+                  ? ' Event photos are ready! Open your personal link below to upload a quick selfie and view your photos.'
+                  : ' When event photos are uploaded & ready, you will receive your personal link on WhatsApp to upload a selfie and view/download your photos.'}
+              </>
+            ) : (
+              'Your WhatsApp contact is registered with the studio. We will reach out with gallery updates and studio news.'
+            )}
           </p>
         </div>
 
         <div className="bg-muted/40 border rounded-xl p-4 text-left space-y-3 text-xs">
           {submittedData.eventTitle && (
-            <div className="flex items-center justify-between pb-2 border-b border-border/50">
-              <span className="text-muted-foreground flex items-center gap-1.5">
+            <div className="flex items-center justify-between pb-2 border-b border-border/50 gap-2">
+              <span className="text-muted-foreground flex items-center gap-1.5 shrink-0">
                 <Calendar className="w-3.5 h-3.5 text-primary" /> Event
               </span>
-              <span className="font-semibold text-foreground truncate max-w-[200px]">
+              <span className="font-semibold text-foreground truncate max-w-[210px]">
                 {submittedData.eventTitle}
               </span>
             </div>
@@ -258,33 +186,15 @@ export function GuestLeadForm({
               +{submittedData.whatsappNumber}
             </span>
           </div>
-
-          <div className="flex items-center justify-between pt-2 border-t border-border/50">
-            <span className="text-muted-foreground flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-primary" /> Request Status
-            </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              Registered (Studio Queue)
-            </span>
-          </div>
         </div>
 
-        <div className="p-3 bg-primary/5 rounded-xl border border-primary/20 text-xs text-muted-foreground text-left flex items-start gap-2.5">
-          <ShieldCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-          <span>
-            {submittedData.matchReady
-              ? 'This event gallery is indexed! Open your personal photo match page now to locate your photos.'
-              : 'Your personal match link is ready. Once the studio finishes indexing the gallery, open your link below or check WhatsApp.'}
-          </span>
-        </div>
-
-        {submittedData.matchToken && (
+        {submittedData.matchReady && submittedData.matchToken && (
           <Link
             href={`/guest/match/${encodeURIComponent(submittedData.matchToken)}`}
             className="w-full h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all"
           >
             <Sparkles className="w-4 h-4" />
-            <span>Open My Match Gallery</span>
+            <span>Open Match Gallery &amp; Upload Selfie</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         )}
@@ -300,26 +210,11 @@ export function GuestLeadForm({
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // 2. LEAD CAPTURE FORM VIEW (Mobile-First)
-  // ---------------------------------------------------------------------------
   return (
     <form
       onSubmit={handleSubmit(onSubmit)}
       className="bg-card border border-border shadow-xl rounded-2xl p-5 sm:p-7 space-y-5"
     >
-      {/* Hidden Mobile Camera Input */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        capture="user"
-        onChange={handleFileChange}
-        className="hidden"
-        id="camera-selfie-input"
-      />
-
-      {/* Global Error Banner */}
       {submissionError && (
         <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0" />
@@ -327,36 +222,83 @@ export function GuestLeadForm({
         </div>
       )}
 
-      {initialSelectionTitle && (
+      {initialSelectionTitle && activeEvents.length === 0 && (
         <div className="p-2.5 bg-primary/5 border border-primary/20 rounded-xl text-xs flex items-center justify-between gap-2">
           <span className="text-muted-foreground">Event Gallery:</span>
           <span className="font-semibold text-foreground truncate">{initialSelectionTitle}</span>
         </div>
       )}
 
-      {/* Field 1: Event Selection Dropdown */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-          <Calendar className="w-3.5 h-3.5 text-primary" />
-          Select Event / Wedding
+      {/* Today's Client / Event Picker (IST) */}
+      <div className="space-y-2">
+        <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+          <span className="flex items-center gap-1.5">
+            <Calendar className="w-3.5 h-3.5 text-primary" />
+            <span>Today&apos;s Shoot / Client Event</span>
+          </span>
+          {activeEvents.length > 1 && (
+            <span className="text-[10px] text-rose-600 font-semibold">Required</span>
+          )}
         </label>
-        {activeEvents.length > 0 ? (
-          <select
-            {...register('bookingId')}
-            className="w-full h-11 px-3 rounded-xl border border-input bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all"
-          >
-            <option value="">-- Choose your event --</option>
-            {activeEvents.map((evt) => (
-              <option key={evt.id} value={evt.id}>
-                {evt.title} ({formatDate(evt.startDate)})
-              </option>
-            ))}
-          </select>
+
+        {activeEvents.length === 1 ? (
+          <div className="p-3.5 rounded-xl border border-primary/30 bg-primary/5 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-foreground">{activeEvents[0].label}</span>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/15 text-primary">
+                Today&apos;s Shoot
+              </span>
+            </div>
+            {activeEvents[0].location && (
+              <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                <MapPin className="w-3 h-3" />
+                <span>{activeEvents[0].location}</span>
+              </p>
+            )}
+          </div>
+        ) : activeEvents.length > 1 ? (
+          <div className="space-y-2">
+            {activeEvents.map((evt) => {
+              const checked = selectedBookingId === evt.id;
+              return (
+                <button
+                  key={evt.id}
+                  type="button"
+                  onClick={() => handleSelectEvent(evt)}
+                  className={`w-full text-left p-3 rounded-xl border transition-all flex items-start justify-between gap-3 ${
+                    checked
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                      : 'border-border bg-background hover:bg-muted/40'
+                  }`}
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-sm font-semibold text-foreground truncate">
+                      {evt.label}
+                    </div>
+                    {evt.location && (
+                      <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{evt.location}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div
+                    className={`mt-0.5 h-4 w-4 rounded-full border flex items-center justify-center shrink-0 ${
+                      checked ? 'border-primary bg-primary' : 'border-muted-foreground/40'
+                    }`}
+                  >
+                    {checked && <div className="h-1.5 w-1.5 rounded-full bg-primary-foreground" />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         ) : (
-          <div className="p-2.5 rounded-xl border border-dashed text-xs text-muted-foreground bg-muted/20">
-            Universal Studio Guest Mode &bull; {studioName}
+          <div className="p-3 rounded-xl border border-dashed text-xs text-muted-foreground bg-muted/20 leading-relaxed">
+            No shoot is scheduled for today — you can still register for studio updates &amp; offers.
           </div>
         )}
+
         {errors.bookingId && (
           <p className="text-[11px] text-rose-500">{errors.bookingId.message}</p>
         )}
@@ -389,7 +331,7 @@ export function GuestLeadForm({
             <Phone className="w-3.5 h-3.5 text-emerald-600" />
             WhatsApp Number
           </span>
-          <span className="text-[10px] text-muted-foreground">For photo delivery</span>
+          <span className="text-[10px] text-muted-foreground">For photo link delivery</span>
         </label>
         <div className="relative flex rounded-xl border border-input overflow-hidden focus-within:ring-2 focus-within:ring-primary/40 focus-within:border-primary transition-all">
           <div className="bg-muted px-3 flex items-center text-xs font-semibold text-muted-foreground border-r border-input">
@@ -408,109 +350,54 @@ export function GuestLeadForm({
         )}
       </div>
 
-      {/* Field 4: Selfie Upload / Camera Capture */}
+      {/* Split Consent Checkboxes (DPDP Compliant) */}
       <div className="space-y-2 pt-1">
-        <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-          <span className="flex items-center gap-1.5">
-            <Camera className="w-3.5 h-3.5 text-primary" />
-            Reference Photo (For Studio Lookup)
-          </span>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-0.5">
-            <ShieldCheck className="w-3 h-3" /> Private & Secure
-          </span>
-        </label>
-
-        {previewUrl ? (
-          <div className="relative border-2 border-emerald-500/40 bg-muted/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center space-y-3">
-            <div className="relative w-32 h-32 rounded-full overflow-hidden border-4 border-emerald-500 shadow-md">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewUrl}
-                alt="Selfie preview"
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute bottom-0 inset-x-0 bg-emerald-600/90 text-white text-[9px] font-bold py-0.5 uppercase tracking-wider">
-                Face Ready
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleRetake}
-                className="px-3 py-1.5 rounded-lg border border-input bg-background hover:bg-muted text-xs font-medium text-foreground flex items-center gap-1.5 transition-colors"
-              >
-                <RefreshCw className="w-3 h-3" /> Retake Selfie
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            className="border-2 border-dashed border-primary/30 hover:border-primary/60 bg-primary/5 hover:bg-primary/10 rounded-2xl p-6 flex flex-col items-center justify-center text-center cursor-pointer transition-all space-y-2 group active:scale-[0.99]"
-          >
-            <div className="w-12 h-12 rounded-full bg-primary/10 group-hover:bg-primary/20 flex items-center justify-center text-primary transition-colors">
-              {isCompressing ? (
-                <Loader2 className="w-6 h-6 animate-spin" />
-              ) : (
-                <Camera className="w-6 h-6" />
-              )}
-            </div>
-
-            <div className="space-y-0.5">
-              <p className="text-sm font-bold text-foreground">
-                Tap to Take a Selfie
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Opens front camera on mobile devices
-              </p>
-            </div>
-
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold bg-primary text-primary-foreground shadow-sm mt-1">
-              <Sparkles className="w-3 h-3 mr-1" /> Guest Photo Lookup
-            </span>
-          </div>
-        )}
-
-        {errors.selfieImage && (
-          <p className="text-[11px] text-rose-500">{errors.selfieImage.message}</p>
-        )}
-      </div>
-
-      {/* DPDP Privacy & Retention Consent */}
-      <div className="space-y-1.5 pt-1">
         <label
-          htmlFor="guest-dpdp-consent"
+          htmlFor="guest-photo-consent"
           className="flex items-start gap-2.5 p-3 rounded-xl border border-border bg-muted/30 cursor-pointer text-[11px] leading-relaxed text-muted-foreground hover:bg-muted/50 transition-colors"
         >
           <input
-            id="guest-dpdp-consent"
+            id="guest-photo-consent"
             type="checkbox"
             {...register('consentAccepted')}
             className="mt-0.5 h-4 w-4 rounded border-input accent-primary shrink-0 cursor-pointer"
           />
           <span>
-            I agree to allow <strong className="text-foreground">{studioName}</strong> to store my name,
-            WhatsApp number, and temporary reference selfie strictly to identify and share relevant
-            event photos on WhatsApp. I may request deletion from the studio at any time.
+            Send me my event photo link on WhatsApp when photos are ready (and store my name &amp;
+            WhatsApp number with <strong className="text-foreground">{studioName}</strong> strictly for photo delivery).
           </span>
         </label>
         {errors.consentAccepted && (
           <p className="text-[11px] text-rose-500">{errors.consentAccepted.message}</p>
         )}
+
+        <label
+          htmlFor="guest-marketing-optin"
+          className="flex items-start gap-2.5 p-3 rounded-xl border border-border/70 bg-background cursor-pointer text-[11px] leading-relaxed text-muted-foreground hover:bg-muted/30 transition-colors"
+        >
+          <input
+            id="guest-marketing-optin"
+            type="checkbox"
+            {...register('marketingOptIn')}
+            className="mt-0.5 h-4 w-4 rounded border-input accent-primary shrink-0 cursor-pointer"
+          />
+          <span>
+            Receive occasional studio offers &amp; discounts on WhatsApp from{' '}
+            <strong className="text-foreground">{studioName}</strong> (optional — reply STOP anytime).
+          </span>
+        </label>
       </div>
 
-      {/* Submit Action Button */}
       <div className="pt-1">
         <button
           type="submit"
-          disabled={isSubmitting || isCompressing || !consentAccepted}
+          disabled={isSubmitting || !consentAccepted}
           className="w-full h-12 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm shadow-lg shadow-primary/20 hover:shadow-primary/30 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
         >
           {isSubmitting ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Submitting Request...</span>
+              <span>Registering...</span>
             </>
           ) : (
             <>
@@ -520,8 +407,9 @@ export function GuestLeadForm({
             </>
           )}
         </button>
-        <p className="text-[10px] text-center text-muted-foreground mt-2">
-          Your reference photo is used strictly by the studio to locate your photos &bull; Never shared publicly.
+        <p className="text-[10px] text-center text-muted-foreground mt-2 flex items-center justify-center gap-1">
+          <ShieldCheck className="w-3 h-3 text-emerald-600" />
+          <span>No selfie needed right now — you will upload your selfie when opening your gallery link.</span>
         </p>
       </div>
     </form>

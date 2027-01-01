@@ -1339,8 +1339,8 @@ export function PackagesClient({
                         <Badge
                           variant="outline"
                           className={
-                            rec.status === 'DISPATCHED'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px]'
+                            rec.status === 'LINK_READY'
+                              ? 'bg-sky-50 text-sky-700 border-sky-300 text-[10px]'
                               : 'bg-amber-50 text-amber-700 border-amber-300 text-[10px]'
                           }
                         >

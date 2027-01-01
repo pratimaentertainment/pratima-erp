@@ -32,6 +32,7 @@ import {
   XCircle,
   KeyRound,
   ShieldCheck,
+  RotateCcw,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -73,7 +74,10 @@ import {
   reviewManualUpiOrderAction,
   type TenantGuestPhotoOrderRow,
 } from '@/actions/guest-payment.actions';
-import { rotateGuestMatchLinkAction } from '@/actions/face-search.actions';
+import {
+  getOrResendGuestMatchLinkAction,
+  rotateGuestMatchLinkAction,
+} from '@/actions/face-search.actions';
 import { useTranslation } from '@/providers/i18n-context';
 
 interface GuestLeadsClientProps {
@@ -114,6 +118,7 @@ export function GuestLeadsClient({
   } | null>(null);
   const [copiedToken, setCopiedToken] = React.useState<boolean>(false);
   const [rotatingLeadId, setRotatingLeadId] = React.useState<string | null>(null);
+  const [confirmResetLead, setConfirmResetLead] = React.useState<MarketingGuestLeadItem | null>(null);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<'ALL' | 'MATCHED' | 'PENDING'>('ALL');
   const [eventFilter, setEventFilter] = React.useState<string>('ALL');
@@ -135,12 +140,12 @@ export function GuestLeadsClient({
   const [deletingSelfieId, setDeletingSelfieId] = React.useState<string | null>(null);
   const qrWrapperRef = React.useRef<HTMLDivElement | null>(null);
 
-  // Extract distinct event titles for filter dropdown
+  // Extract distinct event titles / eventTagLabels for filter dropdown
   const uniqueEvents = React.useMemo(() => {
     const map = new Map<string, string>();
     leads.forEach((l) => {
-      if (l.booking?.id && l.booking?.title) {
-        map.set(l.booking.id, l.booking.title);
+      if (l.booking?.id && (l.eventTagLabel || l.booking?.title)) {
+        map.set(l.booking.id, l.eventTagLabel || l.booking.title);
       }
     });
     return Array.from(map.entries()).map(([id, title]) => ({ id, title }));
@@ -167,6 +172,7 @@ export function GuestLeadsClient({
         (l) =>
           l.guestName.toLowerCase().includes(q) ||
           l.whatsappNumber.includes(q) ||
+          (l.eventTagLabel && l.eventTagLabel.toLowerCase().includes(q)) ||
           (l.booking?.title && l.booking.title.toLowerCase().includes(q)) ||
           (l.booking?.bookingNumber && l.booking.bookingNumber.toLowerCase().includes(q))
       );
@@ -763,30 +769,58 @@ export function GuestLeadsClient({
                         </div>
                       </TableCell>
 
-                      {/* Source Event */}
+                      {/* Source Event & Opt-In Consent */}
                       <TableCell>
-                        {lead.booking ? (
-                          <div className="space-y-0.5">
-                            <p className="text-sm font-medium text-foreground truncate max-w-[220px]" title={lead.booking.title}>
-                              {lead.booking.title}
-                            </p>
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                              <span className="font-mono text-[11px] text-muted-foreground/80">
-                                {lead.booking.bookingNumber}
-                              </span>
-                              <span>•</span>
-                              <span>
-                                {lead.booking.startDate
-                                  ? format(new Date(lead.booking.startDate), 'dd MMM yyyy')
-                                  : 'Active'}
-                              </span>
+                        <div className="space-y-1">
+                          {lead.eventTagLabel || lead.booking ? (
+                            <div className="space-y-0.5">
+                              <p
+                                className="text-sm font-medium text-foreground truncate max-w-[230px]"
+                                title={lead.eventTagLabel || lead.booking?.title || ''}
+                              >
+                                {lead.eventTagLabel || lead.booking?.title}
+                              </p>
+                              {lead.booking && (
+                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                  <span className="font-mono text-[11px] text-muted-foreground/80">
+                                    {lead.booking.bookingNumber}
+                                  </span>
+                                  <span>•</span>
+                                  <span>
+                                    {lead.booking.startDate
+                                      ? format(new Date(lead.booking.startDate), 'dd MMM yyyy')
+                                      : 'Active'}
+                                  </span>
+                                </div>
+                              )}
                             </div>
+                          ) : (
+                            <span className="inline-flex items-center text-xs text-muted-foreground italic">
+                              {t('marketing.walkInSource')}
+                            </span>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-1">
+                            {lead.marketingOptedOutAt ? (
+                              <Badge variant="outline" className="text-[10px] text-rose-600 border-rose-500/30">
+                                {t('marketing.optedOutBadge')}
+                              </Badge>
+                            ) : lead.marketingOptIn ? (
+                              <Badge variant="outline" className="text-[10px] text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/5">
+                                {t('marketing.offersOptInBadge')}
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                {t('marketing.eventAlertsOnlyBadge')}
+                              </Badge>
+                            )}
+                            {lead.photoReadyNotifiedAt && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                {t('marketing.photoLinkSentBadge')}
+                              </Badge>
+                            )}
                           </div>
-                        ) : (
-                          <span className="inline-flex items-center text-xs text-muted-foreground italic">
-                            {t('marketing.walkInSource')}
-                          </span>
-                        )}
+                        </div>
                       </TableCell>
 
                       {/* AI Face Match Status */}
@@ -817,9 +851,9 @@ export function GuestLeadsClient({
                         </div>
                       </TableCell>
 
-                      {/* Actions Column with Click-to-WhatsApp Integration */}
+                      {/* Actions Column with Non-Rotating Resend Link + Explicit Reset Link */}
                       <TableCell className="text-right pr-6">
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex items-center justify-end gap-1.5">
                           <Button
                             type="button"
                             variant="outline"
@@ -828,33 +862,52 @@ export function GuestLeadsClient({
                             onClick={async () => {
                               setRotatingLeadId(lead.id);
                               try {
-                                const res = await rotateGuestMatchLinkAction(lead.id);
+                                const res = await getOrResendGuestMatchLinkAction(lead.id);
                                 if (!res.success || !res.data) {
                                   toast.error(res.error || t('marketing.rotateMatchFailed'));
                                   return;
                                 }
                                 const cleanDigits = res.data.whatsappNumber.replace(/\D/g, '');
-                                const msg = `Hi ${res.data.guestName}, here is your private event photo gallery link from ${studioName}: ${res.data.matchUrl}`;
+                                const msg = `Hi ${res.data.guestName}, your event photos from ${studioName} are ready! Open your personal link to upload a quick selfie & view/download your photos: ${res.data.matchUrl}`;
                                 navigator.clipboard?.writeText(res.data.matchUrl).catch(() => {});
                                 window.open(
                                   `https://wa.me/${cleanDigits}?text=${encodeURIComponent(msg)}`,
                                   '_blank',
                                   'noopener,noreferrer'
                                 );
-                                toast.success(t('marketing.rotateMatchSuccessToast'));
+                                setLeads((prev) =>
+                                  prev.map((row) =>
+                                    row.id === lead.id
+                                      ? { ...row, photoReadyNotifiedAt: res.data!.photoReadyNotifiedAt }
+                                      : row
+                                  )
+                                );
+                                toast.success(t('marketing.resendMatchSuccessToast'));
                               } finally {
                                 setRotatingLeadId(null);
                               }
                             }}
                             className="h-8 px-2.5 text-xs gap-1.5"
-                            title={t('marketing.sendMatchGalleryBtn')}
+                            title={t('marketing.resendMatchGalleryBtn')}
                           >
                             {rotatingLeadId === lead.id ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
                               <Send className="h-3.5 w-3.5 text-primary" />
                             )}
-                            <span>{t('marketing.sendMatchGalleryBtn')}</span>
+                            <span>{t('marketing.resendMatchGalleryBtn')}</span>
+                          </Button>
+
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={rotatingLeadId === lead.id}
+                            onClick={() => setConfirmResetLead(lead)}
+                            className="h-8 w-8 text-muted-foreground hover:text-amber-600"
+                            title={t('marketing.resetMatchLinkTitle')}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
                           </Button>
 
                           <WhatsAppButton
@@ -1414,6 +1467,68 @@ export function GuestLeadsClient({
               </Button>
               <Button size="sm" onClick={() => setApprovedTokenModal(null)}>
                 {t('common.close')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Explicit Reset Match Link Confirm Dialog (Revokes Old Link) */}
+      {confirmResetLead && (
+        <Dialog
+          open={Boolean(confirmResetLead)}
+          onOpenChange={(open) => !open && setConfirmResetLead(null)}
+        >
+          <DialogContent className="max-w-md p-6">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <RotateCcw className="h-4 w-4 text-amber-600" />
+                <span>{t('marketing.resetMatchLinkTitle')}</span>
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                {t('marketing.resetMatchLinkDesc', { guest: confirmResetLead.guestName })}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" size="sm" onClick={() => setConfirmResetLead(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="default"
+                size="sm"
+                disabled={rotatingLeadId === confirmResetLead.id}
+                onClick={async () => {
+                  const targetLead = confirmResetLead;
+                  setRotatingLeadId(targetLead.id);
+                  try {
+                    const res = await rotateGuestMatchLinkAction(targetLead.id);
+                    if (!res.success || !res.data) {
+                      toast.error(res.error || t('marketing.rotateMatchFailed'));
+                      return;
+                    }
+                    const cleanDigits = res.data.whatsappNumber.replace(/\D/g, '');
+                    const msg = `Hi ${res.data.guestName}, here is your updated private event photo gallery link from ${studioName}: ${res.data.matchUrl}`;
+                    navigator.clipboard?.writeText(res.data.matchUrl).catch(() => {});
+                    window.open(
+                      `https://wa.me/${cleanDigits}?text=${encodeURIComponent(msg)}`,
+                      '_blank',
+                      'noopener,noreferrer'
+                    );
+                    setLeads((prev) =>
+                      prev.map((row) =>
+                        row.id === targetLead.id
+                          ? { ...row, photoReadyNotifiedAt: res.data!.photoReadyNotifiedAt }
+                          : row
+                      )
+                    );
+                    setConfirmResetLead(null);
+                    toast.success(t('marketing.rotateMatchSuccessToast'));
+                  } finally {
+                    setRotatingLeadId(null);
+                  }
+                }}
+              >
+                {t('marketing.confirmResetLinkBtn')}
               </Button>
             </DialogFooter>
           </DialogContent>

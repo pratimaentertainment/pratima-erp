@@ -21,6 +21,7 @@ const NO_STORE_HEADERS = {
 
 const searchRequestSchema = z.object({
   matchToken: z.string().trim().min(16, 'Invalid gallery token').max(256),
+  selfieDataUrl: z.string().max(6_500_000).optional().nullable(),
 });
 
 export async function POST(req: NextRequest) {
@@ -111,14 +112,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const decodedSelfie = parseDataUrlToBuffer(lead.selfieImageUrl);
+    // Prefer in-memory request selfie (zero DB persistence); fall back to legacy stored selfie if omitted
+    const candidateSelfieDataUrl =
+      typeof parsed.data.selfieDataUrl === 'string' && parsed.data.selfieDataUrl.trim().length > 0
+        ? parsed.data.selfieDataUrl
+        : lead.selfieImageUrl;
+
+    if (!candidateSelfieDataUrl) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'SELFIE_REQUIRED',
+          error: 'Please upload or take a quick selfie first to match your event photos.',
+        },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const decodedSelfie = parseDataUrlToBuffer(candidateSelfieDataUrl);
     if (!decodedSelfie.ok) {
       return NextResponse.json(
         {
           success: false,
           code: 'INVALID_SELFIE',
           error:
-            'Your stored reference selfie is missing or not in JPEG/PNG format. Please submit a new selfie with the studio QR form.',
+            decodedSelfie.reason ||
+            'Please upload a clear JPEG or PNG selfie under 4.5 MB to match your photos.',
         },
         { status: 400, headers: NO_STORE_HEADERS }
       );

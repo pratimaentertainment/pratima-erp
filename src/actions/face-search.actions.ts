@@ -7,6 +7,8 @@ import { RoleService } from '@/services/role.service';
 import { canManageStorageSettings } from '@/lib/storage/storage-rbac';
 import { canManageGuestPortal } from '@/lib/portal/guest-portal-rbac';
 import { getFaceSearchProvider } from '@/lib/ai/face-search-provider';
+import { decryptData, encryptData } from '@/lib/security/encryption';
+import { resolveActiveMatchTokenAction } from '@/lib/portal/guest-event-picker-utils';
 import {
   buildFaceCollectionId,
   generateGuestMatchToken,
@@ -37,6 +39,7 @@ export interface SelectionFaceSearchStatusDTO {
   indexedPhotoCount: number;
   indexedFaceCount: number;
   totalEligiblePhotos: number;
+  taggedGuestsCount: number;
   lastIndexedAt: string | null;
   lastError: string | null;
 }
@@ -130,22 +133,36 @@ export async function getSelectionFaceSearchStatusAction(
     }
 
     const provider = getFaceSearchProvider();
-    const row = await prisma.faceSearchCollection.findFirst({
-      where: {
-        tenantId: authCtx.tenantId,
-        selectionId,
-      },
-      select: {
-        collectionId: true,
-        status: true,
-        indexedPhotoCount: true,
-        indexedFaceCount: true,
-        lastIndexedAt: true,
-        lastError: true,
-        provider: true,
-        region: true,
-      },
-    });
+    const [row, taggedGuestsCount] = await Promise.all([
+      prisma.faceSearchCollection.findFirst({
+        where: {
+          tenantId: authCtx.tenantId,
+          selectionId,
+        },
+        select: {
+          collectionId: true,
+          status: true,
+          indexedPhotoCount: true,
+          indexedFaceCount: true,
+          lastIndexedAt: true,
+          lastError: true,
+          provider: true,
+          region: true,
+        },
+      }),
+      prisma.guestLead.count({
+        where: {
+          tenantId: authCtx.tenantId,
+          deletedAt: null,
+          OR: [
+            { selectionId },
+            ...(media.selection.eventBookingId
+              ? [{ bookingId: media.selection.eventBookingId }]
+              : []),
+          ],
+        },
+      }),
+    ]);
 
     const collectionId =
       row?.collectionId ||
@@ -167,6 +184,7 @@ export async function getSelectionFaceSearchStatusAction(
         indexedPhotoCount: row?.indexedPhotoCount ?? 0,
         indexedFaceCount: row?.indexedFaceCount ?? 0,
         totalEligiblePhotos: media.assets.length,
+        taggedGuestsCount,
         lastIndexedAt: row?.lastIndexedAt ? row.lastIndexedAt.toISOString() : null,
         lastError: row?.lastError || null,
       },
@@ -459,68 +477,194 @@ export async function deleteSelectionFaceIndexAction(
   }
 }
 
+function getMatchBaseOrigin(): string {
+  return (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXTAUTH_URL ||
+    'https://pratima-erp.vercel.app'
+  )
+    .trim()
+    .replace(/\/+$/, '');
+}
+
+async function authorizeGuestMatchLinkCaller(): Promise<
+  | { ok: true; tenantId: string }
+  | { ok: false; error: string }
+> {
+  const session = await auth();
+  const sessionUser = session?.user as
+    | { id?: string; tenantId?: string; role?: string }
+    | undefined;
+
+  if (!sessionUser?.id || !sessionUser?.tenantId) {
+    return { ok: false, error: 'Unauthorized: Studio session required.' };
+  }
+
+  const tenantId = sessionUser.tenantId;
+  const isSuperAdmin = sessionUser.role === 'SUPER_ADMIN';
+
+  const [dbUser, dbRoles, effectivePermissions] = await Promise.all([
+    prisma.user.findFirst({
+      where: isSuperAdmin
+        ? { id: sessionUser.id, deletedAt: null, isActive: true }
+        : { id: sessionUser.id, tenantId, deletedAt: null, isActive: true },
+      select: { id: true, tenantId: true, role: true, isActive: true },
+    }),
+    prisma.userRole.findMany({
+      where: {
+        userId: sessionUser.id,
+        user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
+      },
+      include: { role: { select: { name: true, isSystem: true } } },
+    }),
+    RoleService.getEffectivePermissions(sessionUser.id),
+  ]);
+
+  const allowed =
+    Boolean(dbUser) &&
+    canManageGuestPortal({
+      sessionRole: sessionUser.role,
+      dbUserRole: dbUser?.role,
+      tenantRoleNames: dbRoles.map((ur) => ur.role.name),
+      isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
+      permissionModules: effectivePermissions.map((p) => p.module),
+      isActiveUser: Boolean(dbUser?.isActive),
+      sessionTenantId: tenantId,
+      userTenantId: dbUser?.tenantId || null,
+    });
+
+  if (!allowed) {
+    return {
+      ok: false,
+      error: 'Forbidden: You do not have permission to generate guest match links.',
+    };
+  }
+
+  return { ok: true, tenantId };
+}
+
+/**
+ * Resends the guest's existing active `/guest/match/[token]` URL without invalidating
+ * previously shared/bookmarked links. Falls back to generating a fresh token only if missing or expired.
+ */
+export async function getOrResendGuestMatchLinkAction(guestLeadId: string): Promise<
+  FaceSearchActionResult<{
+    matchUrl: string;
+    expiresAt: string;
+    guestName: string;
+    whatsappNumber: string;
+    mode: 'RESEND' | 'ROTATE';
+    photoReadyNotifiedAt: string;
+  }>
+> {
+  try {
+    const authCtx = await authorizeGuestMatchLinkCaller();
+    if (!authCtx.ok) {
+      return { success: false, error: authCtx.error };
+    }
+
+    const lead = await prisma.guestLead.findFirst({
+      where: {
+        id: guestLeadId,
+        tenantId: authCtx.tenantId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        guestName: true,
+        whatsappNumber: true,
+        matchTokenHash: true,
+        encryptedMatchToken: true,
+        matchTokenExpiresAt: true,
+      },
+    });
+
+    if (!lead) {
+      return { success: false, error: 'Guest registration record not found for this studio.' };
+    }
+
+    const decision = resolveActiveMatchTokenAction({
+      storedHash: lead.matchTokenHash,
+      encryptedToken: lead.encryptedMatchToken,
+      expiresAt: lead.matchTokenExpiresAt,
+    });
+
+    let rawToken: string | null = null;
+    let mode: 'RESEND' | 'ROTATE' = decision.mode;
+    let expiresAt = lead.matchTokenExpiresAt || new Date(Date.now() + 180 * 86_400_000);
+
+    if (mode === 'RESEND' && lead.encryptedMatchToken) {
+      try {
+        const decrypted = decryptData(lead.encryptedMatchToken);
+        if (decrypted && hashMatchToken(decrypted) === lead.matchTokenHash) {
+          rawToken = decrypted;
+        }
+      } catch {
+        rawToken = null;
+      }
+    }
+
+    const now = new Date();
+    if (!rawToken) {
+      mode = 'ROTATE';
+      rawToken = generateGuestMatchToken();
+      expiresAt = new Date(Date.now() + 180 * 86_400_000);
+      await prisma.guestLead.update({
+        where: { id: lead.id },
+        data: {
+          matchTokenHash: hashMatchToken(rawToken),
+          encryptedMatchToken: encryptData(rawToken),
+          matchTokenExpiresAt: expiresAt,
+          photoReadyNotifiedAt: now,
+        },
+      });
+    } else {
+      await prisma.guestLead.update({
+        where: { id: lead.id },
+        data: {
+          photoReadyNotifiedAt: now,
+        },
+      });
+    }
+
+    revalidatePath('/dashboard/marketing');
+
+    return {
+      success: true,
+      data: {
+        matchUrl: `${getMatchBaseOrigin()}/guest/match/${encodeURIComponent(rawToken)}`,
+        expiresAt: expiresAt.toISOString(),
+        guestName: lead.guestName,
+        whatsappNumber: lead.whatsappNumber,
+        mode,
+        photoReadyNotifiedAt: now.toISOString(),
+      },
+    };
+  } catch (error) {
+    console.error('[getOrResendGuestMatchLinkAction] Error:', error);
+    return { success: false, error: 'Failed to prepare guest match link.' };
+  }
+}
+
 export async function rotateGuestMatchLinkAction(guestLeadId: string): Promise<
   FaceSearchActionResult<{
     matchUrl: string;
     expiresAt: string;
     guestName: string;
     whatsappNumber: string;
+    photoReadyNotifiedAt: string;
   }>
 > {
   try {
-    const session = await auth();
-    const sessionUser = session?.user as
-      | { id?: string; tenantId?: string; role?: string }
-      | undefined;
-
-    if (!sessionUser?.id || !sessionUser?.tenantId) {
-      return { success: false, error: 'Unauthorized: Studio session required.' };
-    }
-
-    const tenantId = sessionUser.tenantId;
-    const isSuperAdmin = sessionUser.role === 'SUPER_ADMIN';
-
-    const [dbUser, dbRoles, effectivePermissions] = await Promise.all([
-      prisma.user.findFirst({
-        where: isSuperAdmin
-          ? { id: sessionUser.id, deletedAt: null, isActive: true }
-          : { id: sessionUser.id, tenantId, deletedAt: null, isActive: true },
-        select: { id: true, tenantId: true, role: true, isActive: true },
-      }),
-      prisma.userRole.findMany({
-        where: {
-          userId: sessionUser.id,
-          user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
-        },
-        include: { role: { select: { name: true, isSystem: true } } },
-      }),
-      RoleService.getEffectivePermissions(sessionUser.id),
-    ]);
-
-    const allowed =
-      Boolean(dbUser) &&
-      canManageGuestPortal({
-        sessionRole: sessionUser.role,
-        dbUserRole: dbUser?.role,
-        tenantRoleNames: dbRoles.map((ur) => ur.role.name),
-        isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
-        permissionModules: effectivePermissions.map((p) => p.module),
-        isActiveUser: Boolean(dbUser?.isActive),
-        sessionTenantId: tenantId,
-        userTenantId: dbUser?.tenantId || null,
-      });
-
-    if (!allowed) {
-      return {
-        success: false,
-        error: 'Forbidden: You do not have permission to generate guest match links.',
-      };
+    const authCtx = await authorizeGuestMatchLinkCaller();
+    if (!authCtx.ok) {
+      return { success: false, error: authCtx.error };
     }
 
     const lead = await prisma.guestLead.findFirst({
       where: {
         id: guestLeadId,
-        tenantId,
+        tenantId: authCtx.tenantId,
         deletedAt: null,
       },
       select: {
@@ -536,33 +680,30 @@ export async function rotateGuestMatchLinkAction(guestLeadId: string): Promise<
 
     const rawToken = generateGuestMatchToken();
     const tokenHash = hashMatchToken(rawToken);
-    const expiresAt = new Date(Date.now() + 30 * 86_400_000);
+    const encryptedMatchToken = encryptData(rawToken);
+    const now = new Date();
+    const expiresAt = new Date(Date.now() + 180 * 86_400_000);
 
     await prisma.guestLead.update({
       where: { id: lead.id },
       data: {
         matchTokenHash: tokenHash,
+        encryptedMatchToken,
         matchTokenExpiresAt: expiresAt,
+        photoReadyNotifiedAt: now,
       },
     });
-
-    const baseOrigin = (
-      process.env.NEXT_PUBLIC_APP_URL ||
-      process.env.NEXTAUTH_URL ||
-      'https://pratima-erp.vercel.app'
-    )
-      .trim()
-      .replace(/\/+$/, '');
 
     revalidatePath('/dashboard/marketing');
 
     return {
       success: true,
       data: {
-        matchUrl: `${baseOrigin}/guest/match/${encodeURIComponent(rawToken)}`,
+        matchUrl: `${getMatchBaseOrigin()}/guest/match/${encodeURIComponent(rawToken)}`,
         expiresAt: expiresAt.toISOString(),
         guestName: lead.guestName,
         whatsappNumber: lead.whatsappNumber,
+        photoReadyNotifiedAt: now.toISOString(),
       },
     };
   } catch (error) {

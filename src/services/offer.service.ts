@@ -2,6 +2,9 @@ import { prisma } from '@/lib/prisma';
 import { Prisma, DiscountType } from '@prisma/client';
 import { formatDate } from '@/lib/date';
 import { hasTenantAddon } from '@/services/billing/entitlement.service';
+import { canSendPromotionalOfferToGuestLead } from '@/lib/portal/guest-event-picker-utils';
+
+export { canSendPromotionalOfferToGuestLead };
 
 export interface CreatePromotionalOfferInput {
   title: string;
@@ -17,7 +20,7 @@ export interface BroadcastRecipient {
   customerName: string;
   phone: string;
   directWhatsAppUrl: string;
-  status: 'PENDING' | 'DISPATCHED' | 'FAILED';
+  status: 'LINK_READY' | 'PENDING' | 'FAILED';
 }
 
 export class OfferService {
@@ -132,7 +135,8 @@ export class OfferService {
   }
 
   /**
-   * Broadcast promotional offer to all confirmed customers via WhatsApp
+   * Broadcast promotional offer to all confirmed customers via WhatsApp links
+   * (honest manual Click-to-WhatsApp mode until Stage 5 real BSP/Cloud API).
    */
   static async broadcastOfferToCustomers(tenantId: string, offerId: string) {
     const hasBroadcast = await hasTenantAddon(tenantId, 'BROADCAST_MESSAGING');
@@ -195,16 +199,6 @@ export class OfferService {
 
     const expiryStr = formatDate(offer.validUntil, 'dd MMMM yyyy');
 
-    // Check if tenant has active WhatsApp integration configured
-    const whatsappIntegration = await prisma.tenantIntegration.findUnique({
-      where: {
-        tenantId_provider: {
-          tenantId,
-          provider: 'WHATSAPP',
-        },
-      },
-    });
-
     const recipients: BroadcastRecipient[] = [];
 
     for (const customer of customers) {
@@ -230,7 +224,7 @@ export class OfferService {
         customerName: customerFullName,
         phone: cleanPhone,
         directWhatsAppUrl,
-        status: whatsappIntegration?.isActive ? 'DISPATCHED' : 'PENDING',
+        status: 'LINK_READY',
       });
     }
 
@@ -240,7 +234,9 @@ export class OfferService {
       offerTitle: offer.title,
       totalEligible: customers.length,
       dispatchedCount: recipients.length,
-      integrationConnected: Boolean(whatsappIntegration?.isActive),
+      integrationConnected: false,
+      automatedApiNote:
+        'Automated WhatsApp Cloud API / BSP auto-dispatch arrives in Stage 5. Use the direct links below for now.',
       recipients,
     };
   }
