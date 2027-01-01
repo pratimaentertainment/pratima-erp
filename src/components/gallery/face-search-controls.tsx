@@ -12,9 +12,13 @@ import {
   CheckCircle2,
   Play,
   Square,
+  Save,
+  IndianRupee,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogContent,
@@ -27,8 +31,13 @@ import {
   deleteSelectionFaceIndexAction,
   getSelectionFaceSearchStatusAction,
   indexSelectionFacesBatchAction,
+  updateSelectionGuestDeliverySettingsAction,
   type SelectionFaceSearchStatusDTO,
 } from '@/actions/face-search.actions';
+import {
+  resolveEffectiveGuestDeliverySettings,
+  type GuestDeliveryMode,
+} from '@/lib/payments/guest-payment-utils';
 import { useTranslation } from '@/providers/i18n-context';
 
 interface FaceSearchControlsProps {
@@ -59,6 +68,19 @@ export function FaceSearchControls({
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [copiedLink, setCopiedLink] = React.useState(false);
 
+  const [overrideModeSelect, setOverrideModeSelect] = React.useState<string>('');
+  const [overridePriceRupees, setOverridePriceRupees] = React.useState<string>('');
+  const [isSavingPricing, setIsSavingPricing] = React.useState(false);
+
+  const syncPricingDrafts = React.useCallback((data: SelectionFaceSearchStatusDTO) => {
+    setOverrideModeSelect(data.guestDeliveryModeOverride || '');
+    setOverridePriceRupees(
+      data.guestPhotoPricePaiseOverride && data.guestPhotoPricePaiseOverride >= 100
+        ? String(Math.round(data.guestPhotoPricePaiseOverride / 100))
+        : ''
+    );
+  }, []);
+
   const loadStatus = React.useCallback(async () => {
     const res = await getSelectionFaceSearchStatusAction(selectionId);
     if (!res.success || !res.data) {
@@ -70,8 +92,9 @@ export function FaceSearchControls({
     }
     setPermissionDenied(false);
     setStatusData(res.data);
+    syncPricingDrafts(res.data);
     setIsLoaded(true);
-  }, [selectionId]);
+  }, [selectionId, syncPricingDrafts]);
 
   React.useEffect(() => {
     let active = true;
@@ -85,12 +108,13 @@ export function FaceSearchControls({
         return;
       }
       setStatusData(res.data);
+      syncPricingDrafts(res.data);
       setIsLoaded(true);
     });
     return () => {
       active = false;
     };
-  }, [selectionId]);
+  }, [selectionId, syncPricingDrafts]);
 
   if (permissionDenied) {
     return null;
@@ -181,6 +205,66 @@ export function FaceSearchControls({
     toast.success(t('faceSearch.guestLinkCopiedToast'));
     setTimeout(() => setCopiedLink(false), 2000);
   };
+
+  const handleSaveEventPricing = async () => {
+    if (!statusData) return;
+    const trimmedPrice = overridePriceRupees.trim();
+    const parsedPricePaise = trimmedPrice
+      ? Math.round(Number(trimmedPrice) * 100)
+      : null;
+
+    if (
+      trimmedPrice &&
+      (!Number.isFinite(parsedPricePaise) ||
+        !Number.isInteger(parsedPricePaise) ||
+        parsedPricePaise! < 100)
+    ) {
+      toast.error(t('faceSearch.pricingSaveFailedToast'));
+      return;
+    }
+
+    setIsSavingPricing(true);
+    try {
+      const res = await updateSelectionGuestDeliverySettingsAction({
+        selectionId,
+        guestDeliveryModeOverride: (overrideModeSelect || null) as GuestDeliveryMode | null,
+        guestPhotoPricePaiseOverride: parsedPricePaise,
+      });
+
+      if (!res.success || !res.data) {
+        toast.error(res.error || t('faceSearch.pricingSaveFailedToast'));
+        return;
+      }
+
+      const updated: SelectionFaceSearchStatusDTO = {
+        ...statusData,
+        guestDeliveryModeOverride: res.data.guestDeliveryModeOverride,
+        guestPhotoPricePaiseOverride: res.data.guestPhotoPricePaiseOverride,
+        effectiveDeliveryMode: res.data.effectiveDeliveryMode,
+        effectivePhotoPricePaise: res.data.effectivePhotoPricePaise,
+      };
+      setStatusData(updated);
+      syncPricingDrafts(updated);
+      toast.success(t('faceSearch.pricingSavedToast'));
+    } finally {
+      setIsSavingPricing(false);
+    }
+  };
+
+  const draftEffective = statusData
+    ? resolveEffectiveGuestDeliverySettings({
+        studioGateway: {
+          guestDeliveryMode: statusData.studioDefaultDeliveryMode,
+          defaultPhotoPricePaise: statusData.studioDefaultPhotoPricePaise,
+        },
+        selectionOverride: {
+          guestDeliveryModeOverride: overrideModeSelect || null,
+          guestPhotoPricePaiseOverride: overridePriceRupees.trim()
+            ? Math.round(Number(overridePriceRupees) * 100)
+            : null,
+        },
+      })
+    : null;
 
   const panelBody = (
     <div className="space-y-3">
@@ -310,6 +394,124 @@ export function FaceSearchControls({
                 <span>{t('faceSearch.deleteIndexBtn')}</span>
               </Button>
             )}
+          </div>
+
+          {/* Per-Event Guest Photo Access & Price Override */}
+          <div className="pt-3 border-t border-border/60 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <IndianRupee className="w-3.5 h-3.5 text-primary" />
+                <span>{t('faceSearch.guestPricingTitle')}</span>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <Badge
+                  variant={
+                    statusData.effectiveDeliveryMode === 'FREE_ALL'
+                      ? 'default'
+                      : 'outline'
+                  }
+                  className={
+                    statusData.effectiveDeliveryMode === 'FREE_ALL'
+                      ? 'text-[10px] bg-emerald-600 text-white'
+                      : statusData.effectiveDeliveryMode === 'FREE_WATERMARKED'
+                      ? 'text-[10px] border-sky-500/40 text-sky-700 dark:text-sky-300'
+                      : 'text-[10px] border-amber-500/40 text-amber-800 dark:text-amber-300'
+                  }
+                >
+                  {statusData.effectiveDeliveryMode === 'FREE_ALL'
+                    ? t('faceSearch.modeFreeAllBadge')
+                    : statusData.effectiveDeliveryMode === 'FREE_WATERMARKED'
+                    ? t('faceSearch.modeFreeWatermarkedBadge')
+                    : t('faceSearch.modePaidBadge', {
+                        price: Math.round(statusData.effectivePhotoPricePaise / 100),
+                      })}
+                </Badge>
+                <span className="text-[10px] text-muted-foreground">
+                  {statusData.guestDeliveryModeOverride !== null ||
+                  statusData.guestPhotoPricePaiseOverride !== null
+                    ? t('faceSearch.customOverrideBadge')
+                    : t('faceSearch.studioDefaultBadge')}
+                </span>
+              </div>
+            </div>
+
+            {statusData.canManageGuestPricing && draftEffective && (
+              <div className="space-y-2.5 p-2.5 rounded-lg border bg-muted/20">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                  <div
+                    className={
+                      draftEffective.effectiveDeliveryMode === 'PAID_UNLOCK'
+                        ? 'sm:col-span-6 space-y-1'
+                        : 'sm:col-span-9 space-y-1'
+                    }
+                  >
+                    <Label htmlFor={`guest-mode-${selectionId}`} className="text-[11px] font-semibold">
+                      {t('faceSearch.deliveryModeLabel')}
+                    </Label>
+                    <select
+                      id={`guest-mode-${selectionId}`}
+                      value={overrideModeSelect}
+                      onChange={(e) => setOverrideModeSelect(e.target.value)}
+                      className="flex h-8 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-2xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      <option value="">{t('faceSearch.useStudioDefaultOpt')}</option>
+                      <option value="PAID_UNLOCK">{t('faceSearch.optPaidUnlock')}</option>
+                      <option value="FREE_WATERMARKED">{t('faceSearch.optFreeWatermarked')}</option>
+                      <option value="FREE_ALL">{t('faceSearch.optFreeAll')}</option>
+                    </select>
+                  </div>
+
+                  {draftEffective.effectiveDeliveryMode === 'PAID_UNLOCK' && (
+                    <div className="sm:col-span-4 space-y-1">
+                      <Label htmlFor={`guest-price-${selectionId}`} className="text-[11px] font-semibold">
+                        {t('faceSearch.customPriceLabel')}
+                      </Label>
+                      <Input
+                        id={`guest-price-${selectionId}`}
+                        type="number"
+                        min={1}
+                        max={100000}
+                        step={1}
+                        value={overridePriceRupees}
+                        onChange={(e) => setOverridePriceRupees(e.target.value)}
+                        placeholder={t('faceSearch.customPricePlaceholder', {
+                          price: Math.round(statusData.studioDefaultPhotoPricePaise / 100),
+                        })}
+                        className="h-8 text-xs font-mono"
+                      />
+                    </div>
+                  )}
+
+                  <div className={draftEffective.effectiveDeliveryMode === 'PAID_UNLOCK' ? 'sm:col-span-2' : 'sm:col-span-3'}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isSavingPricing}
+                      onClick={handleSaveEventPricing}
+                      className="w-full h-8 text-xs gap-1"
+                    >
+                      {isSavingPricing ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Save className="w-3 h-3" />
+                      )}
+                      <span>{t('faceSearch.saveGuestPricingBtn')}</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {draftEffective.effectiveDeliveryMode === 'PAID_UNLOCK' &&
+                  draftEffective.effectivePhotoPricePaise < 100 && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                      {t('faceSearch.paidPriceMissingWarn')}
+                    </p>
+                  )}
+              </div>
+            )}
+
+            <p className="text-[11px] text-muted-foreground">
+              {t('faceSearch.overrideScopeHint')}
+            </p>
           </div>
         </>
       ) : null}

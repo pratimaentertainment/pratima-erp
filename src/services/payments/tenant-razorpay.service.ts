@@ -125,8 +125,13 @@ export async function validateGuestOrderItemRefs(params: {
   selectionId?: string | null;
   rawItemRefs: unknown[];
 }): Promise<
-  | { ok: true; verifiedRefs: string[]; guestLeadId: string }
-  | { ok: false; status: number; error: string }
+  | {
+      ok: true;
+      verifiedRefs: string[];
+      guestLeadId: string;
+      authoritativeSelectionId: string | null;
+    }
+  | { ok: false; status: number; error: string; code?: string }
 > {
   if (!UUID_REGEX.test(params.tenantId) || !UUID_REGEX.test(params.guestLeadId)) {
     return { ok: false, status: 400, error: 'Invalid tenant or guest identifier.' };
@@ -154,6 +159,7 @@ export async function validateGuestOrderItemRefs(params: {
     select: {
       id: true,
       bookingId: true,
+      selectionId: true,
     },
   });
 
@@ -199,7 +205,7 @@ export async function validateGuestOrderItemRefs(params: {
         ...(params.selectionId ? { selectionId: params.selectionId } : {}),
         photoId: { in: candidateRefs },
       },
-      select: { photoId: true },
+      select: { photoId: true, selectionId: true },
     }),
     prisma.storageRecord.findMany({
       where: {
@@ -283,9 +289,24 @@ export async function validateGuestOrderItemRefs(params: {
     }
   }
 
+  const distinctSelectionIds = Array.from(
+    new Set(guestPhotoMatches.map((m) => m.selectionId).filter(Boolean))
+  );
+  if (distinctSelectionIds.length > 1) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'SINGLE_EVENT_PER_ORDER',
+      error: 'Photos from multiple events cannot be combined into a single order. Please pay per event.',
+    };
+  }
+
+  const authoritativeSelectionId = distinctSelectionIds[0] || guestLead.selectionId || null;
+
   return {
     ok: true,
     verifiedRefs: candidateRefs,
     guestLeadId: guestLead.id,
+    authoritativeSelectionId,
   };
 }

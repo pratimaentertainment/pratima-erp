@@ -20,7 +20,9 @@ import { getFaceSearchProvider } from '@/lib/ai/face-search-provider';
 import { normalizePaymentDetails } from '@/lib/validations/payment-details.schema';
 import {
   GUEST_ORDER_SCOPE,
+  canDeliverGuestAssetVariant,
   resolveAuthorizedGuestPhotoIds,
+  resolveEffectiveGuestDeliverySettings,
   type GuestAssetVariant,
   type GuestDeliveryMode,
 } from '@/lib/payments/guest-payment-utils';
@@ -496,11 +498,51 @@ export async function resolveGuestMatchDisplayInfo(
 export async function resolveGuestDownloadDelivery(
   ctx: StorageAccessContext,
   asset: SelectionMediaAsset,
-  variant: GuestAssetVariant
+  variant: GuestAssetVariant,
+  policyCheck?: {
+    selectionId?: string | null;
+    isPaidAndEntitledForThisPhoto?: boolean;
+  }
 ): Promise<
   | { ok: true; downloadUrl: string; fileName: string; providerKind: 'S3_OR_R2' | 'GOOGLE_DRIVE' }
   | { ok: false; status: number; code: string; error: string }
 > {
+  if (policyCheck?.selectionId) {
+    const [gateway, selectionOverride] = await Promise.all([
+      prisma.tenantPaymentGateway.findUnique({
+        where: { tenantId: ctx.tenantId },
+        select: { guestDeliveryMode: true, defaultPhotoPricePaise: true },
+      }),
+      prisma.clientSelection.findFirst({
+        where: { id: policyCheck.selectionId, tenantId: ctx.tenantId, deletedAt: null },
+        select: { guestDeliveryModeOverride: true, guestPhotoPricePaiseOverride: true },
+      }),
+    ]);
+
+    const effective = resolveEffectiveGuestDeliverySettings({
+      studioGateway: gateway,
+      selectionOverride,
+    });
+
+    if (
+      !canDeliverGuestAssetVariant({
+        guestDeliveryMode: effective.effectiveDeliveryMode,
+        isPaidAndEntitledForThisPhoto: Boolean(policyCheck.isPaidAndEntitledForThisPhoto),
+        variant,
+      })
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        code:
+          effective.effectiveDeliveryMode === 'FREE_WATERMARKED'
+            ? 'WATERMARK_ONLY'
+            : 'FORBIDDEN_DOWNLOAD',
+        error: 'Download denied by effective event delivery settings.',
+      };
+    }
+  }
+
   const storage = await ctx.resolveStorage(asset.integrationId);
 
   if (storage?.kind === 'S3_OR_R2') {
@@ -656,6 +698,8 @@ export async function resolveSelectionCollectionForGuestLead(lead: {
         id: true,
         title: true,
         eventBookingId: true,
+        guestDeliveryModeOverride: true,
+        guestPhotoPricePaiseOverride: true,
         faceSearchCollection: {
           select: {
             id: true,
@@ -683,6 +727,8 @@ export async function resolveSelectionCollectionForGuestLead(lead: {
         id: true,
         title: true,
         eventBookingId: true,
+        guestDeliveryModeOverride: true,
+        guestPhotoPricePaiseOverride: true,
         faceSearchCollection: {
           select: {
             id: true,
@@ -759,6 +805,7 @@ export interface GuestMatchGalleryPayload {
   checkout: {
     guestDeliveryMode: GuestDeliveryMode;
     defaultPhotoPricePaise: number;
+    isEventOverrideActive?: boolean;
     maxDownloadsPerOrder: number;
     manualUpiEnabled: boolean;
     studioUpiId: string | null;
@@ -843,16 +890,42 @@ export async function buildGuestMatchGalleryPayload(
     }),
   ]);
 
-  const deliveryMode = String(
-    gateway?.guestDeliveryMode || 'PAID_UNLOCK'
-  ).toUpperCase() as GuestDeliveryMode;
-
   const matchedSelectionIds = Array.from(
     new Set([
       ...(selection ? [selection.id] : []),
       ...matches.map((m) => m.selectionId),
     ])
   );
+
+  const selectionOverrides =
+    matchedSelectionIds.length > 0
+      ? await prisma.clientSelection.findMany({
+          where: {
+            id: { in: matchedSelectionIds },
+            tenantId: lead.tenantId,
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            guestDeliveryModeOverride: true,
+            guestPhotoPricePaiseOverride: true,
+          },
+        })
+      : [];
+
+  const selectionOverrideMap = new Map(selectionOverrides.map((s) => [s.id, s]));
+
+  const primaryOverride =
+    (selection?.id ? selectionOverrideMap.get(selection.id) : null) ??
+    selection ??
+    (matches[0]?.selectionId ? selectionOverrideMap.get(matches[0].selectionId) : null) ??
+    null;
+
+  const effectiveCheckoutSettings = resolveEffectiveGuestDeliverySettings({
+    studioGateway: gateway,
+    selectionOverride: primaryOverride,
+  });
+  const deliveryMode = effectiveCheckoutSettings.effectiveDeliveryMode;
 
   const assetMap = new Map<string, SelectionMediaAsset>();
   await Promise.all(
@@ -914,9 +987,15 @@ export async function buildGuestMatchGalleryPayload(
         if (!asset) return null;
 
         const paidGrant = authorizedOrderedIds.get(match.photoId) || null;
-        const allowCleanPreview =
-          deliveryMode === 'FREE_ALL' ||
-          (deliveryMode === 'PAID_UNLOCK' && Boolean(paidGrant));
+        const matchEffective = resolveEffectiveGuestDeliverySettings({
+          studioGateway: gateway,
+          selectionOverride: selectionOverrideMap.get(match.selectionId) ?? primaryOverride,
+        });
+        const allowCleanPreview = canDeliverGuestAssetVariant({
+          guestDeliveryMode: matchEffective.effectiveDeliveryMode,
+          isPaidAndEntitledForThisPhoto: Boolean(paidGrant),
+          variant: 'preview',
+        });
 
         const display = await resolveGuestMatchDisplayInfo(
           storageCtx,
@@ -958,8 +1037,7 @@ export async function buildGuestMatchGalleryPayload(
   const razorpayReady = Boolean(
     gateway?.razorpayEnabled &&
       gateway?.razorpayKeyId &&
-      deliveryMode === 'PAID_UNLOCK' &&
-      (gateway?.defaultPhotoPricePaise ?? 0) >= 100
+      effectiveCheckoutSettings.canStartPaidCheckout
   );
 
   return {
@@ -986,7 +1064,10 @@ export async function buildGuestMatchGalleryPayload(
       },
       checkout: {
         guestDeliveryMode: deliveryMode,
-        defaultPhotoPricePaise: gateway?.defaultPhotoPricePaise ?? 0,
+        defaultPhotoPricePaise: effectiveCheckoutSettings.effectivePhotoPricePaise,
+        isEventOverrideActive:
+          effectiveCheckoutSettings.isModeOverridden ||
+          effectiveCheckoutSettings.isPriceOverridden,
         maxDownloadsPerOrder: gateway?.maxDownloadsPerOrder ?? 5,
         manualUpiEnabled: manualUpiReady,
         studioUpiId: manualUpiReady ? bankDetails.upiId : null,

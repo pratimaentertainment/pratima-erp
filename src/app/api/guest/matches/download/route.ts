@@ -5,8 +5,8 @@ import {
   GUEST_ORDER_SCOPE,
   canDeliverGuestAssetVariant,
   resolveAuthorizedGuestPhotoIds,
+  resolveEffectiveGuestDeliverySettings,
   timingSafeTokenHashEquals,
-  type GuestDeliveryMode,
 } from '@/lib/payments/guest-payment-utils';
 import {
   authenticateGuestByMatchToken,
@@ -80,17 +80,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const [gateway, loadedSelection] = await Promise.all([
+    const [gateway, selectionOverride, loadedSelection] = await Promise.all([
       prisma.tenantPaymentGateway.findUnique({
         where: { tenantId: lead.tenantId },
-        select: { guestDeliveryMode: true },
+        select: { guestDeliveryMode: true, defaultPhotoPricePaise: true },
+      }),
+      prisma.clientSelection.findFirst({
+        where: { id: targetMatch.selectionId, tenantId: lead.tenantId, deletedAt: null },
+        select: { guestDeliveryModeOverride: true, guestPhotoPricePaiseOverride: true },
       }),
       loadSelectionMediaAssets(lead.tenantId, targetMatch.selectionId),
     ]);
 
-    const deliveryMode = (
-      String(gateway?.guestDeliveryMode || 'PAID_UNLOCK').toUpperCase() as GuestDeliveryMode
-    );
+    const effectiveDelivery = resolveEffectiveGuestDeliverySettings({
+      studioGateway: gateway,
+      selectionOverride,
+    });
+    const deliveryMode = effectiveDelivery.effectiveDeliveryMode;
     const asset = loadedSelection?.assets.find((a) => a.photoId === photoId);
     if (!asset) {
       return NextResponse.json(
@@ -115,7 +121,10 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const delivery = await resolveGuestDownloadDelivery(storageCtx, asset, 'watermarked');
+      const delivery = await resolveGuestDownloadDelivery(storageCtx, asset, 'watermarked', {
+        selectionId: targetMatch.selectionId,
+        isPaidAndEntitledForThisPhoto: false,
+      });
       if (!delivery.ok) {
         return NextResponse.json(
           { success: false, code: delivery.code, error: delivery.error },
@@ -160,7 +169,10 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const delivery = await resolveGuestDownloadDelivery(storageCtx, asset, variant);
+      const delivery = await resolveGuestDownloadDelivery(storageCtx, asset, variant, {
+        selectionId: targetMatch.selectionId,
+        isPaidAndEntitledForThisPhoto: false,
+      });
       if (!delivery.ok) {
         return NextResponse.json(
           { success: false, code: delivery.code, error: delivery.error },

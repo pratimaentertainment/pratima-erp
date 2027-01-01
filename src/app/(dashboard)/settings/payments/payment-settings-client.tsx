@@ -539,7 +539,17 @@ export function PaymentSettingsClient({
             </Badge>
           </div>
         </CardHeader>
-        <CardContent className="pt-5">
+        <CardContent className="pt-5 space-y-5">
+          <div className="p-3.5 rounded-xl border border-indigo-500/25 bg-indigo-500/5 text-xs space-y-1">
+            <p className="font-bold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
+              <Info className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span>{t('settings.payments.unifiedByopTitle')}</span>
+            </p>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              {t('settings.payments.unifiedByopDesc')}
+            </p>
+          </div>
+
           <form
             onSubmit={async (e) => {
               e.preventDefault();

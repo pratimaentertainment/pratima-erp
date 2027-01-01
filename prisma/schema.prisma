@@ -2421,6 +2421,8 @@ model ClientSelection {
   drivePreviewShared       Boolean   @default(false)
   driveOriginalsSharedAt   DateTime?
   driveFolderUrl           String?
+  guestDeliveryModeOverride    String?
+  guestPhotoPricePaiseOverride Int?
 
   items             SelectionItem[]
   galleryFolders    GalleryFolder[]

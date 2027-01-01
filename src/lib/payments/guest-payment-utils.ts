@@ -463,3 +463,132 @@ export function sanitizeUniqueItemRefs(rawRefs: readonly unknown[]): string[] {
 
   return result;
 }
+
+export interface EffectiveGuestDeliveryResult {
+  studioMode: GuestDeliveryMode;
+  overrideMode: GuestDeliveryMode | null;
+  effectiveDeliveryMode: GuestDeliveryMode;
+  studioPricePaise: number;
+  overridePricePaise: number | null;
+  effectivePhotoPricePaise: number;
+  isModeOverridden: boolean;
+  isPriceOverridden: boolean;
+  canStartPaidCheckout: boolean;
+}
+
+/**
+ * Resolves effective guest delivery mode & per-photo price for a single ClientSelection event,
+ * falling back fail-closed to studio defaults when overrides are null/invalid.
+ */
+export function resolveEffectiveGuestDeliverySettings(params: {
+  studioGateway?: {
+    guestDeliveryMode?: string | null;
+    defaultPhotoPricePaise?: number | null;
+  } | null;
+  selectionOverride?: {
+    guestDeliveryModeOverride?: string | null;
+    guestPhotoPricePaiseOverride?: number | null;
+  } | null;
+}): EffectiveGuestDeliveryResult {
+  const rawStudioMode = String(params.studioGateway?.guestDeliveryMode || '')
+    .trim()
+    .toUpperCase();
+  const studioMode: GuestDeliveryMode = GUEST_DELIVERY_MODES.includes(
+    rawStudioMode as GuestDeliveryMode
+  )
+    ? (rawStudioMode as GuestDeliveryMode)
+    : 'PAID_UNLOCK';
+
+  const rawOverrideMode = params.selectionOverride?.guestDeliveryModeOverride
+    ? String(params.selectionOverride.guestDeliveryModeOverride).trim().toUpperCase()
+    : '';
+  const overrideMode: GuestDeliveryMode | null = GUEST_DELIVERY_MODES.includes(
+    rawOverrideMode as GuestDeliveryMode
+  )
+    ? (rawOverrideMode as GuestDeliveryMode)
+    : null;
+
+  const effectiveDeliveryMode: GuestDeliveryMode = overrideMode ?? studioMode;
+
+  const rawStudioPrice = Number(params.studioGateway?.defaultPhotoPricePaise ?? 0);
+  const studioPricePaise =
+    Number.isInteger(rawStudioPrice) && rawStudioPrice >= 0 && rawStudioPrice <= 10_000_000
+      ? rawStudioPrice
+      : 0;
+
+  const rawOverridePrice = params.selectionOverride?.guestPhotoPricePaiseOverride;
+  const overridePricePaise =
+    rawOverridePrice !== null &&
+    rawOverridePrice !== undefined &&
+    Number.isInteger(Number(rawOverridePrice)) &&
+    Number(rawOverridePrice) >= 100 &&
+    Number(rawOverridePrice) <= 10_000_000
+      ? Number(rawOverridePrice)
+      : null;
+
+  const effectivePhotoPricePaise = overridePricePaise ?? studioPricePaise;
+  const isModeOverridden = overrideMode !== null;
+  const isPriceOverridden = overridePricePaise !== null;
+  const canStartPaidCheckout =
+    effectiveDeliveryMode === 'PAID_UNLOCK' && effectivePhotoPricePaise >= 100;
+
+  return {
+    studioMode,
+    overrideMode,
+    effectiveDeliveryMode,
+    studioPricePaise,
+    overridePricePaise,
+    effectivePhotoPricePaise,
+    isModeOverridden,
+    isPriceOverridden,
+    canStartPaidCheckout,
+  };
+}
+
+/**
+ * Validates per-event ClientSelection guest delivery mode and per-photo price overrides.
+ */
+export function validateGuestDeliveryOverrideInput(input: {
+  guestDeliveryModeOverride?: string | null;
+  guestPhotoPricePaiseOverride?: number | null;
+}):
+  | {
+      ok: true;
+      guestDeliveryModeOverride: GuestDeliveryMode | null;
+      guestPhotoPricePaiseOverride: number | null;
+    }
+  | { ok: false; error: string } {
+  let mode: GuestDeliveryMode | null = null;
+  if (
+    input.guestDeliveryModeOverride !== null &&
+    input.guestDeliveryModeOverride !== undefined &&
+    String(input.guestDeliveryModeOverride).trim() !== ''
+  ) {
+    const upper = String(input.guestDeliveryModeOverride).trim().toUpperCase();
+    if (!GUEST_DELIVERY_MODES.includes(upper as GuestDeliveryMode)) {
+      return { ok: false, error: 'Invalid guest delivery mode override selected.' };
+    }
+    mode = upper as GuestDeliveryMode;
+  }
+
+  let pricePaise: number | null = null;
+  if (
+    input.guestPhotoPricePaiseOverride !== null &&
+    input.guestPhotoPricePaiseOverride !== undefined
+  ) {
+    const n = Number(input.guestPhotoPricePaiseOverride);
+    if (!Number.isInteger(n) || n < 100 || n > 10_000_000) {
+      return {
+        ok: false,
+        error: 'Custom price per photo must be a whole amount between ₹1 and ₹1,00,000.',
+      };
+    }
+    pricePaise = n;
+  }
+
+  return {
+    ok: true,
+    guestDeliveryModeOverride: mode,
+    guestPhotoPricePaiseOverride: pricePaise,
+  };
+}

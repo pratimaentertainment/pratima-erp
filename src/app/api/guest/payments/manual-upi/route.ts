@@ -9,6 +9,7 @@ import {
   generateGuestOrderNumber,
   hashDownloadToken,
   normalizeUtrNumber,
+  resolveEffectiveGuestDeliverySettings,
 } from '@/lib/payments/guest-payment-utils';
 import {
   getDecryptedTenantGateway,
@@ -75,32 +76,75 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const [gateway, tenant] = await Promise.all([
+    const refValidation = await validateGuestOrderItemRefs({
+      tenantId,
+      guestLeadId,
+      eventBookingId: eventBookingId || null,
+      rawItemRefs: itemRefs,
+    });
+
+    if (!refValidation.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          ...(refValidation.code ? { code: refValidation.code } : {}),
+          error: refValidation.error,
+        },
+        { status: refValidation.status, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const authoritativeSelectionId = refValidation.authoritativeSelectionId;
+
+    const [gateway, tenant, selectionOverride] = await Promise.all([
       getDecryptedTenantGateway(tenantId),
       prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { id: true, bankDetails: true },
       }),
+      authoritativeSelectionId
+        ? prisma.clientSelection.findFirst({
+            where: { id: authoritativeSelectionId, tenantId, deletedAt: null },
+            select: {
+              id: true,
+              guestDeliveryModeOverride: true,
+              guestPhotoPricePaiseOverride: true,
+            },
+          })
+        : Promise.resolve(null),
     ]);
 
-    if (!gateway || gateway.guestDeliveryMode !== 'PAID_UNLOCK') {
+    const effective = resolveEffectiveGuestDeliverySettings({
+      studioGateway: gateway,
+      selectionOverride,
+    });
+
+    if (effective.effectiveDeliveryMode !== 'PAID_UNLOCK') {
       return NextResponse.json(
-        { success: false, error: 'Paid photo checkout is not enabled for this studio.' },
-        { status: 403, headers: NO_STORE_HEADERS }
+        {
+          success: false,
+          code: 'EVENT_NOT_PAID_UNLOCK',
+          error: 'Paid photo checkout is not required for this event.',
+        },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    if (!gateway.manualUpiEnabled) {
+    if (!gateway?.manualUpiEnabled) {
       return NextResponse.json(
         { success: false, error: 'Manual UPI payment submission is not enabled for this studio.' },
         { status: 403, headers: NO_STORE_HEADERS }
       );
     }
 
-    if (gateway.defaultPhotoPricePaise < 100) {
+    if (effective.effectivePhotoPricePaise < 100) {
       return NextResponse.json(
-        { success: false, error: 'Studio photo unit price is not configured.' },
-        { status: 422, headers: NO_STORE_HEADERS }
+        {
+          success: false,
+          code: 'PRICE_NOT_CONFIGURED',
+          error: 'Event photo unit price is not configured.',
+        },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -131,22 +175,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const refValidation = await validateGuestOrderItemRefs({
-      tenantId,
-      guestLeadId,
-      eventBookingId: eventBookingId || null,
-      selectionId: selectionId || null,
-      rawItemRefs: itemRefs,
-    });
-
-    if (!refValidation.ok) {
-      return NextResponse.json(
-        { success: false, error: refValidation.error },
-        { status: refValidation.status, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    const unitPricePaise = gateway.defaultPhotoPricePaise;
+    const unitPricePaise = effective.effectivePhotoPricePaise;
     const amountPaise = computeGuestOrderTotalPaise(
       refValidation.verifiedRefs.length,
       unitPricePaise
@@ -161,7 +190,7 @@ export async function POST(req: NextRequest) {
         orderNumber,
         guestLeadId: refValidation.guestLeadId,
         eventBookingId: eventBookingId || null,
-        selectionId: selectionId || null,
+        selectionId: authoritativeSelectionId || selectionId || null,
         scopeType: GUEST_ORDER_SCOPE,
         buyerName,
         buyerPhone,

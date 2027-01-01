@@ -8,6 +8,7 @@ import {
   generateGuestOrderNumber,
   hashDownloadToken,
   isValidRazorpayKeyIdForMode,
+  resolveEffectiveGuestDeliverySettings,
 } from '@/lib/payments/guest-payment-utils';
 import {
   createTenantRazorpayOrder,
@@ -65,18 +66,58 @@ export async function POST(req: NextRequest) {
       selectionId,
     } = parsed.data;
 
-    const gateway = await getDecryptedTenantGateway(tenantId);
-    if (!gateway || gateway.guestDeliveryMode !== 'PAID_UNLOCK') {
+    const refValidation = await validateGuestOrderItemRefs({
+      tenantId,
+      guestLeadId,
+      eventBookingId: eventBookingId || null,
+      rawItemRefs: itemRefs,
+    });
+
+    if (!refValidation.ok) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Paid photo checkout is not enabled for this studio.',
+          ...(refValidation.code ? { code: refValidation.code } : {}),
+          error: refValidation.error,
         },
-        { status: 403, headers: NO_STORE_HEADERS }
+        { status: refValidation.status, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const authoritativeSelectionId = refValidation.authoritativeSelectionId;
+
+    const [gateway, selectionOverride] = await Promise.all([
+      getDecryptedTenantGateway(tenantId),
+      authoritativeSelectionId
+        ? prisma.clientSelection.findFirst({
+            where: { id: authoritativeSelectionId, tenantId, deletedAt: null },
+            select: {
+              id: true,
+              guestDeliveryModeOverride: true,
+              guestPhotoPricePaiseOverride: true,
+            },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const effective = resolveEffectiveGuestDeliverySettings({
+      studioGateway: gateway,
+      selectionOverride,
+    });
+
+    if (effective.effectiveDeliveryMode !== 'PAID_UNLOCK') {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'EVENT_NOT_PAID_UNLOCK',
+          error: 'Paid photo checkout is not required for this event.',
+        },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
     if (
+      !gateway ||
       !gateway.razorpayEnabled ||
       !gateway.razorpayKeyId ||
       !gateway.keySecret ||
@@ -91,32 +132,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (gateway.defaultPhotoPricePaise < 100) {
+    if (effective.effectivePhotoPricePaise < 100) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Studio photo unit price is not configured.',
+          code: 'PRICE_NOT_CONFIGURED',
+          error: 'Event photo unit price is not configured.',
         },
-        { status: 422, headers: NO_STORE_HEADERS }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const refValidation = await validateGuestOrderItemRefs({
-      tenantId,
-      guestLeadId,
-      eventBookingId: eventBookingId || null,
-      selectionId: selectionId || null,
-      rawItemRefs: itemRefs,
-    });
-
-    if (!refValidation.ok) {
-      return NextResponse.json(
-        { success: false, error: refValidation.error },
-        { status: refValidation.status, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    const unitPricePaise = gateway.defaultPhotoPricePaise;
+    const unitPricePaise = effective.effectivePhotoPricePaise;
     const amountPaise = computeGuestOrderTotalPaise(
       refValidation.verifiedRefs.length,
       unitPricePaise
@@ -146,7 +173,7 @@ export async function POST(req: NextRequest) {
         orderNumber,
         guestLeadId: refValidation.guestLeadId,
         eventBookingId: eventBookingId || null,
-        selectionId: selectionId || null,
+        selectionId: authoritativeSelectionId || selectionId || null,
         scopeType: GUEST_ORDER_SCOPE,
         buyerName,
         buyerPhone,

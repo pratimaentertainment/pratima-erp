@@ -5,6 +5,12 @@ import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { RoleService } from '@/services/role.service';
 import { canManageStorageSettings } from '@/lib/storage/storage-rbac';
+import { canManagePaymentSettings } from '@/lib/payments/payment-rbac';
+import {
+  resolveEffectiveGuestDeliverySettings,
+  validateGuestDeliveryOverrideInput,
+  type GuestDeliveryMode,
+} from '@/lib/payments/guest-payment-utils';
 import { canManageGuestPortal } from '@/lib/portal/guest-portal-rbac';
 import { getFaceSearchProvider } from '@/lib/ai/face-search-provider';
 import { decryptData, encryptData } from '@/lib/security/encryption';
@@ -42,6 +48,13 @@ export interface SelectionFaceSearchStatusDTO {
   taggedGuestsCount: number;
   lastIndexedAt: string | null;
   lastError: string | null;
+  canManageGuestPricing: boolean;
+  guestDeliveryModeOverride: GuestDeliveryMode | null;
+  guestPhotoPricePaiseOverride: number | null;
+  studioDefaultDeliveryMode: GuestDeliveryMode;
+  studioDefaultPhotoPricePaise: number;
+  effectiveDeliveryMode: GuestDeliveryMode;
+  effectivePhotoPricePaise: number;
 }
 
 export interface IndexBatchResultDTO {
@@ -60,6 +73,68 @@ export interface IndexBatchResultDTO {
 }
 
 async function authorizeFaceSearchStorageManager(): Promise<
+  | { ok: true; tenantId: string; userId: string; canManageGuestPricing: boolean }
+  | { ok: false; error: string }
+> {
+  const session = await auth();
+  const sessionUser = session?.user as
+    | { id?: string; tenantId?: string; role?: string }
+    | undefined;
+
+  if (!sessionUser?.id || !sessionUser?.tenantId) {
+    return { ok: false, error: 'Unauthorized: Active studio session required.' };
+  }
+
+  const tenantId = sessionUser.tenantId;
+  const isSuperAdmin = sessionUser.role === 'SUPER_ADMIN';
+
+  const [dbUser, dbRoles, effectivePermissions] = await Promise.all([
+    prisma.user.findFirst({
+      where: isSuperAdmin
+        ? { id: sessionUser.id, deletedAt: null, isActive: true }
+        : { id: sessionUser.id, tenantId, deletedAt: null, isActive: true },
+      select: { id: true, tenantId: true, role: true, isActive: true },
+    }),
+    prisma.userRole.findMany({
+      where: {
+        userId: sessionUser.id,
+        user: isSuperAdmin ? { deletedAt: null } : { tenantId, deletedAt: null },
+      },
+      include: { role: { select: { name: true, isSystem: true } } },
+    }),
+    RoleService.getEffectivePermissions(sessionUser.id),
+  ]);
+
+  if (!dbUser) {
+    return { ok: false, error: 'Unauthorized: Active studio user required.' };
+  }
+
+  const permInput = {
+    sessionRole: sessionUser.role,
+    dbUserRole: dbUser.role,
+    tenantRoleNames: dbRoles.map((ur) => ur.role.name),
+    isSystemRole: dbRoles.some((ur) => ur.role.isSystem),
+    permissionModules: effectivePermissions.map((p) => p.module),
+    isActiveUser: dbUser.isActive,
+    sessionTenantId: tenantId,
+    userTenantId: dbUser.tenantId,
+  };
+
+  const allowed = canManageStorageSettings(permInput);
+  const canManageGuestPricing = canManagePaymentSettings(permInput);
+
+  if (!allowed) {
+    return {
+      ok: false,
+      error:
+        'Forbidden: Only Studio Owners, Admins, or Storage Managers can index or delete event face data.',
+    };
+  }
+
+  return { ok: true, tenantId, userId: dbUser.id, canManageGuestPricing };
+}
+
+async function authorizeGuestPricingManager(): Promise<
   | { ok: true; tenantId: string; userId: string }
   | { ok: false; error: string }
 > {
@@ -96,7 +171,7 @@ async function authorizeFaceSearchStorageManager(): Promise<
     return { ok: false, error: 'Unauthorized: Active studio user required.' };
   }
 
-  const allowed = canManageStorageSettings({
+  const allowed = canManagePaymentSettings({
     sessionRole: sessionUser.role,
     dbUserRole: dbUser.role,
     tenantRoleNames: dbRoles.map((ur) => ur.role.name),
@@ -111,7 +186,7 @@ async function authorizeFaceSearchStorageManager(): Promise<
     return {
       ok: false,
       error:
-        'Forbidden: Only Studio Owners, Admins, or Storage Managers can index or delete event face data.',
+        'Forbidden: Only Studio Owners, Admins, or Finance Managers can modify event guest pricing.',
     };
   }
 
@@ -133,7 +208,7 @@ export async function getSelectionFaceSearchStatusAction(
     }
 
     const provider = getFaceSearchProvider();
-    const [row, taggedGuestsCount] = await Promise.all([
+    const [row, taggedGuestsCount, selectionRow, gatewayRow] = await Promise.all([
       prisma.faceSearchCollection.findFirst({
         where: {
           tenantId: authCtx.tenantId,
@@ -162,7 +237,26 @@ export async function getSelectionFaceSearchStatusAction(
           ],
         },
       }),
+      prisma.clientSelection.findFirst({
+        where: { id: selectionId, tenantId: authCtx.tenantId, deletedAt: null },
+        select: {
+          guestDeliveryModeOverride: true,
+          guestPhotoPricePaiseOverride: true,
+        },
+      }),
+      prisma.tenantPaymentGateway.findUnique({
+        where: { tenantId: authCtx.tenantId },
+        select: {
+          guestDeliveryMode: true,
+          defaultPhotoPricePaise: true,
+        },
+      }),
     ]);
+
+    const effective = resolveEffectiveGuestDeliverySettings({
+      studioGateway: gatewayRow,
+      selectionOverride: selectionRow,
+    });
 
     const collectionId =
       row?.collectionId ||
@@ -187,11 +281,116 @@ export async function getSelectionFaceSearchStatusAction(
         taggedGuestsCount,
         lastIndexedAt: row?.lastIndexedAt ? row.lastIndexedAt.toISOString() : null,
         lastError: row?.lastError || null,
+        canManageGuestPricing: authCtx.canManageGuestPricing,
+        guestDeliveryModeOverride: effective.overrideMode,
+        guestPhotoPricePaiseOverride: effective.overridePricePaise,
+        studioDefaultDeliveryMode: effective.studioMode,
+        studioDefaultPhotoPricePaise: effective.studioPricePaise,
+        effectiveDeliveryMode: effective.effectiveDeliveryMode,
+        effectivePhotoPricePaise: effective.effectivePhotoPricePaise,
       },
     };
   } catch (error) {
     console.error('[getSelectionFaceSearchStatusAction] Error:', error);
     return { success: false, error: 'Failed to inspect event face search status.' };
+  }
+}
+
+export async function updateSelectionGuestDeliverySettingsAction(input: {
+  selectionId: string;
+  guestDeliveryModeOverride?: string | null;
+  guestPhotoPricePaiseOverride?: number | null;
+}): Promise<
+  FaceSearchActionResult<{
+    selectionId: string;
+    guestDeliveryModeOverride: GuestDeliveryMode | null;
+    guestPhotoPricePaiseOverride: number | null;
+    effectiveDeliveryMode: GuestDeliveryMode;
+    effectivePhotoPricePaise: number;
+  }>
+> {
+  try {
+    const authCtx = await authorizeGuestPricingManager();
+    if (!authCtx.ok) {
+      return { success: false, error: authCtx.error };
+    }
+
+    const selectionId = String(input.selectionId || '').trim();
+    if (!selectionId) {
+      return { success: false, error: 'Selection ID is required.' };
+    }
+
+    const validated = validateGuestDeliveryOverrideInput({
+      guestDeliveryModeOverride: input.guestDeliveryModeOverride,
+      guestPhotoPricePaiseOverride: input.guestPhotoPricePaiseOverride,
+    });
+
+    if (!validated.ok) {
+      return { success: false, error: validated.error };
+    }
+
+    const existingSelection = await prisma.clientSelection.findFirst({
+      where: {
+        id: selectionId,
+        tenantId: authCtx.tenantId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        eventBookingId: true,
+      },
+    });
+
+    if (!existingSelection) {
+      return { success: false, error: 'Event gallery was not found for this studio.' };
+    }
+
+    const [updatedSelection, gatewayRow] = await Promise.all([
+      prisma.clientSelection.update({
+        where: { id: existingSelection.id },
+        data: {
+          guestDeliveryModeOverride: validated.guestDeliveryModeOverride,
+          guestPhotoPricePaiseOverride: validated.guestPhotoPricePaiseOverride,
+        },
+        select: {
+          id: true,
+          guestDeliveryModeOverride: true,
+          guestPhotoPricePaiseOverride: true,
+        },
+      }),
+      prisma.tenantPaymentGateway.findUnique({
+        where: { tenantId: authCtx.tenantId },
+        select: {
+          guestDeliveryMode: true,
+          defaultPhotoPricePaise: true,
+        },
+      }),
+    ]);
+
+    const effective = resolveEffectiveGuestDeliverySettings({
+      studioGateway: gatewayRow,
+      selectionOverride: updatedSelection,
+    });
+
+    revalidatePath('/operations/selections');
+    revalidatePath('/operations/bookings');
+    if (existingSelection.eventBookingId) {
+      revalidatePath(`/operations/bookings/${existingSelection.eventBookingId}`);
+    }
+
+    return {
+      success: true,
+      data: {
+        selectionId: updatedSelection.id,
+        guestDeliveryModeOverride: effective.overrideMode,
+        guestPhotoPricePaiseOverride: effective.overridePricePaise,
+        effectiveDeliveryMode: effective.effectiveDeliveryMode,
+        effectivePhotoPricePaise: effective.effectivePhotoPricePaise,
+      },
+    };
+  } catch (error) {
+    console.error('[updateSelectionGuestDeliverySettingsAction] Error:', error);
+    return { success: false, error: 'Failed to update event guest pricing settings.' };
   }
 }
 
