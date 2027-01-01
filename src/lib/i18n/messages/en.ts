@@ -3858,6 +3858,10 @@ export const en = {
       savingGatewayBtn: 'Saving Guest Checkout...',
       saveGatewayBtn: 'Save Guest Checkout Settings',
       merchantQrTip: 'Tip: Upload your bank / PhonePe Business / Paytm for Business / GPay for Business static Merchant QR to prevent personal P2P UPI limits on larger advances.',
+      clientRazorpayToggleTitle: 'Enable Razorpay for Quotation Advances & Invoices',
+      clientRazorpayToggleDesc: 'Clients get one-tap signed UPI / Card / NetBanking directly to your Razorpay account with automatic ledger entry. Leave OFF to use Manual UPI + UTR approval only.',
+      clientFeeNoteLabel: 'Client Payment Note (Optional)',
+      clientFeeNotePlaceholder: 'e.g. Instant UPI, Cards & NetBanking supported',
     },
     branches: {
       toastCreated: 'Branch created successfully',

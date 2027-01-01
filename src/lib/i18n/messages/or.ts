@@ -3857,6 +3857,10 @@ export const or: TranslationDictionary = {
       savingGatewayBtn: 'ଅତିଥି ଚେକ୍ଆଉଟ୍ ସେଭ୍ ହେଉଛି...',
       saveGatewayBtn: 'ଅତିଥି ଚେକ୍ଆଉଟ୍ ସେଟିଂସ୍ ସେଭ୍ କରନ୍ତୁ',
       merchantQrTip: 'ଟିପ୍: ବଡ଼ ଅଗ୍ରୀମ ରାଶିରେ ବ୍ୟକ୍ତିଗତ P2P UPI ସୀମା ଏଡ଼ାଇବା ପାଇଁ ଆପଣଙ୍କ ବ୍ୟାଙ୍କ / PhonePe Business / Paytm for Business / GPay for Business ମର୍ଚାଣ୍ଟ QR ଅପଲୋଡ୍ କରନ୍ତୁ।',
+      clientRazorpayToggleTitle: 'କୋଟେସନ୍ ଅଗ୍ରୀମ ଓ ଇନଭଏସ୍ ପାଇଁ Razorpay ସକ୍ରିୟ କରନ୍ତୁ',
+      clientRazorpayToggleDesc: 'ସ୍ୱୟଂଚାଳିତ ଲେଜର ଏଣ୍ଟ୍ରି ସହିତ ଗ୍ରାହକମାନେ ସିଧାସଳଖ ଆପଣଙ୍କ Razorpay ଖାତାରେ ୱାନ୍-ଟ୍ୟାପ୍ UPI / କାର୍ଡ / ନେଟବ୍ୟାଙ୍କିଂ ପେମେଣ୍ଟ କରିପାରିବେ। କେବଳ ମାନୁଆଲ୍ UPI + UTR ପାଇଁ ବନ୍ଦ ରଖନ୍ତୁ।',
+      clientFeeNoteLabel: 'ଗ୍ରାହକ ପେମେଣ୍ଟ ନୋଟ୍ (ବୈକଳ୍ପିକ)',
+      clientFeeNotePlaceholder: 'ଯଥା: ତୁରନ୍ତ UPI, କାର୍ଡ ଓ ନେଟବ୍ୟାଙ୍କିଂ ଉପଲବ୍ଧ',
     },
     branches: {
       toastCreated: 'ଶାଖା ସଫଳତାର ସହ ସୃଷ୍ଟି ହୋଇଛି',

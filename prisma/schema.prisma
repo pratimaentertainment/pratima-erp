@@ -531,6 +531,7 @@ model Tenant {
   faceSearchCollections      FaceSearchCollection[]
   guestPhotoMatches          GuestPhotoMatch[]
   manualPaymentClaims        ManualPaymentClaim[]
+  clientPaymentOrders        ClientPaymentOrder[]
 
   @@index([referredByDealerId])
 
@@ -3349,11 +3350,13 @@ model TenantPaymentGateway {
   guestDeliveryMode      String   @default("PAID_UNLOCK") // PAID_UNLOCK | FREE_WATERMARKED | FREE_ALL
   manualUpiEnabled       Boolean  @default(false)
   razorpayEnabled        Boolean  @default(false)
-  razorpayMode           String   @default("TEST") // TEST | LIVE
-  razorpayKeyId          String?
-  encryptedKeySecret     String?  @db.Text
-  encryptedWebhookSecret String?  @db.Text
-  defaultPhotoPricePaise Int      @default(0)
+  razorpayMode                  String   @default("TEST") // TEST | LIVE
+  razorpayKeyId                 String?
+  encryptedKeySecret            String?  @db.Text
+  encryptedWebhookSecret        String?  @db.Text
+  clientPaymentsRazorpayEnabled Boolean  @default(false)
+  clientPaymentsFeeNote         String?
+  defaultPhotoPricePaise        Int      @default(0)
   maxDownloadsPerOrder   Int      @default(5)
   accessExpiryDays       Int      @default(30)
   updatedByUserId        String?  @db.Uuid
@@ -3490,4 +3493,34 @@ model ManualPaymentClaim {
   @@index([tenantId, utrReference])
   @@index([quotationId])
   @@index([invoiceId])
+}
+
+model ClientPaymentOrder {
+  id                String    @id @default(cuid())
+  tenantId          String    @db.Uuid
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderNumber       String    @unique
+  sourceType        String // QUOTATION | PORTAL | INVOICE
+  quotationId       String?   @db.Uuid
+  invoiceId         String?   @db.Uuid
+  bookingId         String?   @db.Uuid
+  payerName         String
+  payerPhone        String?
+  payerEmail        String?
+  amountPaise       Int
+  currency          String    @default("INR")
+  status            String    @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
+  razorpayOrderId   String    @unique
+  razorpayPaymentId String?   @unique
+  razorpaySignature String?
+  recordedPaymentId String?   @db.Uuid
+  verifiedAt        DateTime?
+  webhookSettled    Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([tenantId, status, createdAt])
+  @@index([quotationId])
+  @@index([invoiceId])
+  @@index([bookingId])
 }

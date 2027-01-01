@@ -27,7 +27,8 @@ import {
   Copy,
   Landmark,
   QrCode,
-  Sparkles
+  Sparkles,
+  CreditCard,
 } from 'lucide-react';
 import { acceptQuotation, requestQuotationChanges } from '@/actions/quotation-client.actions';
 import {
@@ -39,6 +40,20 @@ import { CLAIM_PAYMENT_METHODS, type ClaimPaymentMethod } from '@/lib/payments/m
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { StudioPaymentDetailsCard } from '@/components/finance/studio-payment-details-card';
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if ((window as any).Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export interface PublicQuoteActionBarProps {
   quotation: {
@@ -54,6 +69,17 @@ export interface PublicQuoteActionBarProps {
     clientName?: string | null;
     customerName?: string | null;
     customerPhone?: string | null;
+    clientOnlinePayments?: {
+      canPayOnlineRazorpay?: boolean;
+      razorpayMode?: 'TEST' | 'LIVE';
+      feeNote?: string | null;
+    } | null;
+    invoice?: {
+      id: string;
+      status: string;
+      paidAmount: number;
+      balanceDue: number;
+    } | null;
     eventDate?: string | Date | null;
     updatedAt?: string | Date;
     clientSignature?: string | null;
@@ -113,6 +139,26 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
   const advanceRequired = quotation.advanceRequired != null
     ? Number(quotation.advanceRequired)
     : Math.round(grandTotal * 0.5);
+
+  const invoiceBalanceDue =
+    quotation.invoice && Number.isFinite(Number(quotation.invoice.balanceDue))
+      ? Number(quotation.invoice.balanceDue)
+      : null;
+  const isInvoicePaidInFull =
+    quotation.invoice?.status === 'PAID' || (invoiceBalanceDue !== null && invoiceBalanceDue <= 0);
+  const onlinePayAmountInr =
+    invoiceBalanceDue !== null
+      ? Math.min(advanceRequired > 0 ? advanceRequired : invoiceBalanceDue, invoiceBalanceDue)
+      : advanceRequired;
+  const canPayOnlineRazorpay = Boolean(
+    quotation.clientOnlinePayments?.canPayOnlineRazorpay &&
+      onlinePayAmountInr > 0 &&
+      !isInvoicePaidInFull
+  );
+  const onlineFeeNote = quotation.clientOnlinePayments?.feeNote || null;
+
+  const [isStartingOnlinePay, setIsStartingOnlinePay] = React.useState(false);
+  const [onlinePaidOrderNumber, setOnlinePaidOrderNumber] = React.useState<string | null>(null);
 
   // Manual Payment Claim (UTR submission) states
   const [utrFormOpen, setUtrFormOpen] = React.useState(false);
@@ -412,6 +458,76 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
     }
   };
 
+  const handleOnlineRazorpayPay = async () => {
+    if (!canPayOnlineRazorpay || onlinePayAmountInr <= 0) return;
+
+    setIsStartingOnlinePay(true);
+    try {
+      const orderRes = await fetch('/api/client/payments/razorpay/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceType: 'QUOTATION',
+          quotationId: quotation.id,
+          requestedAmountInr: onlinePayAmountInr,
+        }),
+      });
+      const orderJson = await orderRes.json();
+      if (!orderRes.ok || !orderJson?.success || !orderJson?.data) {
+        toast.error(orderJson?.error || 'Could not start Razorpay checkout.');
+        return;
+      }
+
+      const loaded = await loadRazorpayCheckoutScript();
+      if (!loaded || !(window as any).Razorpay) {
+        toast.error('Could not load Razorpay Checkout. Please pay via Manual UPI below.');
+        return;
+      }
+
+      const orderData = orderJson.data;
+      const rzp = new (window as any).Razorpay({
+        key: orderData.razorpayKeyId,
+        amount: orderData.amountPaise,
+        currency: orderData.currency || 'INR',
+        name: studioName,
+        description: `Advance Deposit - ${quoteRef}`,
+        order_id: orderData.razorpayOrderId,
+        prefill: orderData.prefill,
+        theme: { color: '#4f46e5' },
+        handler: async (response: any) => {
+          try {
+            const verifyRes = await fetch('/api/client/payments/razorpay/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orderId: orderData.orderId,
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+                quotationId: quotation.id,
+              }),
+            });
+            const verifyJson = await verifyRes.json();
+            if (!verifyRes.ok || !verifyJson?.success) {
+              toast.error(verifyJson?.error || 'Payment verification failed.');
+              return;
+            }
+            setOnlinePaidOrderNumber(verifyJson.orderNumber || orderData.orderNumber);
+            toast.success('Advance payment verified and recorded!');
+            router.refresh();
+          } catch {
+            toast.error('Failed to verify online payment.');
+          }
+        },
+      });
+      rzp.open();
+    } catch {
+      toast.error('Network error while starting online payment.');
+    } finally {
+      setIsStartingOnlinePay(false);
+    }
+  };
+
   return (
     <>
       {/* Sticky Bottom Client Action Bar */}
@@ -702,6 +818,59 @@ export function PublicQuoteActionBar({ quotation }: PublicQuoteActionBarProps) {
                 <p className="text-[10px] text-amber-800/80">of {formatMoney(grandTotal, 'INR')} total</p>
               </div>
             </div>
+
+            {/* Online Razorpay BYOP Checkout (Shown ONLY when Studio enabled Tenant BYOP for Client Payments) */}
+            {onlinePaidOrderNumber ? (
+              <div className="bg-emerald-50 border border-emerald-300 p-4 rounded-xl text-emerald-950 space-y-1">
+                <p className="font-bold text-xs flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  Online Payment Verified &amp; Recorded!
+                </p>
+                <p className="text-[11px] text-emerald-900">
+                  Order <span className="font-mono font-bold">{onlinePaidOrderNumber}</span> has been automatically posted to your studio invoice receipt.
+                </p>
+              </div>
+            ) : canPayOnlineRazorpay ? (
+              <div className="bg-indigo-50/80 border border-indigo-200 p-3.5 rounded-xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-indigo-950 text-xs flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                      Instant Verified Payment (Signed UPI Intent)
+                    </p>
+                    {onlineFeeNote && (
+                      <p className="text-[11px] text-indigo-800/80 mt-0.5">{onlineFeeNote}</p>
+                    )}
+                  </div>
+                  {quotation.clientOnlinePayments?.razorpayMode === 'TEST' && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">
+                      TEST MODE
+                    </span>
+                  )}
+                </div>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleOnlineRazorpayPay}
+                  disabled={isStartingOnlinePay}
+                  className="w-full h-9 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 shadow-sm"
+                >
+                  {isStartingOnlinePay ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CreditCard className="w-4 h-4" />
+                  )}
+                  <span>
+                    Pay {formatMoney(onlinePayAmountInr, 'INR')} Securely Online (UPI / Card / NetBanking)
+                  </span>
+                </Button>
+
+                <p className="text-[10px] text-center text-slate-600 font-medium pt-0.5">
+                  Or pay via Bank Transfer / Manual UPI below (₹0 fee) &amp; submit your UTR
+                </p>
+              </div>
+            ) : null}
 
             {/* Structured Studio Payment Card (Dynamic UPI QR + Copy Bank Details) */}
             {hasBankingDetails && typeof rawBank !== 'string' ? (

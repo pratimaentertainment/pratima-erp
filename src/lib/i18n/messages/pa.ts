@@ -3857,6 +3857,10 @@ export const pa: TranslationDictionary = {
       savingGatewayBtn: 'ਮਹਿਮਾਨ ਚੈੱਕਆਊਟ ਸੰਭਾਲਿਆ ਜਾ ਰਿਹਾ ਹੈ...',
       saveGatewayBtn: 'ਮਹਿਮਾਨ ਚੈੱਕਆਊਟ ਸੈਟਿੰਗਾਂ ਸੰਭਾਲੋ',
       merchantQrTip: 'ਸੁਝਾਅ: ਵੱਡੇ ਐਡਵਾਂਸ ਭੁਗਤਾਨਾਂ ਉੱਤੇ ਨਿੱਜੀ P2P UPI ਸੀਮਾਵਾਂ ਤੋਂ ਬਚਣ ਲਈ ਆਪਣਾ ਬੈਂਕ / PhonePe Business / Paytm for Business / GPay for Business ਵਪਾਰਕ QR ਅੱਪਲੋਡ ਕਰੋ।',
+      clientRazorpayToggleTitle: 'ਕੋਟੇਸ਼ਨ ਐਡਵਾਂਸ ਅਤੇ ਇਨਵੌਇਸਾਂ ਲਈ Razorpay ਚਾਲੂ ਕਰੋ',
+      clientRazorpayToggleDesc: 'ਆਟੋਮੈਟਿਕ ਲੇਜਰ ਐਂਟਰੀ ਨਾਲ ਗਾਹਕ ਤੁਹਾਡੇ Razorpay ਖਾਤੇ ਵਿੱਚ ਸਿੱਧਾ ਵਨ-ਟੈਪ UPI / ਕਾਰਡ / ਨੈੱਟਬੈਂਕਿੰਗ ਭੁਗਤਾਨ ਕਰ ਸਕਦੇ ਹਨ। ਕੇਵਲ ਮੈਨੂਅਲ UPI + UTR ਲਈ ਬੰਦ ਰੱਖੋ।',
+      clientFeeNoteLabel: 'ਗਾਹਕ ਭੁਗਤਾਨ ਨੋਟ (ਵਿਕਲਪਿਕ)',
+      clientFeeNotePlaceholder: 'ਜਿਵੇਂ: ਤੁਰੰਤ UPI, ਕਾਰਡ ਅਤੇ ਨੈੱਟਬੈਂਕਿੰਗ ਉਪਲਬਧ',
     },
     branches: {
       toastCreated: 'ਸ਼ਾਖਾ ਸਫਲਤਾਪੂਰਵਕ ਬਣਾਈ ਗਈ',

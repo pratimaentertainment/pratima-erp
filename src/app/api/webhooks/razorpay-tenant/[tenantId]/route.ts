@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
+import { PaymentMethod } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import {
   canTransitionGuestOrderStatus,
   verifyTenantRazorpayWebhookSignature,
 } from '@/lib/payments/guest-payment-utils';
+import {
+  canTransitionClientOrderStatus,
+  isClientPaymentWebhookEvent,
+} from '@/lib/payments/client-online-payment-utils';
 import { getDecryptedTenantGateway } from '@/services/payments/tenant-razorpay.service';
+import {
+  ensurePreSettlementInvoiceId,
+  settleDocumentPaymentInTx,
+} from '@/services/finance/client-payment-settlement.service';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -88,6 +98,112 @@ export async function POST(
         );
       }
 
+      const payloadNotes = (payment?.notes || orderEntity?.notes || null) as Record<
+        string,
+        unknown
+      > | null;
+
+      const clientOrder = await prisma.clientPaymentOrder.findFirst({
+        where: { tenantId, razorpayOrderId },
+      });
+
+      if (clientOrder || isClientPaymentWebhookEvent(payloadNotes)) {
+        if (!clientOrder) {
+          return NextResponse.json(
+            { received: true, ignored: true },
+            { status: 200, headers: NO_STORE_HEADERS }
+          );
+        }
+
+        if (clientOrder.amountPaise !== amount || clientOrder.currency.toUpperCase() !== currency) {
+          return NextResponse.json(
+            { error: 'Amount or currency mismatch.' },
+            { status: 422, headers: NO_STORE_HEADERS }
+          );
+        }
+
+        if (clientOrder.status === 'PAID' && clientOrder.recordedPaymentId) {
+          return NextResponse.json(
+            { received: true, idempotent: true },
+            { status: 200, headers: NO_STORE_HEADERS }
+          );
+        }
+
+        if (canTransitionClientOrderStatus(clientOrder.status, 'PAID')) {
+          const preResolvedInvoiceId = await ensurePreSettlementInvoiceId({
+            tenantId,
+            invoiceId: clientOrder.invoiceId,
+            bookingId: clientOrder.bookingId,
+            quotationId: clientOrder.quotationId,
+          });
+
+          const rzpMethodRaw = String(payment?.method || '').toLowerCase();
+          const mappedMethod =
+            rzpMethodRaw === 'upi'
+              ? PaymentMethod.UPI
+              : rzpMethodRaw === 'card'
+              ? PaymentMethod.CARD
+              : PaymentMethod.BANK_TRANSFER;
+
+          await prisma.$transaction(async (tx) => {
+            const locked = await tx.clientPaymentOrder.updateMany({
+              where: {
+                id: clientOrder.id,
+                tenantId,
+                status: { in: ['PENDING', 'FAILED'] },
+                recordedPaymentId: null,
+              },
+              data: {
+                status: 'PAID',
+                ...(razorpayPaymentId ? { razorpayPaymentId } : {}),
+                verifiedAt: new Date(),
+                webhookSettled: true,
+              },
+            });
+
+            if (locked.count !== 1) {
+              return;
+            }
+
+            const settled = await settleDocumentPaymentInTx({
+              tx,
+              tenantId,
+              sourceType: clientOrder.sourceType,
+              quotationId: clientOrder.quotationId,
+              invoiceId: clientOrder.invoiceId,
+              bookingId: clientOrder.bookingId,
+              preResolvedInvoiceId,
+              amountInr: clientOrder.amountPaise / 100,
+              paymentMethod: mappedMethod,
+              referenceNumber: razorpayPaymentId || razorpayOrderId,
+              payerName: clientOrder.payerName,
+              note: `Razorpay BYOP webhook (${clientOrder.orderNumber})`,
+              paymentDate: new Date(),
+            });
+
+            await tx.clientPaymentOrder.update({
+              where: { id: clientOrder.id },
+              data: {
+                recordedPaymentId: settled.recordedPaymentId,
+                invoiceId: settled.invoiceId,
+                bookingId: settled.bookingId,
+              },
+            });
+          });
+
+          revalidatePath('/finance/invoices');
+          revalidatePath('/finance/vouchers');
+          revalidatePath('/operations/bookings');
+          revalidatePath('/dashboard');
+          revalidatePath('/portal/dashboard');
+          if (clientOrder.quotationId) {
+            revalidatePath(`/quote/${clientOrder.quotationId}`);
+          }
+        }
+
+        return NextResponse.json({ received: true }, { status: 200, headers: NO_STORE_HEADERS });
+      }
+
       const order = await prisma.guestPhotoOrder.findFirst({
         where: { tenantId, razorpayOrderId },
         select: {
@@ -145,14 +261,24 @@ export async function POST(
       const payment = body?.payload?.payment?.entity;
       const razorpayOrderId = payment?.order_id ? String(payment.order_id) : null;
       if (razorpayOrderId) {
-        await prisma.guestPhotoOrder.updateMany({
-          where: {
-            tenantId,
-            razorpayOrderId,
-            status: 'PENDING',
-          },
-          data: { status: 'FAILED' },
-        });
+        await Promise.all([
+          prisma.clientPaymentOrder.updateMany({
+            where: {
+              tenantId,
+              razorpayOrderId,
+              status: 'PENDING',
+            },
+            data: { status: 'FAILED' },
+          }),
+          prisma.guestPhotoOrder.updateMany({
+            where: {
+              tenantId,
+              razorpayOrderId,
+              status: 'PENDING',
+            },
+            data: { status: 'FAILED' },
+          }),
+        ]);
       }
       return NextResponse.json({ received: true }, { status: 200, headers: NO_STORE_HEADERS });
     }
@@ -161,14 +287,24 @@ export async function POST(
       const refund = body?.payload?.refund?.entity;
       const razorpayPaymentId = refund?.payment_id ? String(refund.payment_id) : null;
       if (razorpayPaymentId) {
-        await prisma.guestPhotoOrder.updateMany({
-          where: {
-            tenantId,
-            razorpayPaymentId,
-            status: 'PAID',
-          },
-          data: { status: 'REFUNDED' },
-        });
+        await Promise.all([
+          prisma.clientPaymentOrder.updateMany({
+            where: {
+              tenantId,
+              razorpayPaymentId,
+              status: 'PAID',
+            },
+            data: { status: 'REFUNDED' },
+          }),
+          prisma.guestPhotoOrder.updateMany({
+            where: {
+              tenantId,
+              razorpayPaymentId,
+              status: 'PAID',
+            },
+            data: { status: 'REFUNDED' },
+          }),
+        ]);
       }
       return NextResponse.json({ received: true }, { status: 200, headers: NO_STORE_HEADERS });
     }

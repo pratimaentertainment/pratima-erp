@@ -3857,6 +3857,10 @@ export const te: TranslationDictionary = {
       savingGatewayBtn: 'అతిథి చెక్అవుట్ సేవ్ అవుతోంది...',
       saveGatewayBtn: 'అతిథి చెక్అవుట్ సెట్టింగ్‌లను సేవ్ చేయి',
       merchantQrTip: 'చిట్కా: పెద్ద అడ్వాన్స్‌లపై వ్యక్తిగత P2P UPI పరిమితులను నివారించడానికి మీ బ్యాంక్ / PhonePe Business / Paytm for Business / GPay for Business మర్చంట్ QR అప్‌లోడ్ చేయండి.',
+      clientRazorpayToggleTitle: 'కొటేషన్ అడ్వాన్స్‌లు & ఇన్‌వాయిస్‌ల కోసం Razorpay ప్రారంభించండి',
+      clientRazorpayToggleDesc: 'ఆటోమేటిక్ లెడ్జర్ నమోదుతో క్లయింట్‌లు మీ Razorpay ఖాతాకు నేరుగా వన్-ట్యాప్ UPI / కార్డ్ / నెట్‌బ్యాంకింగ్ చెల్లించగలరు. కేవలం మాన్యువల్ UPI + UTR కోసం ఆఫ్‌లో ఉంచండి.',
+      clientFeeNoteLabel: 'క్లయింట్ చెల్లింపు గమనిక (ఐచ్ఛికం)',
+      clientFeeNotePlaceholder: 'ఉదా. తక్షణ UPI, కార్డ్ & నెట్‌బ్యాంకింగ్ సదుపాయం ఉంది',
     },
     branches: {
       toastCreated: 'శాఖ విజయవంతంగా సృష్టించబడింది',

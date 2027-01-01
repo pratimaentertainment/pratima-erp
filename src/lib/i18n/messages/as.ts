@@ -3857,6 +3857,10 @@ export const as: TranslationDictionary = {
       savingGatewayBtn: 'অতিথি চেকআউট সংৰক্ষণ কৰি থকা হৈছে...',
       saveGatewayBtn: 'অতিথি চেকআউট ছেটিংছ সংৰক্ষণ কৰক',
       merchantQrTip: 'পৰামৰ্শ: ডাঙৰ অগ্ৰিম পৰিশোধত ব্যক্তিগত P2P UPI সীমা এৰাই চলিবলৈ আপোনাৰ বেংক / PhonePe Business / Paytm for Business / GPay for Business মাৰ্চেণ্ট QR আপলোড কৰক।',
+      clientRazorpayToggleTitle: 'কোটেশ্যন অগ্ৰিম আৰু ইনভয়চৰ বাবে Razorpay সক্ৰিয় কৰক',
+      clientRazorpayToggleDesc: 'স্বয়ংক্ৰিয় লেজাৰ পঞ্জীয়নৰ সৈতে গ্ৰাহকসকলে পোনপটীয়াকৈ আপোনাৰ Razorpay একাউণ্টত ৱান-টেপ UPI / কাৰ্ড / নেটবেংকিং পৰিশোধ কৰিব পাৰিব। কেৱল মেনুৱেল UPI + UTR ৰ বাবে বন্ধ ৰাখক।',
+      clientFeeNoteLabel: 'গ্ৰাহক পৰিশোধ টোকা (বৈকল্পিক)',
+      clientFeeNotePlaceholder: 'যেনে: তৎক্ষণাত UPI, কাৰ্ড আৰু নেটবেংকিং উপলব্ধ',
     },
     branches: {
       toastCreated: 'শাখা সফলতাৰে তৈয়াৰ হ’ল',

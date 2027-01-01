@@ -16,6 +16,20 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { submitPortalPaymentClaimAction } from '@/actions/manual-payment-claim.actions';
 import { CLAIM_PAYMENT_METHODS, type ClaimPaymentMethod } from '@/lib/payments/manual-payment-claim-utils';
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if ((window as any).Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 import {
   Camera,
   Calendar,
@@ -38,6 +52,7 @@ import {
   Building,
   Check,
   ShieldCheck,
+  Loader2,
 } from 'lucide-react';
 import { JourneyTracker } from '@/components/portal/journey-tracker';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -131,6 +146,11 @@ export interface ClientDashboardData {
       date: string;
       method: string;
     }>;
+    clientOnlinePayments?: {
+      canPayOnlineRazorpay?: boolean;
+      razorpayMode?: 'TEST' | 'LIVE';
+      feeNote?: string | null;
+    } | null;
     paymentClaims?: Array<{
       claimNumber: string;
       amountPaise: number;
@@ -185,6 +205,82 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
   const [portalClaimNote, setPortalClaimNote] = useState('');
   const [isSubmittingPortalClaim, setIsSubmittingPortalClaim] = useState(false);
   const [localPortalClaims, setLocalPortalClaims] = useState(financials.paymentClaims || []);
+  const [isStartingPortalRazorpay, setIsStartingPortalRazorpay] = useState(false);
+
+  const handlePortalRazorpayPay = async () => {
+    if (
+      !financials.clientOnlinePayments?.canPayOnlineRazorpay ||
+      financials.pendingDue <= 0 ||
+      (!financials.invoiceId && !activeBooking?.id)
+    ) {
+      return;
+    }
+
+    setIsStartingPortalRazorpay(true);
+    try {
+      const orderRes = await fetch('/api/client/payments/razorpay/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceType: 'PORTAL',
+          invoiceId: financials.invoiceId || null,
+          bookingId: activeBooking?.id || null,
+          requestedAmountInr: financials.pendingDue,
+        }),
+      });
+      const orderJson = await orderRes.json();
+      if (!orderRes.ok || !orderJson?.success || !orderJson?.data) {
+        toast.error(orderJson?.error || 'Could not initiate online Razorpay payment.');
+        return;
+      }
+
+      const loaded = await loadRazorpayCheckoutScript();
+      if (!loaded || !(window as any).Razorpay) {
+        toast.error('Could not load Razorpay Checkout. Please use Manual UPI / Bank Transfer below.');
+        return;
+      }
+
+      const orderData = orderJson.data;
+      const rzp = new (window as any).Razorpay({
+        key: orderData.razorpayKeyId,
+        amount: orderData.amountPaise,
+        currency: orderData.currency || 'INR',
+        name: tenant.name,
+        description: `Balance Payment - ${financials.invoiceNumber || activeBooking?.bookingNumber || 'Booking'}`,
+        order_id: orderData.razorpayOrderId,
+        prefill: orderData.prefill,
+        theme: { color: '#4f46e5' },
+        handler: async (response: any) => {
+          try {
+            const verifyRes = await fetch('/api/client/payments/razorpay/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orderId: orderData.orderId,
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              }),
+            });
+            const verifyJson = await verifyRes.json();
+            if (!verifyRes.ok || !verifyJson?.success) {
+              toast.error(verifyJson?.error || 'Payment verification failed.');
+              return;
+            }
+            toast.success('Online payment verified and receipt recorded!');
+            router.refresh();
+          } catch {
+            toast.error('Failed to verify online payment.');
+          }
+        },
+      });
+      rzp.open();
+    } catch {
+      toast.error('Network error while starting online payment.');
+    } finally {
+      setIsStartingPortalRazorpay(false);
+    }
+  };
 
   const handlePortalClaimSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -519,6 +615,45 @@ export function ClientDashboardClient({ data }: ClientDashboardClientProps) {
                 </div>
               </div>
             </div>
+
+            {financials.pendingDue > 0 &&
+              financials.clientOnlinePayments?.canPayOnlineRazorpay &&
+              (financials.invoiceId || activeBooking?.id) && (
+                <div className="p-3 rounded-xl border border-indigo-500/30 bg-indigo-500/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                      Instant Verified Payment
+                    </span>
+                    {financials.clientOnlinePayments.razorpayMode === 'TEST' && (
+                      <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-300">
+                        TEST MODE
+                      </Badge>
+                    )}
+                  </div>
+                  {financials.clientOnlinePayments.feeNote && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {financials.clientOnlinePayments.feeNote}
+                    </p>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handlePortalRazorpayPay}
+                    disabled={isStartingPortalRazorpay}
+                    className="w-full h-9 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs gap-1.5"
+                  >
+                    {isStartingPortalRazorpay ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <CreditCard className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      Pay {formatMoney(financials.pendingDue, financials.currency)} Securely Online (UPI / Card / NetBanking)
+                    </span>
+                  </Button>
+                </div>
+              )}
 
             {financials.pendingDue > 0 &&
               hasPaymentDetails(tenant.bankDetails) &&

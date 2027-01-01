@@ -4,15 +4,15 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { InvoiceStatus, PaymentMethod, Prisma } from '@prisma/client';
+import { PaymentMethod } from '@prisma/client';
 import { serializePrisma } from '@/lib/serialize';
 import { RoleService } from '@/services/role.service';
 import { canManagePaymentSettings } from '@/lib/payments/payment-rbac';
 import { getClientPortalSession } from '@/actions/portal-auth.actions';
-import { PaymentService } from '@/services/finance/payment.service';
-import { InvoiceService } from '@/services/finance/invoice.service';
-import { NumberSeriesService } from '@/services/number-series.service';
-import { AccountingSyncService } from '@/services/accounting-sync.service';
+import {
+  ensurePreSettlementInvoiceId,
+  settleDocumentPaymentInTx,
+} from '@/services/finance/client-payment-settlement.service';
 import {
   CLAIM_PAYMENT_METHODS,
   canTransitionClaimStatus,
@@ -818,42 +818,13 @@ export async function reviewManualPaymentClaimAction(
     const finalInr = finalPaise / 100;
 
     // Pre-resolve invoice from quotation if claim came from an approved quotation without an invoice yet
-    let preResolvedInvoiceId = claim.invoiceId;
-    if (!preResolvedInvoiceId && claim.bookingId) {
-      const existingBooking = await prisma.eventBooking.findFirst({
-        where: { id: claim.bookingId, tenantId: authCtx.tenantId, deletedAt: null },
-        select: { invoiceId: true, quotationId: true },
-      });
-      if (existingBooking?.invoiceId) {
-        preResolvedInvoiceId = existingBooking.invoiceId;
-      } else if (existingBooking?.quotationId) {
-        const gen = await InvoiceService.generateInvoiceFromQuotation(
-          existingBooking.quotationId,
-          authCtx.tenantId,
-          undefined,
-          authCtx.userId
-        );
-        preResolvedInvoiceId = gen?.id || null;
-      }
-    }
-
-    if (!preResolvedInvoiceId && claim.quotationId) {
-      const quote = await prisma.quotation.findFirst({
-        where: { id: claim.quotationId, lead: { tenantId: authCtx.tenantId } },
-        select: { id: true, invoice: { select: { id: true } } },
-      });
-      if (quote?.invoice?.id) {
-        preResolvedInvoiceId = quote.invoice.id;
-      } else if (quote) {
-        const gen = await InvoiceService.generateInvoiceFromQuotation(
-          quote.id,
-          authCtx.tenantId,
-          undefined,
-          authCtx.userId
-        );
-        preResolvedInvoiceId = gen?.id || null;
-      }
-    }
+    const preResolvedInvoiceId = await ensurePreSettlementInvoiceId({
+      tenantId: authCtx.tenantId,
+      invoiceId: claim.invoiceId,
+      bookingId: claim.bookingId,
+      quotationId: claim.quotationId,
+      userId: authCtx.userId,
+    });
 
     const txResult = await prisma.$transaction(async (tx) => {
       // 1. Atomically lock/claim the verification transition to prevent double-recording
@@ -875,135 +846,44 @@ export async function reviewManualPaymentClaimAction(
         throw new Error('This claim has already been reviewed.');
       }
 
-      let resolvedInvoiceId = preResolvedInvoiceId;
-      let resolvedBranchId: string | undefined;
-
-      if (resolvedInvoiceId) {
-        const inv = await tx.invoice.findFirst({
-          where: { id: resolvedInvoiceId, tenantId: authCtx.tenantId, deletedAt: null },
-          select: { id: true, branchId: true },
-        });
-        if (!inv) {
-          throw new Error('Linked invoice could not be found in this studio.');
-        }
-        resolvedBranchId = inv.branchId;
-      } else if (claim.bookingId) {
-        // Direct-booking without quotation/invoice: create primary invoice atomically before PaymentService
-        const booking = await tx.eventBooking.findFirst({
-          where: { id: claim.bookingId, tenantId: authCtx.tenantId, deletedAt: null },
-          include: { quotation: true },
-        });
-        if (!booking) {
-          throw new Error('Linked booking was not found.');
-        }
-
-        const totalAgreed =
-          booking.quotation?.totalAmount && Number(booking.quotation.totalAmount) > 0
-            ? Number(booking.quotation.totalAmount)
-            : finalInr;
-        const grandTotal = new Prisma.Decimal(totalAgreed);
-        const invoiceNumber = await NumberSeriesService.getNextNumber(
-          tx,
-          authCtx.tenantId,
-          'INVOICE'
-        );
-
-        const createdInv = await tx.invoice.create({
-          data: {
-            tenantId: authCtx.tenantId,
-            branchId: booking.branchId,
-            customerId: booking.customerId,
-            leadId: booking.leadId,
-            quotationId: booking.quotationId,
-            invoiceNumber,
-            status: InvoiceStatus.UNPAID,
-            subtotal: grandTotal,
-            taxAmount: new Prisma.Decimal(0),
-            discountAmount: new Prisma.Decimal(0),
-            grandTotal,
-            paidAmount: new Prisma.Decimal(0),
-            balanceDue: grandTotal,
-            issueDate: new Date(),
-            dueDate: new Date(booking.startDate),
-            notes: `Auto-generated primary invoice for Booking ${booking.bookingNumber} (Claim ${claim.claimNumber})`,
-            createdById: authCtx.userId,
-            items: {
-              create: [
-                {
-                  tenantId: authCtx.tenantId,
-                  itemType: 'SERVICE',
-                  name: `${booking.title} - Photography & Coverage`,
-                  quantity: 1,
-                  unitPrice: grandTotal,
-                  taxAmount: new Prisma.Decimal(0),
-                  discountAmount: new Prisma.Decimal(0),
-                  totalPrice: grandTotal,
-                },
-              ],
-            },
-          },
-        });
-
-        await tx.eventBooking.update({
-          where: { id: booking.id },
-          data: { invoiceId: createdInv.id },
-        });
-
-        await AccountingSyncService.syncInvoiceRevenueToAccounts({
-          invoiceId: createdInv.id,
-          tenantId: authCtx.tenantId,
-          userId: authCtx.userId,
-          tx,
-        });
-
-        resolvedInvoiceId = createdInv.id;
-        resolvedBranchId = booking.branchId;
-      }
-
-      if (!resolvedInvoiceId) {
-        throw new Error(
-          'No linked invoice or booking found on this claim. Please generate an invoice first.'
-        );
-      }
-
       const noteParts = [
         `Verified manual ${claim.paymentMethod} claim (${claim.claimNumber})`,
         `Payer: ${claim.payerName}`,
         claim.payerNote ? `Note: ${claim.payerNote}` : null,
       ].filter(Boolean);
 
-      // 2. Delegate atomically to PaymentService.recordPayment (handles receipt, invoice balances, booking lock, and double-entry GL!)
-      const paymentResult = await PaymentService.recordPayment({
-        invoiceId: resolvedInvoiceId,
-        amount: finalInr,
-        paymentMethod: mapClaimMethodToPrisma(claim.paymentMethod),
-        transactionRef: claim.utrReference,
-        notes: noteParts.join(' | '),
-        paymentDate: claim.submittedAt,
-        tenantId: authCtx.tenantId,
-        userId: authCtx.userId,
-        branchId: resolvedBranchId,
+      // 2. Delegate atomically to shared single-source-of-truth ledger settlement
+      const settled = await settleDocumentPaymentInTx({
         tx,
+        tenantId: authCtx.tenantId,
+        sourceType: claim.sourceType,
+        quotationId: claim.quotationId,
+        invoiceId: claim.invoiceId,
+        bookingId: claim.bookingId,
+        preResolvedInvoiceId,
+        amountInr: finalInr,
+        paymentMethod: mapClaimMethodToPrisma(claim.paymentMethod),
+        referenceNumber: claim.utrReference,
+        payerName: claim.payerName,
+        note: noteParts.join(' | '),
+        paymentDate: claim.submittedAt,
+        recordedByUserId: authCtx.userId,
       });
-
-      const recordedPaymentId = paymentResult?.payment?.id || null;
-      const confirmedBookingId =
-        claim.bookingId || paymentResult?.booking?.id || null;
 
       await tx.manualPaymentClaim.update({
         where: { id: claim.id },
         data: {
-          invoiceId: resolvedInvoiceId,
-          bookingId: confirmedBookingId,
-          recordedPaymentId,
+          invoiceId: settled.invoiceId,
+          bookingId: settled.bookingId,
+          recordedPaymentId: settled.recordedPaymentId,
         },
       });
 
       return {
         claimId: claim.id,
         status: 'APPROVED',
-        recordedPaymentId,
-        invoiceId: resolvedInvoiceId,
+        recordedPaymentId: settled.recordedPaymentId,
+        invoiceId: settled.invoiceId,
       };
     });
 

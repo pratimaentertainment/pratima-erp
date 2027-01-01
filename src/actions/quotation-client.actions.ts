@@ -12,6 +12,7 @@ import type { QuotationDetailDto } from '@/services/quotation/quotation.types';
 import { InvoiceService } from '@/services/finance/invoice.service';
 import { QuotationHandoffService } from '@/services/booking/quotation-handoff.service';
 import { normalizeCommitmentTenets } from '@/constants/commitment-tenets.constants';
+import { resolveClientRazorpayModeFlags } from '@/lib/payments/client-online-payment-utils';
 
 export interface QuotationAcceptanceInput {
   clientSignature?: string;
@@ -37,6 +38,29 @@ export async function getPublicQuotation(id: string): Promise<ActionResponse<Quo
     const quotationRaw = quotation as any;
     const tenantRaw = (quotationRaw.lead?.tenant || quotationRaw.quotationRevisions?.[0]?.tenant || dto.tenant) as any;
     const branchRaw = (quotationRaw.lead?.branch || quotationRaw.quotationRevisions?.[0]?.branch || (dto as any).branch) as any;
+
+    const clientGatewayRow = tenantRaw?.id
+      ? await prisma.tenantPaymentGateway.findUnique({
+          where: { tenantId: tenantRaw.id },
+          select: {
+            razorpayEnabled: true,
+            clientPaymentsRazorpayEnabled: true,
+            razorpayKeyId: true,
+            encryptedKeySecret: true,
+            razorpayMode: true,
+            clientPaymentsFeeNote: true,
+          },
+        })
+      : null;
+
+    const clientOnlinePayments = resolveClientRazorpayModeFlags(
+      clientGatewayRow
+        ? {
+            ...clientGatewayRow,
+            hasKeySecret: Boolean(clientGatewayRow.encryptedKeySecret),
+          }
+        : null
+    );
 
     const customPortfolioUrls = Array.isArray(quotationRaw.customPortfolioUrls) ? quotationRaw.customPortfolioUrls : [];
     const defaultPortfolioUrls = Array.isArray(tenantRaw?.defaultPortfolioUrls) ? tenantRaw.defaultPortfolioUrls : [];
@@ -119,6 +143,19 @@ export async function getPublicQuotation(id: string): Promise<ActionResponse<Quo
       advanceRequired: dto.advanceRequired,
       commitmentTenets: dto.commitmentTenets ?? null,
       showCommitmentTenets: dto.showCommitmentTenets ?? true,
+      clientOnlinePayments: {
+        canPayOnlineRazorpay: clientOnlinePayments.canShowOnlineCheckout,
+        razorpayMode: clientOnlinePayments.mode,
+        feeNote: clientOnlinePayments.feeNote,
+      },
+      invoice: quotationRaw.invoice
+        ? {
+            id: quotationRaw.invoice.id,
+            status: quotationRaw.invoice.status,
+            paidAmount: Number(quotationRaw.invoice.paidAmount ?? 0),
+            balanceDue: Number(quotationRaw.invoice.balanceDue ?? 0),
+          }
+        : null,
       tenant: tenantRaw ? {
         id: tenantRaw.id,
         name: tenantRaw.name,

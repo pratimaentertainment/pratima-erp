@@ -3857,6 +3857,10 @@ export const ml: TranslationDictionary = {
       savingGatewayBtn: 'അതിഥി ചെക്ക്ഔട്ട് സംരക്ഷിക്കുന്നു...',
       saveGatewayBtn: 'അതിഥി ചെക്ക്ഔട്ട് ക്രമീകരണങ്ങൾ സംരക്ഷിക്കുക',
       merchantQrTip: 'നുറുങ്ങ്: വലിയ അഡ്വാൻസുകളിൽ വ്യക്തിഗത P2P UPI പരിധികൾ ഒഴിവാക്കാൻ നിങ്ങളുടെ ബാങ്ക് / PhonePe Business / Paytm for Business / GPay for Business മർച്ചന്റ് QR അപ്‌ലോഡ് ചെയ്യുക.',
+      clientRazorpayToggleTitle: 'ക്വട്ടേഷൻ അഡ്വാൻസിനും ഇൻവോയ്‌സുകൾക്കുമായി Razorpay പ്രവർത്തനക്ഷമമാക്കുക',
+      clientRazorpayToggleDesc: 'ഓട്ടോമാറ്റിക് ലെഡ്ജർ എൻട്രിയോടെ ക്ലയന്റുകൾക്ക് നിങ്ങളുടെ Razorpay അക്കൗണ്ടിലേക്ക് വൺ-ടാപ്പ് UPI / കാർഡ് / നെറ്റ്ബാങ്കിംഗ് വഴി പണമടയ്ക്കാം. മാനുവൽ UPI + UTR മാത്രം മതിയെങ്കിൽ ഓഫ് ആക്കുക.',
+      clientFeeNoteLabel: 'ക്ലയന്റ് പേയ്‌മെന്റ് കുറിപ്പ് (ഐച്ഛികം)',
+      clientFeeNotePlaceholder: 'ഉദാ. തൽക്ഷണ UPI, കാർഡ് & നെറ്റ്ബാങ്കിംഗ് പിന്തുണ',
     },
     branches: {
       toastCreated: 'ശാഖ വിജയകരമായി സൃഷ്ടിച്ചു',

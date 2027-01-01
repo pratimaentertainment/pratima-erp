@@ -66,6 +66,12 @@ export function PaymentSettingsClient({
   const [razorpayEnabled, setRazorpayEnabled] = React.useState<boolean>(
     Boolean(initialGatewaySettings?.razorpayEnabled)
   );
+  const [clientPaymentsRazorpayEnabled, setClientPaymentsRazorpayEnabled] = React.useState<boolean>(
+    Boolean(initialGatewaySettings?.clientPaymentsRazorpayEnabled)
+  );
+  const [clientPaymentsFeeNote, setClientPaymentsFeeNote] = React.useState<string>(
+    initialGatewaySettings?.clientPaymentsFeeNote || ''
+  );
   const [razorpayMode, setRazorpayMode] = React.useState<'TEST' | 'LIVE'>(
     initialGatewaySettings?.razorpayMode || 'TEST'
   );
@@ -552,6 +558,8 @@ export function PaymentSettingsClient({
                   razorpayKeyId: razorpayKeyId.trim() || null,
                   razorpayKeySecret: razorpayKeySecret.trim() || null,
                   razorpayWebhookSecret: razorpayWebhookSecret.trim() || null,
+                  clientPaymentsRazorpayEnabled,
+                  clientPaymentsFeeNote: clientPaymentsFeeNote.trim() || null,
                   defaultPhotoPricePaise: pricePaise,
                   maxDownloadsPerOrder: Number(maxDownloadsPerOrder) || 5,
                   accessExpiryDays: Number(accessExpiryDays) || 30,
@@ -682,6 +690,39 @@ export function PaymentSettingsClient({
                     className="h-4 w-4 accent-primary mt-1 shrink-0"
                   />
                 </label>
+
+                <div className="pt-3 border-t border-border/60 space-y-2.5">
+                  <label className="flex items-start justify-between gap-3 cursor-pointer">
+                    <div>
+                      <p className="text-xs font-semibold">{t('settings.payments.clientRazorpayToggleTitle')}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {t('settings.payments.clientRazorpayToggleDesc')}
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={clientPaymentsRazorpayEnabled}
+                      onChange={(e) => setClientPaymentsRazorpayEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-primary mt-0.5 shrink-0"
+                    />
+                  </label>
+
+                  {clientPaymentsRazorpayEnabled && (
+                    <div className="space-y-1">
+                      <Label htmlFor="client-fee-note" className="text-[11px] font-semibold">
+                        {t('settings.payments.clientFeeNoteLabel')}
+                      </Label>
+                      <Input
+                        id="client-fee-note"
+                        value={clientPaymentsFeeNote}
+                        onChange={(e) => setClientPaymentsFeeNote(e.target.value)}
+                        placeholder={t('settings.payments.clientFeeNotePlaceholder')}
+                        maxLength={120}
+                        className="h-8 text-xs"
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

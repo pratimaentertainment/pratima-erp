@@ -3857,6 +3857,10 @@ export const hi: TranslationDictionary = {
       savingGatewayBtn: 'अतिथि चेकआउट सहेजा जा रहा है...',
       saveGatewayBtn: 'अतिथि चेकआउट सेटिंग्स सहेजें',
       merchantQrTip: 'सुझाव: बड़ी अग्रिम राशि पर व्यक्तिगत P2P UPI सीमा से बचने के लिए अपना बैंक / PhonePe Business / Paytm for Business / GPay for Business मर्चेंट QR अपलोड करें।',
+      clientRazorpayToggleTitle: 'कोटेशन अग्रिम और इनवॉइस के लिए Razorpay सक्षम करें',
+      clientRazorpayToggleDesc: 'ग्राहकों को स्वचालित लेजर प्रविष्टि के साथ आपके Razorpay खाते में वन-टैप UPI / कार्ड / नेटबैंकिंग भुगतान मिलता है। केवल मैन्युअल UPI + UTR के लिए बंद रखें।',
+      clientFeeNoteLabel: 'ग्राहक भुगतान नोट (वैकल्पिक)',
+      clientFeeNotePlaceholder: 'जैसे: तुरंत UPI, कार्ड और नेटबैंकिंग समर्थित',
     },
     branches: {
       toastCreated: 'शाखा सफलतापूर्वक बनाई गई',

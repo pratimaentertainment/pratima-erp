@@ -3857,6 +3857,10 @@ export const kn: TranslationDictionary = {
       savingGatewayBtn: 'ಅತಿಥಿ ಚೆಕ್‌ಔಟ್ ಉಳಿಸಲಾಗುತ್ತಿದೆ...',
       saveGatewayBtn: 'ಅತಿಥಿ ಚೆಕ್‌ಔಟ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಉಳಿಸಿ',
       merchantQrTip: 'ಸಲಹೆ: ದೊಡ್ಡ ಮುಂಗಡ ಪಾವತಿಗಳಲ್ಲಿ ವೈಯಕ್ತಿಕ P2P UPI ಮಿತಿಗಳನ್ನು ತಪ್ಪಿಸಲು ನಿಮ್ಮ ಬ್ಯಾಂಕ್ / PhonePe Business / Paytm for Business / GPay for Business ಮರ್ಚಂಟ್ QR ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+      clientRazorpayToggleTitle: 'ಕೋಟೇಶನ್ ಮುಂಗಡ ಮತ್ತು ಇನ್‌ವಾಯ್ಸ್‌ಗಳಿಗೆ Razorpay ಸಕ್ರಿಯಗೊಳಿಸಿ',
+      clientRazorpayToggleDesc: 'ಸ್ವಯಂಚಾಲಿತ ಲೆಡ್ಜರ್ ದಾಖಲೆಯೊಂದಿಗೆ ನಿಮ್ಮ Razorpay ಖಾತೆಗೆ ಗ್ರಾಹಕರು ಒನ್-ಟ್ಯಾಪ್ UPI / ಕಾರ್ಡ್ / ನೆಟ್‌ಬ್ಯಾಂಕಿಂಗ್ ಪಾವತಿಸಬಹುದು. ಕೇವಲ ಮ್ಯಾನುಯಲ್ UPI + UTR ಗಾಗಿ ಆಫ್ ಇರಿಸಿ.',
+      clientFeeNoteLabel: 'ಗ್ರಾಹಕ ಪಾವತಿ ಟಿಪ್ಪಣಿ (ಐಚ್ಛಿಕ)',
+      clientFeeNotePlaceholder: 'ಉದಾ. ತಕ್ಷಣದ UPI, ಕಾರ್ಡ್ ಮತ್ತು ನೆಟ್‌ಬ್ಯಾಂಕಿಂಗ್ ಲಭ್ಯವಿದೆ',
     },
     branches: {
       toastCreated: 'ಶಾಖೆಯನ್ನು ಯಶಸ್ವಿಯಾಗಿ ರಚಿಸಲಾಗಿದೆ',

@@ -3857,6 +3857,10 @@ export const ta: TranslationDictionary = {
       savingGatewayBtn: 'விருந்தினர் செக்அவுட் சேமிக்கப்படுகிறது...',
       saveGatewayBtn: 'விருந்தினர் செக்அவுட் அமைப்புகளைச் சேமி',
       merchantQrTip: 'குறிப்பு: பெரிய முன்பணங்களில் தனிப்பட்ட P2P UPI வரம்புகளைத் தவிர்க்க உங்கள் வங்கி / PhonePe Business / Paytm for Business / GPay for Business வணிக QR ஐ பதிவேற்றவும்.',
+      clientRazorpayToggleTitle: 'கொட்டேஷன் முன்பணம் & பில்களுக்கு Razorpay இயக்கு',
+      clientRazorpayToggleDesc: 'தானியங்கி லெட்ஜர் பதிவுடன் உங்கள் Razorpay கணக்கிற்கு வாடிக்கையாளர்கள் உடனடி UPI / கார்டு / நெட்பேங்கிங் மூலம் செலுத்தலாம். மேனுவல் UPI + UTR மட்டும் என்றால் அணைத்து வைக்கவும்.',
+      clientFeeNoteLabel: 'வாடிக்கையாளர் கட்டணக் குறிப்பு (விருப்பம்)',
+      clientFeeNotePlaceholder: 'எ.கா. உடனடி UPI, கார்டு & நெட்பேங்கிங் வசதி உள்ளது',
     },
     branches: {
       toastCreated: 'கிளை வெற்றிகரமாக உருவாக்கப்பட்டது',

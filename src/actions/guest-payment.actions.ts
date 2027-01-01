@@ -36,6 +36,8 @@ export interface TenantGuestPaymentSettingsDTO {
   razorpayKeyId: string;
   hasKeySecret: boolean;
   hasWebhookSecret: boolean;
+  clientPaymentsRazorpayEnabled: boolean;
+  clientPaymentsFeeNote: string | null;
   defaultPhotoPricePaise: number;
   maxDownloadsPerOrder: number;
   accessExpiryDays: number;
@@ -52,6 +54,8 @@ export interface SaveTenantGuestPaymentSettingsInput {
   razorpayKeyId?: string | null;
   razorpayKeySecret?: string | null;
   razorpayWebhookSecret?: string | null;
+  clientPaymentsRazorpayEnabled?: boolean;
+  clientPaymentsFeeNote?: string | null;
   defaultPhotoPricePaise: number;
   maxDownloadsPerOrder: number;
   accessExpiryDays: number;
@@ -188,6 +192,8 @@ export async function getTenantGuestPaymentSettingsAction(): Promise<
           razorpayKeyId: true,
           encryptedKeySecret: true,
           encryptedWebhookSecret: true,
+          clientPaymentsRazorpayEnabled: true,
+          clientPaymentsFeeNote: true,
           defaultPhotoPricePaise: true,
           maxDownloadsPerOrder: true,
           accessExpiryDays: true,
@@ -221,6 +227,8 @@ export async function getTenantGuestPaymentSettingsAction(): Promise<
         razorpayKeyId: gateway?.razorpayKeyId || '',
         hasKeySecret: Boolean(gateway?.encryptedKeySecret),
         hasWebhookSecret: Boolean(gateway?.encryptedWebhookSecret),
+        clientPaymentsRazorpayEnabled: Boolean(gateway?.clientPaymentsRazorpayEnabled),
+        clientPaymentsFeeNote: gateway?.clientPaymentsFeeNote || null,
         defaultPhotoPricePaise: gateway?.defaultPhotoPricePaise ?? 0,
         maxDownloadsPerOrder: gateway?.maxDownloadsPerOrder ?? 5,
         accessExpiryDays: gateway?.accessExpiryDays ?? 30,
@@ -262,6 +270,9 @@ export async function saveTenantGuestPaymentSettingsAction(
 
     const manualUpiEnabled = Boolean(input.manualUpiEnabled);
     const razorpayEnabled = Boolean(input.razorpayEnabled);
+    const clientPaymentsRazorpayEnabled = Boolean(input.clientPaymentsRazorpayEnabled);
+    const rawFeeNote = String(input.clientPaymentsFeeNote || '').trim();
+    const clientPaymentsFeeNote = rawFeeNote ? rawFeeNote.slice(0, 120) : null;
 
     const pricePaise = Number(input.defaultPhotoPricePaise);
     if (!Number.isInteger(pricePaise) || pricePaise < 0 || pricePaise > 10_000_000) {
@@ -368,6 +379,8 @@ export async function saveTenantGuestPaymentSettingsAction(
         razorpayKeyId,
         encryptedKeySecret,
         encryptedWebhookSecret,
+        clientPaymentsRazorpayEnabled,
+        clientPaymentsFeeNote,
         defaultPhotoPricePaise: pricePaise,
         maxDownloadsPerOrder,
         accessExpiryDays,
@@ -381,6 +394,8 @@ export async function saveTenantGuestPaymentSettingsAction(
         razorpayKeyId,
         encryptedKeySecret,
         encryptedWebhookSecret,
+        clientPaymentsRazorpayEnabled,
+        clientPaymentsFeeNote,
         defaultPhotoPricePaise: pricePaise,
         maxDownloadsPerOrder,
         accessExpiryDays,
@@ -394,6 +409,8 @@ export async function saveTenantGuestPaymentSettingsAction(
         razorpayKeyId: true,
         encryptedKeySecret: true,
         encryptedWebhookSecret: true,
+        clientPaymentsRazorpayEnabled: true,
+        clientPaymentsFeeNote: true,
         defaultPhotoPricePaise: true,
         maxDownloadsPerOrder: true,
         accessExpiryDays: true,
@@ -414,6 +431,8 @@ export async function saveTenantGuestPaymentSettingsAction(
         razorpayKeyId: saved.razorpayKeyId || '',
         hasKeySecret: Boolean(saved.encryptedKeySecret),
         hasWebhookSecret: Boolean(saved.encryptedWebhookSecret),
+        clientPaymentsRazorpayEnabled: Boolean(saved.clientPaymentsRazorpayEnabled),
+        clientPaymentsFeeNote: saved.clientPaymentsFeeNote || null,
         defaultPhotoPricePaise: saved.defaultPhotoPricePaise,
         maxDownloadsPerOrder: saved.maxDownloadsPerOrder,
         accessExpiryDays: saved.accessExpiryDays,

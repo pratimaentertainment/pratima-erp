@@ -14,6 +14,8 @@ export interface DecryptedTenantPaymentGateway {
   razorpayKeyId: string | null;
   keySecret: string | null;
   webhookSecret: string | null;
+  clientPaymentsRazorpayEnabled: boolean;
+  clientPaymentsFeeNote: string | null;
   defaultPhotoPricePaise: number;
   maxDownloadsPerOrder: number;
   accessExpiryDays: number;
@@ -54,6 +56,8 @@ export async function getDecryptedTenantGateway(
     razorpayKeyId: row.razorpayKeyId,
     keySecret,
     webhookSecret,
+    clientPaymentsRazorpayEnabled: Boolean(row.clientPaymentsRazorpayEnabled),
+    clientPaymentsFeeNote: row.clientPaymentsFeeNote || null,
     defaultPhotoPricePaise: row.defaultPhotoPricePaise,
     maxDownloadsPerOrder: row.maxDownloadsPerOrder,
     accessExpiryDays: row.accessExpiryDays,

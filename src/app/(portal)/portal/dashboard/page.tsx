@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { getClientPortalSession } from '@/actions/portal-auth.actions';
 import { filterClientVisibleBoards, resolveActionCenterCta } from '@/lib/portal/client-portal-utils';
 import { serializePrisma } from '@/lib/serialize';
+import { resolveClientRazorpayModeFlags } from '@/lib/payments/client-online-payment-utils';
 
 export const metadata: Metadata = {
   title: 'Client Portal Dashboard | FRAMIQ',
@@ -298,6 +299,22 @@ export default async function ClientPortalDashboardPage() {
         })
       : [];
 
+  // 4c. Resolve public non-secret Razorpay BYOP flags for client portal checkout
+  const gatewayRow = await prisma.tenantPaymentGateway.findUnique({
+    where: { tenantId: customer.tenant.id },
+    select: {
+      razorpayEnabled: true,
+      clientPaymentsRazorpayEnabled: true,
+      razorpayKeyId: true,
+      encryptedKeySecret: true,
+      razorpayMode: true,
+      clientPaymentsFeeNote: true,
+    },
+  });
+  const clientOnlineFlags = resolveClientRazorpayModeFlags(
+    gatewayRow ? { ...gatewayRow, hasKeySecret: Boolean(gatewayRow.encryptedKeySecret) } : null
+  );
+
   // 5. Serialize data cleanly for Client Component consumption
   const dashboardData: ClientDashboardData = {
     customer: {
@@ -359,6 +376,11 @@ export default async function ClientPortalDashboardPage() {
       invoiceNumber,
       invoiceStatus,
       payments: recentPayments,
+      clientOnlinePayments: {
+        canPayOnlineRazorpay: clientOnlineFlags.canShowOnlineCheckout,
+        razorpayMode: clientOnlineFlags.mode,
+        feeNote: clientOnlineFlags.feeNote,
+      },
       paymentClaims: serializePrisma(
         portalPaymentClaims.map((c) => ({
           claimNumber: c.claimNumber,
