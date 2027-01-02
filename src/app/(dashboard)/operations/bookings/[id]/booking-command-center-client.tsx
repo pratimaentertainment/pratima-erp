@@ -271,6 +271,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
   const [handoverMedium, setHandoverMedium] = React.useState<string>('Master Pen Drive (64GB) + Cloud Drive');
   const [handoverNotes, setHandoverNotes] = React.useState<string>(booking.deliverableNotes || '');
   const [isCreatingBoard, setIsCreatingBoard] = React.useState<boolean>(false);
+  const [boardDeadlinePreset, setBoardDeadlinePreset] = React.useState<'NONE' | '7' | '14' | '30'>('NONE');
 
   // Portal PIN Reset + Editing Task Controls + Delivery Confirmation Modal State
   const [isResettingPin, setIsResettingPin] = React.useState<boolean>(false);
@@ -759,6 +760,14 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
   };
 
+  const getSelectionPhotoCount = (sel: any): number => {
+    const itemCount = sel._count?.items || 0;
+    const folderPhotoCount = Array.isArray(sel.galleryFolders)
+      ? sel.galleryFolders.reduce((sum: number, f: any) => sum + (f._count?.photos || 0), 0)
+      : 0;
+    return Math.max(itemCount, folderPhotoCount);
+  };
+
   const handleCreateSelectionBoard = async () => {
     if (!booking.customerId) {
       toast.error(t('bookings.toastNeedCustomerBoard'));
@@ -766,11 +775,16 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
     }
     setIsCreatingBoard(true);
     try {
+      const deadlineDate =
+        boardDeadlinePreset !== 'NONE'
+          ? new Date(Date.now() + Number(boardDeadlinePreset) * 24 * 60 * 60 * 1000).toISOString()
+          : null;
       const res = await createSelectionBoardAction({
         customerId: booking.customerId,
         eventBookingId: booking.id,
         title: `${booking.title} — Photo Selection`,
         galleryMode: 'SELECTION',
+        selectionDeadline: deadlineDate,
         allowDownloads: false,
         applyWatermark: true,
       });
@@ -1397,7 +1411,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
           const isRawDone =
             booking.rawDataStatus === 'BACKED_UP' || booking.rawDataStatus === 'VERIFIED';
           const selectionsList = booking.clientSelections || [];
-          const hasSelectionPhotos = selectionsList.some((s: any) => (s._count?.items || 0) > 0);
+          const hasSelectionPhotos = selectionsList.some((s: any) => getSelectionPhotoCount(s) > 0);
           const isSelectionDone =
             selectionsList.some((s: any) => s.status === 'COMPLETED' || s.status === 'LOCKED') ||
             booking.journeyStatus === 'EDITING_IN_PROGRESS' ||
@@ -1576,7 +1590,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
               const selectionNotReady =
                 selectionsList.length === 0 ||
                 selectionsList.every(
-                  (s: any) => s.status === 'DRAFT' || (s._count?.items || 0) === 0
+                  (s: any) => s.status === 'DRAFT' || getSelectionPhotoCount(s) === 0
                 );
               const hasEditingAttention =
                 workflowTasks.length === 0 ||
@@ -3331,7 +3345,7 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
 
                 {booking.clientSelections && booking.clientSelections.length > 0 ? (
                   booking.clientSelections.map((sel: any) => {
-                    const photoCount = sel._count?.items ?? 0;
+                    const photoCount = getSelectionPhotoCount(sel);
                     const shareLink = `${baseUrl}/gallery/selection/${sel.id}`;
                     const cleanCustomerPhone = (customer.phone || '').replace(/\D/g, '');
                     const waSharePhone =
@@ -3462,6 +3476,32 @@ export function BookingCommandCenterClient({ initialData }: BookingCommandCenter
                 ) : (
                   <div className="p-6 text-center text-xs text-muted-foreground border border-dashed rounded-xl space-y-3">
                     <p>{t('bookings.noSelectionBoards')}</p>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground mr-1">
+                        {t('bookings.boardDeadlinePresetLabel')}:
+                      </span>
+                      {(
+                        [
+                          { id: 'NONE', label: t('bookings.deadlineNone') },
+                          { id: '7', label: t('bookings.deadline7d') },
+                          { id: '14', label: t('bookings.deadline14d') },
+                          { id: '30', label: t('bookings.deadline30d') },
+                        ] as const
+                      ).map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setBoardDeadlinePreset(preset.id)}
+                          className={`px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors ${
+                            boardDeadlinePreset === preset.id
+                              ? 'bg-primary text-primary-foreground border-primary'
+                              : 'bg-background hover:bg-muted border-border'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       <Button
                         size="sm"

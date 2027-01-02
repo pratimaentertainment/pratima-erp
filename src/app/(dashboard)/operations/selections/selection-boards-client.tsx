@@ -30,6 +30,8 @@ import {
   ShieldCheck,
   Eye,
   Unlock,
+  Archive,
+  ArchiveRestore,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -37,10 +39,14 @@ import {
   grantSelectionExtensionAction,
   updateSelectionDeadlineAction,
   createSelectionBoardAction,
-  updateSelectionBoardStatusAction,
+  updateSelectionBoardSettingsAction,
+  archiveSelectionBoardAction,
+  getSelectionBoardFormOptionsAction,
+  listAllSelectionBoardsAction,
   purgeSelectionStorageAction,
   unlockClientSelectionAction,
 } from '@/actions/selection.actions';
+import { DEFAULT_DEADLINE_POLICY_NOTE } from '@/lib/storage/selection-safety-utils';
 import { forcePublicizeGalleryAction } from '@/actions/byos-sync.actions';
 import { UniversalUploaderModal } from '@/components/media/universal-uploader-modal';
 import { DriveFolderAccessControls } from '@/components/gallery/drive-folder-access-controls';
@@ -80,6 +86,8 @@ export interface SelectionBoardItem {
   pinCode?: string | null;
   expiresAt?: string | Date | null;
   selectionDeadline?: string | Date | null;
+  deadlinePolicyNote?: string | null;
+  archivedAt?: string | Date | null;
   isLocked?: boolean;
   isSelectionLocked?: boolean;
   extensionRequested?: boolean;
@@ -152,6 +160,13 @@ export interface SelectionExportData {
   [key: string]: unknown;
 }
 
+function formatPresetDeadlineInput(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T23:59`;
+}
+
 export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBoardsClientProps) {
   const { t, locale } = useTranslation();
   const [boards, setBoards] = useState<SelectionBoardItem[]>(initialBoards);
@@ -171,14 +186,33 @@ export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBo
   const [deadlineInput, setDeadlineInput] = useState<string>('');
   const [isLockedManual, setIsLockedManual] = useState<boolean>(false);
 
-  // Create Board Dialog
+  // Create Board Dialog (also supports Edit Settings mode)
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [editingSettingsBoard, setEditingSettingsBoard] = useState<SelectionBoardItem | null>(null);
+  const [formOptionsLoading, setFormOptionsLoading] = useState(false);
+  const [customerOptions, setCustomerOptions] = useState<
+    Array<{ id: string; firstName: string; lastName: string; customerCode: string }>
+  >([]);
+  const [bookingOptions, setBookingOptions] = useState<
+    Array<{ id: string; customerId: string; bookingNumber: string; title: string }>
+  >([]);
   const [newTitle, setNewTitle] = useState('');
   const [newCustomerId, setNewCustomerId] = useState('');
+  const [newBookingId, setNewBookingId] = useState('');
   const [newPin, setNewPin] = useState('');
+  const [regeneratePinFlag, setRegeneratePinFlag] = useState(false);
   const [newExpiryDate, setNewExpiryDate] = useState('');
+  const [newDeadlinePolicyNote, setNewDeadlinePolicyNote] = useState('');
   const [newMinSelections, setNewMinSelections] = useState('');
+  const [newMaxSelections, setNewMaxSelections] = useState('');
+  const [newGalleryMode, setNewGalleryMode] = useState<'SELECTION' | 'DELIVERY'>('SELECTION');
+  const [newApplyWatermark, setNewApplyWatermark] = useState(true);
+  const [newAllowDownloads, setNewAllowDownloads] = useState(false);
   const [newInstructions, setNewInstructions] = useState('');
+
+  // Archive Board Toggle & Confirmation
+  const [showArchived, setShowArchived] = useState(false);
+  const [archivingBoard, setArchivingBoard] = useState<SelectionBoardItem | null>(null);
 
   // Review Extension Request Dialog
   const [reviewingExtensionBoard, setReviewingExtensionBoard] = useState<SelectionBoardItem | null>(null);
@@ -283,9 +317,167 @@ export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBo
     [boards]
   );
 
+  const formatInputDateTime = (val?: string | Date | null) => {
+    if (!val) return '';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const applyPresetDaysToFormDeadline = (days: number) => {
+    setNewExpiryDate(formatPresetDeadlineInput(days));
+  };
+
+  const handleOpenCreateModal = () => {
+    setEditingSettingsBoard(null);
+    setNewTitle('');
+    setNewCustomerId('');
+    setNewBookingId('');
+    setNewPin('');
+    setRegeneratePinFlag(false);
+    setNewExpiryDate('');
+    setNewDeadlinePolicyNote('');
+    setNewMinSelections('');
+    setNewMaxSelections('');
+    setNewGalleryMode('SELECTION');
+    setNewApplyWatermark(true);
+    setNewAllowDownloads(false);
+    setNewInstructions('');
+    setCreateModalOpen(true);
+
+    if (customerOptions.length === 0) {
+      setFormOptionsLoading(true);
+      startTransition(async () => {
+        const res = await getSelectionBoardFormOptionsAction();
+        setFormOptionsLoading(false);
+        if (res.success && res.data) {
+          const data = res.data as { customers?: any[]; bookings?: any[] };
+          setCustomerOptions(data.customers || []);
+          setBookingOptions(data.bookings || []);
+        }
+      });
+    }
+  };
+
+  const handleOpenEditSettingsModal = (board: SelectionBoardItem) => {
+    setEditingSettingsBoard(board);
+    setNewTitle(board.title);
+    setNewCustomerId(board.customer.id);
+    setNewBookingId(board.eventBooking?.id || '');
+    setNewPin(board.pinCode || '');
+    setRegeneratePinFlag(false);
+    setNewExpiryDate(formatInputDateTime(board.selectionDeadline || board.expiresAt));
+    setNewDeadlinePolicyNote(board.deadlinePolicyNote || '');
+    setNewMinSelections(board.minSelections ? String(board.minSelections) : '');
+    setNewMaxSelections(board.maxSelections ? String(board.maxSelections) : '');
+    setNewGalleryMode(board.galleryMode === 'DELIVERY' ? 'DELIVERY' : 'SELECTION');
+    setNewApplyWatermark(board.applyWatermark ?? true);
+    setNewAllowDownloads(Boolean(board.allowDownloads));
+    setNewInstructions(board.instructions || '');
+    setCreateModalOpen(true);
+  };
+
+  const handleSaveBoardForm = () => {
+    if (!newTitle.trim() || (!editingSettingsBoard && !newCustomerId)) {
+      toast.error(t('selections.toastNeedCustomerTitle'));
+      return;
+    }
+
+    const parsedMin = newMinSelections.trim() ? parseInt(newMinSelections, 10) : null;
+    const parsedMax = newMaxSelections.trim() ? parseInt(newMaxSelections, 10) : null;
+    const parsedDeadline = newExpiryDate ? new Date(newExpiryDate).toISOString() : null;
+
+    startTransition(async () => {
+      if (editingSettingsBoard) {
+        const res = await updateSelectionBoardSettingsAction({
+          selectionId: editingSettingsBoard.id,
+          title: newTitle.trim(),
+          pinCode: newPin.trim() || null,
+          regeneratePin: regeneratePinFlag,
+          selectionDeadline: parsedDeadline,
+          deadlinePolicyNote: newDeadlinePolicyNote.trim() || null,
+          instructions: newInstructions.trim() || null,
+          minSelections: parsedMin && parsedMin > 0 ? parsedMin : null,
+          maxSelections: parsedMax && parsedMax > 0 ? parsedMax : null,
+          galleryMode: newGalleryMode,
+          applyWatermark: newApplyWatermark,
+          allowDownloads: newAllowDownloads,
+        });
+        if (!res.success || !res.data) {
+          toast.error(res.error || 'Failed to save board settings.');
+          return;
+        }
+        const refreshed = await listAllSelectionBoardsAction({ includeArchived: showArchived });
+        if (refreshed.success && Array.isArray(refreshed.data)) {
+          setBoards(refreshed.data as SelectionBoardItem[]);
+        }
+        toast.success(t('selections.toastBoardUpdated'));
+        setCreateModalOpen(false);
+        setEditingSettingsBoard(null);
+      } else {
+        const res = await createSelectionBoardAction({
+          customerId: newCustomerId,
+          eventBookingId: newBookingId || null,
+          title: newTitle.trim(),
+          pinCode: newPin.trim() || null,
+          selectionDeadline: parsedDeadline,
+          deadlinePolicyNote: newDeadlinePolicyNote.trim() || null,
+          instructions: newInstructions.trim() || null,
+          minSelections: parsedMin && parsedMin > 0 ? parsedMin : null,
+          maxSelections: parsedMax && parsedMax > 0 ? parsedMax : null,
+          galleryMode: newGalleryMode,
+          applyWatermark: newApplyWatermark,
+          allowDownloads: newAllowDownloads,
+        });
+        if (!res.success || !res.data) {
+          toast.error(res.error || 'Failed to create board.');
+          return;
+        }
+        const refreshed = await listAllSelectionBoardsAction({ includeArchived: showArchived });
+        if (refreshed.success && Array.isArray(refreshed.data)) {
+          setBoards(refreshed.data as SelectionBoardItem[]);
+        }
+        toast.success(t('selections.toastBoardCreated'));
+        setCreateModalOpen(false);
+      }
+    });
+  };
+
+  const handleToggleShowArchived = () => {
+    const nextShow = !showArchived;
+    setShowArchived(nextShow);
+    startTransition(async () => {
+      const res = await listAllSelectionBoardsAction({ includeArchived: nextShow });
+      if (res.success && Array.isArray(res.data)) {
+        setBoards(res.data as SelectionBoardItem[]);
+      }
+    });
+  };
+
+  const handleConfirmArchiveToggle = (board: SelectionBoardItem, archive: boolean) => {
+    startTransition(async () => {
+      const res = await archiveSelectionBoardAction(board.id, archive);
+      if (!res.success) {
+        toast.error(res.error || 'Failed to update archive state.');
+        return;
+      }
+      const refreshed = await listAllSelectionBoardsAction({ includeArchived: showArchived });
+      if (refreshed.success && Array.isArray(refreshed.data)) {
+        setBoards(refreshed.data as SelectionBoardItem[]);
+      }
+      toast.success(archive ? t('selections.toastBoardArchived') : t('selections.toastBoardRestored'));
+      setArchivingBoard(null);
+    });
+  };
+
   // Filtered Boards
   const filteredBoards = useMemo(() => {
     return boards.filter((b) => {
+      if (!showArchived && b.archivedAt) return false;
+      if (showArchived && !b.archivedAt && statusFilter === 'ARCHIVED') return false;
+      if (statusFilter === 'ARCHIVED') return Boolean(b.archivedAt);
+
       const matchesSearch =
         b.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         b.customer.firstName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -301,7 +493,7 @@ export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBo
       if (statusFilter === 'EXPIRED') return b.status === 'EXPIRED';
       return true;
     });
-  }, [boards, searchQuery, statusFilter]);
+  }, [boards, searchQuery, statusFilter, showArchived]);
 
   // Open Export Modal
   const handleOpenExport = (board: SelectionBoardItem) => {
@@ -755,8 +947,28 @@ export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBo
           >
             {t('selections.filterInProgress')}
           </button>
+          <button
+            type="button"
+            onClick={handleToggleShowArchived}
+            className={`px-3 py-1 rounded-md text-xs font-medium transition-colors shrink-0 ${
+              showArchived
+                ? 'bg-slate-700 text-white'
+                : 'text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            {t('selections.showArchivedBtn')}
+          </button>
 
-          <div className="pl-2 border-l border-border/60">
+          <div className="pl-2 border-l border-border/60 flex items-center gap-2 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleOpenCreateModal}
+              className="h-8 text-xs flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t('selections.createBoardBtn')}</span>
+            </Button>
             <UniversalUploaderModal
               title={t('selections.uploadMediaModalTitle')}
               description={t('selections.uploadMediaModalDesc')}
@@ -1049,6 +1261,44 @@ export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBo
                           {t('selections.exportBtn')}
                         </Button>
 
+                        {/* Edit Board Settings */}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenEditSettingsModal(board)}
+                          disabled={isPending}
+                          className="h-8 px-2 text-xs flex items-center gap-1"
+                          title={t('selections.editBoardTitle')}
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5" />
+                          <span>{t('selections.settingsBtn')}</span>
+                        </Button>
+
+                        {/* Archive / Restore Board */}
+                        {board.archivedAt ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleConfirmArchiveToggle(board, false)}
+                            disabled={isPending}
+                            className="h-8 px-2 text-xs flex items-center gap-1 text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/10"
+                          >
+                            <ArchiveRestore className="w-3.5 h-3.5" />
+                            <span>{t('selections.restoreBtn')}</span>
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setArchivingBoard(board)}
+                            disabled={isPending}
+                            className="h-8 px-2 text-xs flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                            title={t('selections.archiveBtn')}
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
+
                         {/* One-Click Storage Purge */}
                         {board.isStoragePurged ? (
                           <Badge
@@ -1105,7 +1355,7 @@ export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBo
             </div>
           ) : (
             <div className="space-y-4 py-2">
-              {/* Lightroom Filter Box */}
+              {/* Lightroom Filter Box (Exact Filenames) */}
               <div className="space-y-1.5 p-4 rounded-xl bg-muted/40 border">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 text-primary">
@@ -1127,6 +1377,31 @@ export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBo
                 </p>
                 <div className="p-3 bg-background border rounded-lg font-mono text-xs max-h-24 overflow-y-auto break-all select-all">
                   {exportData.lightroomQuery || t('selections.noPhotosSelected')}
+                </div>
+              </div>
+
+              {/* Lightroom Base Filename Filter Box (No Extensions — RAW + JPG Pairs) */}
+              <div className="space-y-1.5 p-4 rounded-xl bg-muted/30 border">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400">
+                    <FileCode className="w-3.5 h-3.5" />
+                    {t('selections.lightroomBaseFilterHeading', { count: exportData.totalSelected })}
+                  </Label>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleCopyLightroom(exportData.lightroomQueryWithoutExt || '')}
+                    className="h-7 text-xs flex items-center gap-1"
+                  >
+                    <Copy className="w-3 h-3" />
+                    {t('selections.copyBaseNamesBtn')}
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {t('selections.lightroomBaseHint')}
+                </p>
+                <div className="p-3 bg-background border rounded-lg font-mono text-xs max-h-24 overflow-y-auto break-all select-all">
+                  {exportData.lightroomQueryWithoutExt || t('selections.noPhotosSelected')}
                 </div>
               </div>
 
@@ -1708,6 +1983,282 @@ export function SelectionBoardsClient({ initialBoards, tenantSlug }: SelectionBo
                   <span>{t('selections.unlockChangesBtn')}</span>
                 </>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create / Edit Selection Board Settings Modal */}
+      <Dialog
+        open={createModalOpen}
+        onOpenChange={(open) => {
+          setCreateModalOpen(open);
+          if (!open) setEditingSettingsBoard(null);
+        }}
+      >
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold">
+              <SlidersHorizontal className="w-4 h-4 text-primary" />
+              <span>
+                {editingSettingsBoard
+                  ? t('selections.editBoardTitle')
+                  : t('selections.createModalTitle')}
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {editingSettingsBoard
+                ? t('selections.editBoardDesc')
+                : t('selections.createModalDesc')}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2 text-xs">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">{t('selections.boardTitleLabel')} *</Label>
+              <Input
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder={t('selections.boardTitlePlaceholder')}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            {!editingSettingsBoard && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">{t('selections.selectCustomerLabel')} *</Label>
+                  <select
+                    value={newCustomerId}
+                    onChange={(e) => {
+                      setNewCustomerId(e.target.value);
+                      setNewBookingId('');
+                    }}
+                    disabled={formOptionsLoading}
+                    className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
+                  >
+                    <option value="">{t('selections.selectCustomerPlaceholder')}</option>
+                    {customerOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.firstName} {c.lastName} ({c.customerCode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">{t('selections.linkBookingLabel')}</Label>
+                  <select
+                    value={newBookingId}
+                    onChange={(e) => setNewBookingId(e.target.value)}
+                    className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
+                  >
+                    <option value="">{t('selections.noBookingOption')}</option>
+                    {bookingOptions
+                      .filter((b) => !newCustomerId || b.customerId === newCustomerId)
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.bookingNumber} — {b.title}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">{t('selections.galleryModeLabel')}</Label>
+                <select
+                  value={newGalleryMode}
+                  onChange={(e) => {
+                    const mode = e.target.value === 'DELIVERY' ? 'DELIVERY' : 'SELECTION';
+                    setNewGalleryMode(mode);
+                    setNewAllowDownloads(mode === 'DELIVERY');
+                    setNewApplyWatermark(mode !== 'DELIVERY');
+                  }}
+                  className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
+                >
+                  <option value="SELECTION">{t('selections.modeSelection')}</option>
+                  <option value="DELIVERY">{t('selections.modeDelivery')}</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold">{t('selections.pinLabel')}</Label>
+                  {editingSettingsBoard && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegeneratePinFlag(true);
+                        const generated = String(Math.floor(1000 + Math.random() * 9000));
+                        setNewPin(generated);
+                      }}
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      {t('selections.regeneratePinBtn')}
+                    </button>
+                  )}
+                </div>
+                <Input
+                  value={newPin}
+                  onChange={(e) => {
+                    setRegeneratePinFlag(false);
+                    setNewPin(e.target.value);
+                  }}
+                  placeholder={t('selections.pinPlaceholder')}
+                  maxLength={10}
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">{t('selections.minSelectionsLabel')}</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={newMinSelections}
+                  onChange={(e) => setNewMinSelections(e.target.value)}
+                  placeholder={t('selections.noLimitPlaceholder')}
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">{t('selections.maxSelectionsLabel')}</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={newMaxSelections}
+                  onChange={(e) => setNewMaxSelections(e.target.value)}
+                  placeholder={t('selections.noLimitPlaceholder')}
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold">{t('selections.deadlineDateTime')}</Label>
+                <div className="flex items-center gap-1">
+                  {[7, 14, 30].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => applyPresetDaysToFormDeadline(d)}
+                      className="px-2 py-0.5 rounded border text-[10px] font-semibold hover:bg-muted"
+                    >
+                      {t('selections.plusDays', { days: d })}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Input
+                type="datetime-local"
+                value={newExpiryDate}
+                onChange={(e) => setNewExpiryDate(e.target.value)}
+                className="h-9 text-xs font-mono"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">{t('selections.deadlinePolicyLabel')}</Label>
+              <Textarea
+                rows={2}
+                value={newDeadlinePolicyNote}
+                onChange={(e) => setNewDeadlinePolicyNote(e.target.value)}
+                placeholder={DEFAULT_DEADLINE_POLICY_NOTE}
+                className="text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">{t('selections.instructionsLabel')}</Label>
+              <Textarea
+                rows={2}
+                value={newInstructions}
+                onChange={(e) => setNewInstructions(e.target.value)}
+                placeholder={t('selections.instructionsPlaceholder')}
+                className="text-xs"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-border/60">
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newApplyWatermark}
+                  onChange={(e) => setNewApplyWatermark(e.target.checked)}
+                  className="rounded border-border text-primary w-4 h-4"
+                />
+                <span>{t('selections.applyWatermarkLabel')}</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newAllowDownloads}
+                  onChange={(e) => setNewAllowDownloads(e.target.checked)}
+                  className="rounded border-border text-primary w-4 h-4"
+                />
+                <span>{t('selections.allowHighResDownloadsLabel')}</span>
+              </label>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setCreateModalOpen(false);
+                setEditingSettingsBoard(null);
+              }}
+              disabled={isPending}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleSaveBoardForm}
+              disabled={isPending || !newTitle.trim() || (!editingSettingsBoard && !newCustomerId)}
+              className="font-semibold text-xs"
+            >
+              {isPending && <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+              <span>
+                {editingSettingsBoard
+                  ? t('selections.saveSettingsBtn')
+                  : t('selections.createSubmitBtn')}
+              </span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Archive Board Confirmation Dialog */}
+      <Dialog open={Boolean(archivingBoard)} onOpenChange={(open) => !open && setArchivingBoard(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Archive className="w-4 h-4 text-muted-foreground" />
+              <span>{t('selections.archiveConfirmTitle')}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              {t('selections.archiveConfirmDesc', { title: archivingBoard?.title || '' })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setArchivingBoard(null)} disabled={isPending}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              size="sm"
+              disabled={isPending}
+              onClick={() => archivingBoard && handleConfirmArchiveToggle(archivingBoard, true)}
+              className="text-xs font-semibold"
+            >
+              {t('selections.archiveConfirmBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

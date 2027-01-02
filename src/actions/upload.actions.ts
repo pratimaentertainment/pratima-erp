@@ -24,6 +24,7 @@ import {
 } from '@/services/storage/google-drive.service';
 import { buildR2StorageUrl, buildS3StorageUrl } from '@/lib/storage/download-utils';
 import { buildDerivativeObjectKey } from '@/lib/storage/derivative-utils';
+import { generateRandomSelectionPin } from '@/lib/storage/selection-safety-utils';
 
 /**
  * Validates active tenant user session.
@@ -742,6 +743,9 @@ export async function getOrCreateSelectionBoardAction(input: {
   eventBookingId?: string | null;
   galleryMode: 'SELECTION' | 'DELIVERY';
   title?: string | null;
+  selectionDeadline?: Date | string | null;
+  deadlinePolicyNote?: string | null;
+  pinCode?: string | null;
 }) {
   try {
     const { tenantId } = await validateSession();
@@ -753,6 +757,7 @@ export async function getOrCreateSelectionBoardAction(input: {
         ...(input.eventBookingId ? { eventBookingId: input.eventBookingId } : {}),
         galleryMode: input.galleryMode,
         deletedAt: null,
+        archivedAt: null,
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -785,6 +790,17 @@ export async function getOrCreateSelectionBoardAction(input: {
       }
     }
 
+    const parsedDeadline = input.selectionDeadline
+      ? new Date(input.selectionDeadline)
+      : null;
+    const validDeadline =
+      parsedDeadline && !Number.isNaN(parsedDeadline.getTime()) ? parsedDeadline : null;
+
+    const resolvedPin =
+      input.pinCode && input.pinCode.trim().length >= 4
+        ? input.pinCode.trim()
+        : generateRandomSelectionPin(4);
+
     const isDelivery = input.galleryMode === 'DELIVERY';
     const newBoard = await prisma.clientSelection.create({
       data: {
@@ -792,6 +808,9 @@ export async function getOrCreateSelectionBoardAction(input: {
         customerId: input.customerId,
         eventBookingId: input.eventBookingId || null,
         title: boardTitle,
+        pinCode: resolvedPin,
+        selectionDeadline: validDeadline,
+        deadlinePolicyNote: input.deadlinePolicyNote?.trim() || null,
         galleryMode: input.galleryMode,
         allowDownloads: isDelivery,
         applyWatermark: !isDelivery,

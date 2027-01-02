@@ -123,6 +123,8 @@ export async function loadDriveSelectionGateAndAssets(params: {
   }
 
   const seenIds = new Set<string>();
+  const seenDriveFileIds = new Set<string>();
+  const seenFolderFileKeys = new Set<string>();
   const rawDriveAssets: Array<{
     id: string;
     driveFileId: string;
@@ -137,6 +139,9 @@ export async function loadDriveSelectionGateAndAssets(params: {
     const sr = item.storageRecord;
     if (!sr) continue;
 
+    const folderKey = `${(item.folderPath || sr.folderPath || 'General').trim().toLowerCase()}::${sr.fileName.trim().toLowerCase()}`;
+    seenFolderFileKeys.add(folderKey);
+
     const provider = sr.integration?.provider;
     if (provider === StorageProvider.AWS_S3 || provider === StorageProvider.CLOUDFLARE_R2) {
       continue;
@@ -147,16 +152,17 @@ export async function loadDriveSelectionGateAndAssets(params: {
       : extractDriveFileIdPure(sr.url);
     if (!driveId) continue;
 
+    seenDriveFileIds.add(driveId);
     rawDriveAssets.push({
       id: item.id,
       driveFileId: driveId,
       fileName: sr.fileName,
-      folderName: sr.folderPath || null,
+      folderName: item.folderPath || sr.folderPath || null,
       integrationId: sr.integrationId || null,
     });
   }
 
-  // 2. Synced GalleryFolder -> GalleryPhoto rows
+  // 2. Synced GalleryFolder -> GalleryPhoto rows (deduped against SelectionItem rows)
   for (const folder of board.galleryFolders) {
     for (const photo of folder.photos) {
       if (seenIds.has(photo.id)) continue;
@@ -165,6 +171,13 @@ export async function loadDriveSelectionGateAndAssets(params: {
       const driveId = extractDriveFileIdPure(photo.url);
       if (!driveId) continue;
 
+      const folderKey = `${(folder.name || 'General').trim().toLowerCase()}::${photo.filename.trim().toLowerCase()}`;
+      if (seenDriveFileIds.has(driveId) || seenFolderFileKeys.has(folderKey)) {
+        continue;
+      }
+
+      seenDriveFileIds.add(driveId);
+      seenFolderFileKeys.add(folderKey);
       rawDriveAssets.push({
         id: photo.id,
         driveFileId: driveId,

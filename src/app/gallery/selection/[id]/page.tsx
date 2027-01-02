@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: GalleryPageProps) {
   if (result.success && result.data) {
     return {
       title: `${result.data.title} | Photo Selection Gallery`,
-      description: `Client photo selection gallery for ${result.data.customer.firstName} ${result.data.customer.lastName}.`,
+      description: 'Secure client photo proofing and selection gallery.',
     };
   }
 

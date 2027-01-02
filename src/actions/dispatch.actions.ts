@@ -1246,12 +1246,19 @@ export async function getBookingCommandCenterData(bookingId: string) {
             },
           },
           clientSelections: {
-            where: { deletedAt: null },
+            where: { deletedAt: null, archivedAt: null },
             orderBy: { createdAt: 'desc' },
             take: 10,
             include: {
               _count: {
                 select: { items: true },
+              },
+              galleryFolders: {
+                select: {
+                  _count: {
+                    select: { photos: true },
+                  },
+                },
               },
             },
           },

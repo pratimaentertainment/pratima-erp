@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { serializePrisma } from '@/lib/serialize';
 import { getDecryptedStorageCredentialsInternal } from '@/actions/storage.actions';
-import { StorageProvider } from '@prisma/client';
+import { StorageProvider, SelectionItemStatus } from '@prisma/client';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { headers } from 'next/headers';
@@ -530,6 +530,21 @@ export async function syncByosGalleryMetadataAction(
           { id: string; name: string; externalFolderId: string | null }
         >(existingFolders.map((f) => [f.name.toLowerCase().trim(), f]));
 
+        // Fetch existing GalleryPhoto keys to prevent duplicate gallery tiles on retry/re-upload
+        const existingFolderIds = existingFolders.map((f) => f.id);
+        const existingGalleryPhotos = existingFolderIds.length > 0
+          ? await tx.galleryPhoto.findMany({
+              where: { folderId: { in: existingFolderIds } },
+              select: { folderId: true, filename: true, url: true },
+            })
+          : [];
+        const seenGalleryPhotoKeys = new Set<string>(
+          existingGalleryPhotos.flatMap((gp) => [
+            `${gp.folderId}::name::${gp.filename.toLowerCase()}`,
+            `${gp.folderId}::url::${gp.url}`,
+          ])
+        );
+
         const allPhotosToInsert: Array<{
           tenantId: string;
           folderId: string;
@@ -602,23 +617,29 @@ export async function syncByosGalleryMetadataAction(
             folderMap.set(key, folder);
           }
 
-          // 2. Accumulate photos & matching unified StorageRecord rows
+          // 2. Accumulate photos & matching unified StorageRecord rows (deduped on retry/re-upload)
           if (folderData.photos.length > 0) {
             for (const photo of folderData.photos) {
               const directUrl = convertToDirectDriveLink(photo.byosUrl);
-              allPhotosToInsert.push({
-                tenantId,
-                folderId: folder.id,
-                filename: photo.filename,
-                url: directUrl,
-                previewStorageKey: photo.previewStorageKey || null,
-                watermarkedStorageKey: photo.watermarkedStorageKey || null,
-                derivativesVersion: photo.derivativesVersion ?? null,
-                isSelected: false,
-                aspectRatio: photo.aspectRatio || 1.0,
-                width: photo.width ? Math.round(photo.width) : null,
-                height: photo.height ? Math.round(photo.height) : null,
-              });
+              const nameKey = `${folder.id}::name::${photo.filename.toLowerCase()}`;
+              const urlKey = `${folder.id}::url::${directUrl}`;
+              if (!seenGalleryPhotoKeys.has(nameKey) && !seenGalleryPhotoKeys.has(urlKey)) {
+                seenGalleryPhotoKeys.add(nameKey);
+                seenGalleryPhotoKeys.add(urlKey);
+                allPhotosToInsert.push({
+                  tenantId,
+                  folderId: folder.id,
+                  filename: photo.filename,
+                  url: directUrl,
+                  previewStorageKey: photo.previewStorageKey || null,
+                  watermarkedStorageKey: photo.watermarkedStorageKey || null,
+                  derivativesVersion: photo.derivativesVersion ?? null,
+                  isSelected: false,
+                  aspectRatio: photo.aspectRatio || 1.0,
+                  width: photo.width ? Math.round(photo.width) : null,
+                  height: photo.height ? Math.round(photo.height) : null,
+                });
+              }
 
               const resolvedIntegrationId = photo.integrationId || integration?.id;
               if (resolvedIntegrationId) {
@@ -655,8 +676,9 @@ export async function syncByosGalleryMetadataAction(
           totalPhotosSynced = res.count;
         }
 
-        // 3b. Unify Upload-Once StorageRecord rows (duplicate-safe within tenant)
+        // 3b. Unify Upload-Once StorageRecord rows (duplicate-safe within tenant) & link SelectionItem rows
         let totalStorageRecordsSynced = 0;
+        let totalSelectionItemsSynced = 0;
         if (pendingStorageRecords.length > 0) {
           const candidateExternalIds = Array.from(
             new Set(pendingStorageRecords.map((r) => r.externalFileId))
@@ -673,6 +695,7 @@ export async function syncByosGalleryMetadataAction(
               ],
             },
             select: {
+              id: true,
               externalFileId: true,
               url: true,
             },
@@ -698,6 +721,65 @@ export async function syncByosGalleryMetadataAction(
             });
             totalStorageRecordsSynced = srRes.count;
           }
+
+          // Re-query all matching StorageRecord IDs (existing + newly created) and unify into SelectionItem
+          const allMatchedRecords = await tx.storageRecord.findMany({
+            where: {
+              tenantId,
+              deletedAt: null,
+              OR: [
+                { externalFileId: { in: candidateExternalIds } },
+                { url: { in: candidateUrls } },
+              ],
+            },
+            select: {
+              id: true,
+              externalFileId: true,
+              url: true,
+              folderPath: true,
+            },
+          });
+
+          const recordByExtId = new Map<string, string>();
+          const recordByUrl = new Map<string, string>();
+          for (const rec of allMatchedRecords) {
+            if (rec.externalFileId) recordByExtId.set(rec.externalFileId, rec.id);
+            if (rec.url) recordByUrl.set(rec.url, rec.id);
+          }
+
+          const selectionItemMap = new Map<
+            string,
+            {
+              tenantId: string;
+              selectionId: string;
+              storageRecordId: string;
+              folderPath: string | null;
+              status: SelectionItemStatus;
+              isFavorite: boolean;
+            }
+          >();
+
+          for (const pending of pendingStorageRecords) {
+            const storageRecordId =
+              recordByExtId.get(pending.externalFileId) || recordByUrl.get(pending.url);
+            if (!storageRecordId || selectionItemMap.has(storageRecordId)) continue;
+            selectionItemMap.set(storageRecordId, {
+              tenantId,
+              selectionId: board.id,
+              storageRecordId,
+              folderPath: pending.folderPath || 'General',
+              status: SelectionItemStatus.PENDING,
+              isFavorite: false,
+            });
+          }
+
+          if (selectionItemMap.size > 0) {
+            const itemRes = await tx.selectionItem.createMany({
+              data: Array.from(selectionItemMap.values()),
+              skipDuplicates: true,
+            });
+            totalSelectionItemsSynced = itemRes.count;
+          }
         }
 
         // 4. Transition board status if in DRAFT (covers both SELECTION and DELIVERY)
@@ -717,6 +799,7 @@ export async function syncByosGalleryMetadataAction(
           totalFoldersSynced,
           totalPhotosSynced,
           totalStorageRecordsSynced,
+          totalSelectionItemsSynced,
         };
       },
       { timeout: 15000 }

@@ -2400,13 +2400,17 @@ model ClientSelection {
   title              String
   status             SelectionStatus @default(DRAFT)
   pinCode            String?
+  pinFailedAttempts  Int             @default(0)
+  pinLockedUntil     DateTime?
   selectionDeadline  DateTime?
+  deadlinePolicyNote String?         @db.Text
   isSelectionLocked  Boolean         @default(false)
   extensionRequested Boolean         @default(false)
   extensionReason    String?         @db.Text
   operatorNotes      String?         @db.Text
   isStoragePurged    Boolean         @default(false)
   purgedAt           DateTime?
+  archivedAt         DateTime?
   instructions       String?         @db.Text
   minSelections      Int?
   maxSelections      Int?
